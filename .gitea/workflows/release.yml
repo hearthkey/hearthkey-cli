@@ -1,14 +1,13 @@
 # Tag a release with `git tag v0.1.0 && git push --tags`.
-# goreleaser publishes hearthkey binaries for Linux, macOS and Windows to a GitHub release.
+# goreleaser publishes hearthkey binaries for Linux, macOS and Windows to a Gitea release on src.rnda.dev.
+# Only the job token is needed; goreleaser picks Gitea because GITEA_TOKEN is the one token in its environment.
 name: Release
-
 on:
   push:
     tags: ["v*"]
-
 permissions:
   contents: write
-
+  releases: write
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -25,4 +24,4 @@ jobs:
           version: "~> v2"
           args: release --clean
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
