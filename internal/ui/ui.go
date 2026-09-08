@@ -77,5 +77,5 @@ func Status(s string) string {
 
 // Successf prints a green check line.
 func Successf(w io.Writer, format string, args ...any) {
-	fmt.Fprintln(w, OK.Render("✓")+" "+fmt.Sprintf(format, args...))
+	_, _ = fmt.Fprintln(w, OK.Render("✓")+" "+fmt.Sprintf(format, args...))
 }

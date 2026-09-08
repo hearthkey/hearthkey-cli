@@ -34,7 +34,7 @@ server; point it at yours with --server, HEARTHKEY_SERVER, or "hearthkey config 
 Installed as both "hearthkey" and the short alias "hk".`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
-		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+		PersistentPreRunE: func(_ *cobra.Command, _ []string) error {
 			if g.noColor {
 				ui.DisableColor()
 			}

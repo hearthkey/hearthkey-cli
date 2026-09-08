@@ -40,7 +40,8 @@ func Load() (Config, error) {
 	if err != nil {
 		return cfg, err
 	}
-	data, err := os.ReadFile(p)
+	// The path is the user's own config file, from HEARTHKEY_CONFIG or the platform config dir.
+	data, err := os.ReadFile(p) //nolint:gosec // G304: reading a user-chosen path is the point
 	if errors.Is(err, os.ErrNotExist) {
 		return cfg, nil
 	}
