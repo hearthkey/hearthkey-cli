@@ -1,0 +1,37 @@
+package cmd
+
+import (
+	"fmt"
+
+	"github.com/spf13/cobra"
+
+	"github.com/hearthkey/hearthkey-cli/internal/ui"
+)
+
+func newStatusCmd(g *globals) *cobra.Command {
+	return &cobra.Command{
+		Use:   "status",
+		Short: "Show the server's version and health",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			st, err := g.client().Status(cmd.Context())
+			if err != nil {
+				return err
+			}
+			if g.json() {
+				return ui.JSON(cmd.OutOrStdout(), st)
+			}
+			out := cmd.OutOrStdout()
+			fmt.Fprintln(out, ui.Title.Render(st.Name)+" "+ui.Muted.Render("at "+g.serverURL()))
+			fmt.Fprint(out, ui.KeyValues([][2]string{
+				{"version", st.Version},
+				{"commit", st.Commit},
+				{"built", st.Date},
+				{"uptime", st.Uptime},
+				{"database", ui.Status(st.Database)},
+				{"web ui", st.UI},
+			}))
+			return nil
+		},
+	}
+}
