@@ -30,7 +30,11 @@ func newStatusCmd(g *globals) *cobra.Command {
 				{"uptime", st.Uptime},
 				{"database", ui.Status(st.Database)},
 				{"web ui", st.UI},
+				{"data key", fmt.Sprintf("v%d", st.DataKeyVersion)},
 			}))
+			if st.SetupRequired {
+				_, _ = fmt.Fprintln(out, ui.Muted.Render("no admin user yet; run \"hk setup\""))
+			}
 			return nil
 		},
 	}

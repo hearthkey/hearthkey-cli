@@ -1,0 +1,200 @@
+package cmd
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/hearthkey/hearthkey-cli/internal/config"
+)
+
+// fakeServer answers the auth routes the way the real server does, with one
+// admin whose token is "tok-1".
+func fakeServer(t *testing.T) (*httptest.Server, *[]string) {
+	t.Helper()
+	var calls []string
+	users := 0
+	mux := http.NewServeMux()
+	writeJSON := func(w http.ResponseWriter, status int, v any) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(v)
+	}
+	fail := func(w http.ResponseWriter, status int, code string) {
+		writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": code}})
+	}
+	session := map[string]any{
+		"token": "tok-1", "expiresAt": "2026-09-10T00:00:00.000Z",
+		"user": map[string]string{"id": "u1", "email": "admin@example.com", "displayName": "Admin"},
+	}
+	mux.HandleFunc("POST /api/v1/setup", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		calls = append(calls, "setup "+body["email"]+" "+body["password"]+" "+body["displayName"])
+		if users > 0 {
+			fail(w, http.StatusConflict, "setup_complete")
+			return
+		}
+		users++
+		writeJSON(w, http.StatusCreated, session)
+	})
+	mux.HandleFunc("POST /api/v1/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		calls = append(calls, "login "+body["email"]+" "+body["password"])
+		if body["password"] != "password1" {
+			fail(w, http.StatusUnauthorized, "invalid_credentials")
+			return
+		}
+		writeJSON(w, http.StatusOK, session)
+	})
+	authed := func(next func(w http.ResponseWriter, r *http.Request)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "Bearer tok-1" {
+				fail(w, http.StatusUnauthorized, "unauthorized")
+				return
+			}
+			next(w, r)
+		}
+	}
+	mux.HandleFunc("POST /api/v1/auth/logout", authed(func(w http.ResponseWriter, _ *http.Request) {
+		calls = append(calls, "logout")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	mux.HandleFunc("GET /api/v1/auth/me", authed(func(w http.ResponseWriter, _ *http.Request) {
+		calls = append(calls, "me")
+		writeJSON(w, http.StatusOK, map[string]any{ //nolint:gosec // fixture, not a credential
+			"type": "user", "id": "u1", "name": "Admin", "email": "admin@example.com",
+			"tokenExpiresAt": "2026-09-10T00:00:00.000Z",
+		})
+	}))
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv, &calls
+}
+
+func run(t *testing.T, stdin string, args ...string) (string, error) {
+	t.Helper()
+	var out bytes.Buffer
+	root := New()
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetIn(strings.NewReader(stdin))
+	root.SetArgs(append(args, "--no-color"))
+	err := root.Execute()
+	return out.String(), err
+}
+
+func TestSetupLoginWhoamiLogout(t *testing.T) {
+	srv, calls := fakeServer(t)
+	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
+	t.Setenv("HEARTHKEY_SERVER", "")
+
+	out, err := run(t, "", "setup", "--server", srv.URL, "--email", "admin@example.com", "--password", "password1", "--name", "Admin")
+	if err != nil {
+		t.Fatalf("setup: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "created admin@example.com") {
+		t.Fatalf("setup output %q", out)
+	}
+	cfg, err := config.Load()
+	if err != nil || cfg.Token != "tok-1" || cfg.Server != srv.URL {
+		t.Fatalf("config after setup: %+v %v", cfg, err)
+	}
+	p, _ := config.Path()
+	if info, err := os.Stat(p); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("config mode %v %v", info.Mode(), err)
+	}
+
+	// Second setup is refused by the server and reported as such.
+	if _, err := run(t, "", "setup", "--email", "b@example.com", "--password", "password1", "--name", ""); err == nil || !strings.Contains(err.Error(), "setup_complete") {
+		t.Fatalf("second setup: %v", err)
+	}
+
+	// The server is remembered, so login needs no --server; password from stdin.
+	out, err = run(t, "password1\n", "login", "--email", "admin@example.com", "--password-stdin")
+	if err != nil {
+		t.Fatalf("login: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "logged in to "+srv.URL+" as admin@example.com") {
+		t.Fatalf("login output %q", out)
+	}
+
+	if _, err := run(t, "", "login", "--email", "admin@example.com", "--password", "nope"); err == nil || !strings.Contains(err.Error(), "invalid_credentials") {
+		t.Fatalf("bad login: %v", err)
+	}
+
+	out, err = run(t, "", "whoami", "-o", "json")
+	if err != nil {
+		t.Fatalf("whoami: %v\n%s", err, out)
+	}
+	var me map[string]any
+	if err := json.Unmarshal([]byte(out), &me); err != nil || me["email"] != "admin@example.com" {
+		t.Fatalf("whoami output %q (%v)", out, err)
+	}
+	out, err = run(t, "", "whoami")
+	if err != nil || !strings.Contains(out, "Admin") || !strings.Contains(out, "admin@example.com") {
+		t.Fatalf("whoami text: %v\n%s", err, out)
+	}
+
+	out, err = run(t, "", "logout")
+	if err != nil || !strings.Contains(out, "logged out") {
+		t.Fatalf("logout: %v\n%s", err, out)
+	}
+	if cfg, _ := config.Load(); cfg.Token != "" || cfg.Server != srv.URL {
+		t.Fatalf("config after logout: %+v", cfg)
+	}
+	if _, err := run(t, "", "whoami"); err == nil || !strings.Contains(err.Error(), "not logged in") {
+		t.Fatalf("whoami when logged out: %v", err)
+	}
+	if out, err := run(t, "", "logout"); err != nil || !strings.Contains(out, "not logged in") {
+		t.Fatalf("logout twice: %v %q", err, out)
+	}
+
+	want := []string{
+		"setup admin@example.com password1 Admin",
+		"setup b@example.com password1 ",
+		"login admin@example.com password1",
+		"login admin@example.com nope",
+		"me", "me", "logout",
+	}
+	if strings.Join(*calls, "|") != strings.Join(want, "|") {
+		t.Fatalf("calls %q", *calls)
+	}
+}
+
+// A stale token still logs out locally.
+func TestLogoutWithUnknownToken(t *testing.T) {
+	srv, _ := fakeServer(t)
+	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
+	if err := config.Save(config.Config{Server: srv.URL, Token: "stale"}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run(t, "", "logout"); err != nil || !strings.Contains(out, "logged out") {
+		t.Fatalf("logout: %v %q", err, out)
+	}
+	if cfg, _ := config.Load(); cfg.Token != "" {
+		t.Fatal("token kept")
+	}
+}
+
+// Without a terminal, missing credentials are an error naming the flags
+// rather than a hang.
+func TestLoginWithoutTerminalNeedsFlags(t *testing.T) {
+	srv, calls := fakeServer(t)
+	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
+	_, err := run(t, "", "login", "--server", srv.URL, "--email", "admin@example.com")
+	if err == nil || !strings.Contains(err.Error(), "--password-stdin") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := run(t, "x\n", "login", "--server", srv.URL, "--email", "a@b", "--password", "x", "--password-stdin"); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Fatalf("both flags: %v", err)
+	}
+	if len(*calls) != 0 {
+		t.Fatalf("server was called: %v", *calls)
+	}
+}

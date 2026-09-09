@@ -58,6 +58,10 @@ Installed as both "hearthkey" and the short alias "hk".`,
 	pf.BoolVar(&g.noColor, "no-color", false, "disable colored output")
 
 	root.AddCommand(
+		newSetupCmd(g),
+		newLoginCmd(g),
+		newLogoutCmd(g),
+		newWhoamiCmd(g),
 		newStatusCmd(g),
 		newConfigCmd(g),
 		newVersionCmd(g),
