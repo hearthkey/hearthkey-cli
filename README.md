@@ -6,7 +6,7 @@
 
 ```
 main.go                 fang.Execute(root)
-internal/cmd/           cobra commands (setup, login, logout, whoami, status, config, version)
+internal/cmd/           cobra commands (setup, login, logout, whoami, secrets, status, config, version)
 internal/api/           HTTP client for the server
 internal/config/        ~/.config/hearthkey/config.json
 internal/ui/            styles, tables, JSON output
@@ -20,6 +20,12 @@ hk setup --server https://hearthkey.example   # first run: create the admin user
 hk login                        # prompts for email and password, stores the session token
 hk whoami                       # who the stored token belongs to and when it expires
 hk logout                       # revoke the token and forget it
+hk secrets set jellyfin/DB_PASSWORD           # masked prompt; or pass VALUE, --from-file, or pipe stdin
+hk secrets get jellyfin/DB_PASSWORD           # the value and nothing else, for $(...)
+hk secrets get jellyfin/DB_PASSWORD --version 1
+hk secrets list --prefix jellyfin/            # keys, versions and comments, never values
+hk secrets history jellyfin/DB_PASSWORD       # who wrote each version and when
+hk secrets rm jellyfin/DB_PASSWORD --yes
 hk status                       # server version, health, whether setup is still needed
 hk status -o json               # every command supports --output json
 hk config set server https://hearthkey.example

@@ -1,0 +1,93 @@
+package cmd
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/charmbracelet/huh"
+	"github.com/charmbracelet/x/term"
+	"github.com/spf13/cobra"
+
+	"github.com/hearthkey/hearthkey-cli/internal/ui"
+)
+
+func newSecretsSetCmd(g *globals) *cobra.Command {
+	var fromFile, comment string
+	cmd := &cobra.Command{
+		Use:   "set KEY [VALUE]",
+		Short: "Create or update a secret",
+		Long: `The value comes from the argument, from --from-file, from standard input
+when it is not a terminal, or from a masked prompt. Setting the current value
+again is a no-op; otherwise a new version is written. --comment sets the
+comment; without it the existing comment is kept.`,
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			key := args[0]
+			value, err := readValue(cmd, args, fromFile)
+			if err != nil {
+				return err
+			}
+			var commentPtr *string
+			if cmd.Flags().Changed("comment") {
+				commentPtr = &comment
+			}
+			sec, created, err := g.client().PutSecret(cmd.Context(), key, value, commentPtr)
+			if err != nil {
+				return err
+			}
+			if g.json() {
+				return ui.JSON(cmd.OutOrStdout(), map[string]any{"key": sec.Key, "version": sec.Version, "comment": sec.Comment, "created": created})
+			}
+			switch {
+			case created:
+				ui.Successf(cmd.OutOrStdout(), "created %s (version %d)", sec.Key, sec.Version)
+			default:
+				ui.Successf(cmd.OutOrStdout(), "set %s (version %d)", sec.Key, sec.Version)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&fromFile, "from-file", "", "read the value from this file (\"-\" for stdin)")
+	cmd.Flags().StringVar(&comment, "comment", "", "comment to store with the secret")
+	return cmd
+}
+
+// readValue resolves the value from, in order: the argument, --from-file,
+// piped stdin, or a masked prompt on a terminal.
+func readValue(cmd *cobra.Command, args []string, fromFile string) (string, error) {
+	switch {
+	case len(args) == 2 && fromFile != "":
+		return "", errors.New("give the value as an argument or with --from-file, not both")
+	case len(args) == 2:
+		return args[1], nil
+	case fromFile == "-":
+		return readAll(cmd.InOrStdin())
+	case fromFile != "":
+		data, err := os.ReadFile(fromFile) //nolint:gosec // the path is the user's own argument
+		if err != nil {
+			return "", err
+		}
+		return string(data), nil
+	}
+	if f, ok := cmd.InOrStdin().(*os.File); !ok || !term.IsTerminal(f.Fd()) {
+		return readAll(cmd.InOrStdin())
+	}
+	var value string
+	err := huh.NewForm(huh.NewGroup(
+		huh.NewInput().Title("Value for " + args[0]).EchoMode(huh.EchoModePassword).Value(&value),
+	)).Run()
+	if errors.Is(err, huh.ErrUserAborted) {
+		return "", errors.New("cancelled")
+	}
+	return value, err
+}
+
+func readAll(r io.Reader) (string, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return "", fmt.Errorf("read value: %w", err)
+	}
+	return string(data), nil
+}

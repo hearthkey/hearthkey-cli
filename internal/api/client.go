@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -125,20 +127,146 @@ func (c *Client) Me(ctx context.Context) (Me, error) {
 	return m, err
 }
 
+// Secret is a secret without its value.
+type Secret struct {
+	Key       string    `json:"key"`
+	Comment   string    `json:"comment"`
+	Version   int       `json:"version"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// SecretList is the server's GET /secrets response.
+type SecretList struct {
+	Secrets   []Secret `json:"secrets"`
+	Limit     int      `json:"limit"`
+	Truncated bool     `json:"truncated"`
+}
+
+// Principal names who did something.
+type Principal struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
+}
+
+// SecretValue is a secret with the value of one version.
+type SecretValue struct {
+	Key            string    `json:"key"`
+	Value          string    `json:"value"`
+	Comment        string    `json:"comment"`
+	Version        int       `json:"version"`
+	CurrentVersion int       `json:"currentVersion"`
+	CreatedBy      Principal `json:"createdBy"`
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedAt      time.Time `json:"updatedAt"`
+	VersionAt      time.Time `json:"versionAt"`
+}
+
+// SecretVersion is one history entry.
+type SecretVersion struct {
+	Version       int       `json:"version"`
+	CreatedBy     Principal `json:"createdBy"`
+	CreatedByName string    `json:"createdByName"`
+	CreatedAt     time.Time `json:"createdAt"`
+}
+
+// SecretVersions is the server's GET /secrets/{key}/versions response.
+type SecretVersions struct {
+	Key            string          `json:"key"`
+	CurrentVersion int             `json:"currentVersion"`
+	Versions       []SecretVersion `json:"versions"`
+}
+
+// Export is the server's POST /secrets:export response.
+type Export struct {
+	Secrets   []SecretValue `json:"secrets"`
+	Limit     int           `json:"limit"`
+	Truncated bool          `json:"truncated"`
+}
+
+// secretPath builds /api/v1/secrets/{key} with the key percent-encoded, so
+// a key whose last segment is "versions" is never mistaken for the history
+// sub-resource.
+func secretPath(key string) string {
+	return "/api/v1/secrets/" + url.PathEscape(key)
+}
+
+// ListSecrets lists readable secrets under prefix, without values.
+func (c *Client) ListSecrets(ctx context.Context, prefix string) (SecretList, error) {
+	var list SecretList
+	path := "/api/v1/secrets"
+	if prefix != "" {
+		path += "?prefix=" + url.QueryEscape(prefix)
+	}
+	err := c.do(ctx, http.MethodGet, path, nil, &list)
+	return list, err
+}
+
+// GetSecret reads one secret; version 0 is the current one.
+func (c *Client) GetSecret(ctx context.Context, key string, version int) (SecretValue, error) {
+	var v SecretValue
+	path := secretPath(key)
+	if version > 0 {
+		path += "?version=" + strconv.Itoa(version)
+	}
+	err := c.do(ctx, http.MethodGet, path, nil, &v)
+	return v, err
+}
+
+// PutSecret creates or updates a secret. A nil comment keeps the existing
+// one. created reports whether the key was new.
+func (c *Client) PutSecret(ctx context.Context, key, value string, comment *string) (secret Secret, created bool, err error) {
+	body := map[string]any{"value": value}
+	if comment != nil {
+		body["comment"] = *comment
+	}
+	status, err := c.doStatus(ctx, http.MethodPut, secretPath(key), body, &secret)
+	return secret, status == http.StatusCreated, err
+}
+
+// DeleteSecret soft-deletes a secret.
+func (c *Client) DeleteSecret(ctx context.Context, key string) error {
+	return c.do(ctx, http.MethodDelete, secretPath(key), nil, nil)
+}
+
+// SecretVersions lists a secret's history, newest first.
+func (c *Client) SecretVersions(ctx context.Context, key string) (SecretVersions, error) {
+	var v SecretVersions
+	err := c.do(ctx, http.MethodGet, secretPath(key)+"/versions", nil, &v)
+	return v, err
+}
+
+// ExportSecrets fetches current values under the prefixes in one call; no
+// prefixes means everything the caller may read.
+func (c *Client) ExportSecrets(ctx context.Context, prefixes []string) (Export, error) {
+	var e Export
+	if prefixes == nil {
+		prefixes = []string{}
+	}
+	err := c.do(ctx, http.MethodPost, "/api/v1/secrets:export", map[string][]string{"prefixes": prefixes}, &e)
+	return e, err
+}
+
 // do sends one JSON request. in is encoded as the body when non-nil; out is
 // decoded from a 2xx body when non-nil.
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	_, err := c.doStatus(ctx, method, path, in, out)
+	return err
+}
+
+// doStatus is do, also returning the HTTP status of a successful response.
+func (c *Client) doStatus(ctx context.Context, method, path string, in, out any) (int, error) {
 	var body io.Reader
 	if in != nil {
 		buf, err := json.Marshal(in)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		body = bytes.NewReader(buf)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, body)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -150,13 +278,13 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	}
 	res, err := c.HTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("connect to %s: %w", c.BaseURL, err)
+		return 0, fmt.Errorf("connect to %s: %w", c.BaseURL, err)
 	}
 	defer func() { _ = res.Body.Close() }()
 
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		apiErr := &Error{Status: res.StatusCode, Message: http.StatusText(res.StatusCode)}
@@ -169,13 +297,13 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		if json.Unmarshal(raw, &envelope) == nil && envelope.Error.Message != "" {
 			apiErr.Code, apiErr.Message = envelope.Error.Code, envelope.Error.Message
 		}
-		return apiErr
+		return res.StatusCode, apiErr
 	}
 	if out == nil || len(raw) == 0 {
-		return nil
+		return res.StatusCode, nil
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("decode response from %s: %w", path, err)
+		return res.StatusCode, fmt.Errorf("decode response from %s: %w", path, err)
 	}
-	return nil
+	return res.StatusCode, nil
 }

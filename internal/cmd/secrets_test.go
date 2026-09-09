@@ -1,0 +1,232 @@
+package cmd
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/hearthkey/hearthkey-cli/internal/config"
+)
+
+// secretsServer is a small in-memory secrets API keyed like the real one.
+func secretsServer(t *testing.T) (*httptest.Server, map[string][]string) {
+	t.Helper()
+	values := map[string][]string{} // key -> versions, oldest first
+	comments := map[string]string{}
+	mux := http.NewServeMux()
+	writeJSON := func(w http.ResponseWriter, status int, v any) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(v)
+	}
+	fail := func(w http.ResponseWriter, status int, code string) {
+		writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": code}})
+	}
+	keyOf := func(r *http.Request) (string, bool) {
+		rest := strings.TrimPrefix(r.URL.RawPath, "/api/v1/secrets/")
+		if r.URL.RawPath == "" {
+			rest = strings.TrimPrefix(r.URL.Path, "/api/v1/secrets/")
+		}
+		versions := strings.HasSuffix(rest, "/versions")
+		rest = strings.TrimSuffix(rest, "/versions")
+		key, _ := url.PathUnescape(rest)
+		return key, versions
+	}
+	mux.HandleFunc("/api/v1/secrets", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok-1" {
+			fail(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		prefix := r.URL.Query().Get("prefix")
+		var list []map[string]any
+		for k, vs := range values {
+			if strings.HasPrefix(k, prefix) {
+				list = append(list, map[string]any{"key": k, "version": len(vs), "comment": comments[k], "updatedAt": "2026-09-09T12:00:00.000Z"})
+			}
+		}
+		if list == nil {
+			list = []map[string]any{}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"secrets": list, "limit": 1000, "truncated": false})
+	})
+	mux.HandleFunc("/api/v1/secrets/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok-1" {
+			fail(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		key, versions := keyOf(r)
+		vs, ok := values[key]
+		switch {
+		case r.Method == http.MethodGet && versions:
+			if !ok {
+				fail(w, http.StatusNotFound, "not_found")
+				return
+			}
+			var hist []map[string]any
+			for i := len(vs); i >= 1; i-- {
+				hist = append(hist, map[string]any{"version": i, "createdBy": map[string]string{"type": "user", "id": "u1"}, "createdByName": "Admin", "createdAt": "2026-09-09T12:00:00.000Z"})
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"key": key, "currentVersion": len(vs), "versions": hist})
+		case r.Method == http.MethodGet:
+			if !ok {
+				fail(w, http.StatusNotFound, "not_found")
+				return
+			}
+			n := len(vs)
+			if q := r.URL.Query().Get("version"); q != "" {
+				if _, err := json.Number(q).Int64(); err != nil {
+					fail(w, http.StatusBadRequest, "invalid_request")
+					return
+				}
+				n = int(mustInt(q))
+				if n < 1 || n > len(vs) {
+					fail(w, http.StatusNotFound, "not_found")
+					return
+				}
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"key": key, "value": vs[n-1], "version": n, "currentVersion": len(vs), "comment": comments[key]})
+		case r.Method == http.MethodPut:
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			value, _ := body["value"].(string)
+			if c, ok := body["comment"].(string); ok {
+				comments[key] = c
+			}
+			status := http.StatusOK
+			if !ok {
+				status = http.StatusCreated
+			}
+			if !ok || vs[len(vs)-1] != value {
+				values[key] = append(vs, value)
+			}
+			writeJSON(w, status, map[string]any{"key": key, "version": len(values[key]), "comment": comments[key]})
+		case r.Method == http.MethodDelete:
+			if !ok {
+				fail(w, http.StatusNotFound, "not_found")
+				return
+			}
+			delete(values, key)
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			fail(w, http.StatusMethodNotAllowed, "method_not_allowed")
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv, values
+}
+
+func mustInt(s string) int64 {
+	n, _ := json.Number(s).Int64()
+	return n
+}
+
+func TestSecretsCommands(t *testing.T) {
+	srv, values := secretsServer(t)
+	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
+	if err := config.Save(config.Config{Server: srv.URL, Token: "tok-1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := run(t, "", "secrets", "list")
+	if err != nil || !strings.Contains(out, "no secrets") {
+		t.Fatalf("empty list: %v %q", err, out)
+	}
+
+	out, err = run(t, "", "secrets", "set", "jellyfin/DB_PASSWORD", "hunter2", "--comment", "db")
+	if err != nil || !strings.Contains(out, "created jellyfin/DB_PASSWORD (version 1)") {
+		t.Fatalf("set: %v %q", err, out)
+	}
+	// Piped stdin, exact bytes including the trailing newline.
+	out, err = run(t, "hunter3\n", "secrets", "set", "jellyfin/DB_PASSWORD")
+	if err != nil || !strings.Contains(out, "set jellyfin/DB_PASSWORD (version 2)") {
+		t.Fatalf("set from stdin: %v %q", err, out)
+	}
+	if got := values["jellyfin/DB_PASSWORD"]; len(got) != 2 || got[1] != "hunter3\n" {
+		t.Fatalf("stored %q", got)
+	}
+	file := t.TempDir() + "/cert.pem"
+	if err := writeFile(file, "-----BEGIN-----\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, "", "secrets", "set", "shared/CERT", "--from-file", file); err != nil {
+		t.Fatalf("set from file: %v", err)
+	}
+	if _, err := run(t, "", "secrets", "set", "x", "v", "--from-file", file); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Fatalf("both sources: %v", err)
+	}
+	// The key "app/versions" is percent-encoded on the wire.
+	if _, err := run(t, "", "secrets", "set", "app/versions", "1.0"); err != nil {
+		t.Fatalf("set app/versions: %v", err)
+	}
+	if _, ok := values["app/versions"]; !ok {
+		t.Fatalf("keys stored: %v", values)
+	}
+
+	// get prints the value and nothing else when not on a terminal.
+	out, err = run(t, "", "secrets", "get", "jellyfin/DB_PASSWORD")
+	if err != nil || out != "hunter3\n" {
+		t.Fatalf("get: %v %q", err, out)
+	}
+	out, err = run(t, "", "secrets", "get", "jellyfin/DB_PASSWORD", "--version", "1")
+	if err != nil || out != "hunter2" {
+		t.Fatalf("get v1: %v %q", err, out)
+	}
+	out, err = run(t, "", "secrets", "get", "jellyfin/DB_PASSWORD", "-o", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec map[string]any
+	if err := json.Unmarshal([]byte(out), &rec); err != nil || rec["version"] != 2.0 || rec["comment"] != "db" {
+		t.Fatalf("get json: %v %q", err, out)
+	}
+	if _, err := run(t, "", "secrets", "get", "nope"); err == nil || !strings.Contains(err.Error(), "not_found") {
+		t.Fatalf("get missing: %v", err)
+	}
+
+	out, err = run(t, "", "secrets", "list", "--prefix", "jellyfin/")
+	if err != nil || !strings.Contains(out, "jellyfin/DB_PASSWORD") || strings.Contains(out, "shared/CERT") || strings.Contains(out, "hunter") {
+		t.Fatalf("list: %v\n%s", err, out)
+	}
+	out, err = run(t, "", "secrets", "list", "-o", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list map[string]any
+	if err := json.Unmarshal([]byte(out), &list); err != nil || len(list["secrets"].([]any)) != 3 {
+		t.Fatalf("list json: %v %q", err, out)
+	}
+
+	out, err = run(t, "", "secrets", "history", "jellyfin/DB_PASSWORD")
+	if err != nil || !strings.Contains(out, "current version 2") || !strings.Contains(out, "Admin") {
+		t.Fatalf("history: %v\n%s", err, out)
+	}
+
+	if _, err := run(t, "", "secrets", "rm", "jellyfin/DB_PASSWORD"); err == nil || !strings.Contains(err.Error(), "--yes") {
+		t.Fatalf("rm without terminal: %v", err)
+	}
+	out, err = run(t, "", "secrets", "rm", "jellyfin/DB_PASSWORD", "--yes")
+	if err != nil || !strings.Contains(out, "deleted jellyfin/DB_PASSWORD") {
+		t.Fatalf("rm: %v %q", err, out)
+	}
+	if _, ok := values["jellyfin/DB_PASSWORD"]; ok {
+		t.Fatal("not deleted")
+	}
+	if _, err := run(t, "", "secrets", "rm", "jellyfin/DB_PASSWORD", "-y"); err == nil || !strings.Contains(err.Error(), "not_found") {
+		t.Fatalf("rm missing: %v", err)
+	}
+}
+
+func TestSecretsRequireLogin(t *testing.T) {
+	srv, _ := secretsServer(t)
+	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
+	if err := config.Save(config.Config{Server: srv.URL}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, "", "secrets", "list"); err == nil || !strings.Contains(err.Error(), "unauthorized") {
+		t.Fatalf("err = %v", err)
+	}
+}
