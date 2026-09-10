@@ -48,7 +48,7 @@ func newIdentitiesListCmd(g *globals) *cobra.Command {
 }
 
 func listIdentities(cmd *cobra.Command, g *globals) error {
-	client, err := g.client()
+	client, err := g.client(cmd.Context())
 	if err != nil {
 		return err
 	}
@@ -95,7 +95,7 @@ workload will read it. "hk identities rotate NAME" issues a new one.`,
 		Example: `  hk identities create jellyfin --allow 'jellyfin/*' --allow shared/TZ`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := g.client()
+			client, err := g.client(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -141,7 +141,7 @@ With no patterns the identity can read nothing until patterns are set again.`,
   hk identities allow jellyfin            # revoke all reads`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := g.client()
+			client, err := g.client(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -172,7 +172,7 @@ func newIdentitiesRenameCmd(g *globals) *cobra.Command {
 		Short: "Rename an identity; its client id and secret stay the same",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := g.client()
+			client, err := g.client(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -203,7 +203,7 @@ already holds keep working until they expire (an hour at most); the next
 login needs the new secret.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := g.client()
+			client, err := g.client(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -238,7 +238,7 @@ func newIdentitiesRmCmd(g *globals) *cobra.Command {
 		Short:   "Delete an identity and revoke its tokens (asks first unless --yes)",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := g.client()
+			client, err := g.client(cmd.Context())
 			if err != nil {
 				return err
 			}

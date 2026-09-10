@@ -44,6 +44,12 @@ fmt: ## gofmt
 tidy: ## go mod tidy
 	go mod tidy
 
+IMAGE ?= src.rnda.dev/hearthkey/hearthkey-cli
+
+.PHONY: image
+image: ## Build the CLI image (a static /hk on scratch)
+	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg DATE=$(DATE) -t $(IMAGE):$(VERSION) -t $(IMAGE):latest .
+
 .PHONY: snapshot
 snapshot: ## Local goreleaser build without publishing
 	goreleaser release --snapshot --clean

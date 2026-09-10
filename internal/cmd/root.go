@@ -2,6 +2,8 @@
 package cmd
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 
@@ -24,6 +26,9 @@ type globals struct {
 	project     config.Project
 	projectPath string
 	store       *creds.Store
+	// identityToken caches the token from a client-credential login so one
+	// command logs in at most once.
+	identityToken string
 }
 
 // New builds the root command.
@@ -65,6 +70,8 @@ Installed as both "hearthkey" and the short alias "hk".`,
 		newWhoamiCmd(g),
 		newSecretsCmd(g),
 		newIdentitiesCmd(g),
+		newRunCmd(g),
+		newExportCmd(g),
 		newStatusCmd(g),
 		newConfigCmd(g),
 		newVersionCmd(g),
@@ -135,19 +142,34 @@ func (g *globals) serverSource() (string, string) {
 	return config.DefaultServer, "default"
 }
 
-// token is the session for the resolved server: HEARTHKEY_TOKEN for CI and
-// scripts, otherwise the credential store.
-func (g *globals) token() (string, error) {
+// token is the credential for the resolved server, in order: HEARTHKEY_TOKEN
+// for CI and scripts, a machine identity's HEARTHKEY_CLIENT_ID and
+// HEARTHKEY_CLIENT_SECRET (exchanged for a one-hour token, the path a
+// container takes), otherwise the stored session.
+func (g *globals) token(ctx context.Context) (string, error) {
 	if t := os.Getenv("HEARTHKEY_TOKEN"); t != "" {
 		return t, nil
+	}
+	if id, secret := os.Getenv("HEARTHKEY_CLIENT_ID"), os.Getenv("HEARTHKEY_CLIENT_SECRET"); id != "" || secret != "" {
+		if id == "" || secret == "" {
+			return "", errors.New("set both HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET, or neither")
+		}
+		if g.identityToken == "" {
+			tok, err := api.New(g.serverURL(), "").IdentityLogin(ctx, id, secret)
+			if err != nil {
+				return "", fmt.Errorf("identity login: %w", err)
+			}
+			g.identityToken = tok.AccessToken
+		}
+		return g.identityToken, nil
 	}
 	return g.store.Get(g.serverURL())
 }
 
 // client builds an API client for the resolved server. A credential store
 // that cannot be read is reported rather than silently treated as logged out.
-func (g *globals) client() (*api.Client, error) {
-	token, err := g.token()
+func (g *globals) client(ctx context.Context) (*api.Client, error) {
+	token, err := g.token(ctx)
 	if err != nil {
 		return nil, err
 	}

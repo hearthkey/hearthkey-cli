@@ -1,0 +1,208 @@
+//go:build unix
+
+package cmd
+
+import (
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+)
+
+// captureExec replaces execve for the test and returns what would have run.
+func captureExec(t *testing.T) *struct {
+	path      string
+	argv, env []string
+} {
+	t.Helper()
+	got := &struct {
+		path      string
+		argv, env []string
+	}{}
+	prev := execve
+	execve = func(path string, argv, env []string) error {
+		got.path, got.argv, got.env = path, argv, env
+		return nil
+	}
+	t.Cleanup(func() { execve = prev })
+	return got
+}
+
+func envValue(env []string, name string) (string, bool) {
+	for _, kv := range env {
+		if k, v, _ := strings.Cut(kv, "="); k == name {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+func seedSecrets(t *testing.T, values map[string][]string) {
+	t.Helper()
+	values["jellyfin/DB_PASSWORD"] = []string{"jf-db"}
+	values["jellyfin/API_KEY"] = []string{"jf api"}
+	values["shared/TZ"] = []string{"UTC"}
+	values["homeassistant/TOKEN"] = []string{"ha-tok"}
+}
+
+func TestRunInjectsSecretsAndExecs(t *testing.T) {
+	srv, values := secretsServer(t)
+	isolate(t)
+	seedSecrets(t, values)
+	loginAs(t, srv.URL, "tok-1")
+	t.Setenv("TZ", "host-tz")
+
+	got := captureExec(t)
+	out, err := run(t, "", "run", "--prefix", "jellyfin/", "--prefix", "shared/", "--", "sh", "-c", "echo hi")
+	if err != nil {
+		t.Fatalf("run: %v\n%s", err, out)
+	}
+	if !strings.HasSuffix(got.path, "/sh") || strings.Join(got.argv, " ") != "sh -c echo hi" {
+		t.Fatalf("exec %q %v", got.path, got.argv)
+	}
+	for name, want := range map[string]string{"DB_PASSWORD": "jf-db", "API_KEY": "jf api", "TZ": "UTC"} {
+		if v, ok := envValue(got.env, name); !ok || v != want {
+			t.Errorf("%s = %q (%v), want %q", name, v, ok, want)
+		}
+	}
+	if _, ok := envValue(got.env, "TOKEN"); ok {
+		t.Fatal("secret outside the prefixes was injected")
+	}
+	if _, ok := envValue(got.env, "homeassistant_TOKEN"); ok {
+		t.Fatal("secret outside the prefixes was injected under its full name")
+	}
+	if v, _ := envValue(got.env, "PATH"); v != os.Getenv("PATH") {
+		t.Fatal("the existing environment was not passed through")
+	}
+	tz := 0
+	for _, kv := range got.env {
+		if strings.HasPrefix(kv, "TZ=") {
+			tz++
+		}
+	}
+	if tz != 1 {
+		t.Fatalf("TZ appears %d times", tz)
+	}
+
+	// Flags after the command belong to the command, with or without "--".
+	got = captureExec(t)
+	if _, err := run(t, "", "run", "--prefix", "jellyfin/", "printenv", "--null", "DB_PASSWORD"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got.argv, " ") != "printenv --null DB_PASSWORD" {
+		t.Fatalf("argv %v", got.argv)
+	}
+
+	// No matches warns but still starts the command.
+	got = captureExec(t)
+	out, err = run(t, "", "run", "--prefix", "nothing/", "--", "true")
+	if err != nil || !strings.Contains(out, "no secrets matched") || got.argv == nil {
+		t.Fatalf("no matches: %v %q %v", err, out, got.argv)
+	}
+	if _, err := run(t, "", "run", "--", "no-such-command-xyz"); err == nil {
+		t.Fatal("missing command accepted")
+	}
+	if _, err := run(t, "", "run"); err == nil {
+		t.Fatal("run without a command accepted")
+	}
+}
+
+func TestRunWithMachineIdentity(t *testing.T) {
+	srv, values := secretsServer(t)
+	isolate(t)
+	seedSecrets(t, values)
+	t.Setenv("HEARTHKEY_SERVER", srv.URL)
+	t.Setenv("HEARTHKEY_CLIENT_ID", "cid-1")
+	t.Setenv("HEARTHKEY_CLIENT_SECRET", "csec-1")
+
+	got := captureExec(t)
+	if out, err := run(t, "", "run", "--prefix", "jellyfin/", "--", "true"); err != nil {
+		t.Fatalf("run as identity: %v\n%s", err, out)
+	}
+	if v, _ := envValue(got.env, "DB_PASSWORD"); v != "jf-db" {
+		t.Fatalf("env %v", got.env)
+	}
+	out, err := run(t, "", "config", "show")
+	if err != nil || !strings.Contains(out, "machine identity") {
+		t.Fatalf("config show: %v %q", err, out)
+	}
+
+	t.Setenv("HEARTHKEY_CLIENT_SECRET", "wrong")
+	if _, err := run(t, "", "run", "--", "true"); err == nil || !strings.Contains(err.Error(), "identity login") {
+		t.Fatalf("wrong secret: %v", err)
+	}
+	t.Setenv("HEARTHKEY_CLIENT_SECRET", "")
+	if _, err := run(t, "", "run", "--", "true"); err == nil || !strings.Contains(err.Error(), "both") {
+		t.Fatalf("half credentials: %v", err)
+	}
+	t.Setenv("HEARTHKEY_CLIENT_ID", "")
+	if _, err := run(t, "", "run", "--", "true"); err == nil || !strings.Contains(err.Error(), "not logged in") {
+		t.Fatalf("no credentials: %v", err)
+	}
+}
+
+func TestExport(t *testing.T) {
+	srv, values := secretsServer(t)
+	isolate(t)
+	seedSecrets(t, values)
+	loginAs(t, srv.URL, "tok-1")
+
+	out, err := run(t, "", "export", "--prefix", "jellyfin/", "--prefix", "shared/")
+	if err != nil || out != "API_KEY='jf api'\nDB_PASSWORD=jf-db\nTZ=UTC\n" {
+		t.Fatalf("dotenv: %v %q", err, out)
+	}
+	out, err = run(t, "", "export", "--prefix", "jellyfin/", "--format", "shell")
+	if err != nil || out != "export API_KEY='jf api'\nexport DB_PASSWORD='jf-db'\n" {
+		t.Fatalf("shell: %v %q", err, out)
+	}
+	out, err = run(t, "", "export", "--format", "JSON")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]string
+	if err := json.Unmarshal([]byte(out), &m); err != nil || len(m) != 4 || m["homeassistant_TOKEN"] != "ha-tok" || m["jellyfin_API_KEY"] != "jf api" {
+		t.Fatalf("json: %v %q", err, out)
+	}
+	out, err = run(t, "", "export", "--prefix", "shared/", "--format", "yaml")
+	if err != nil || out != "TZ: \"UTC\"\n" {
+		t.Fatalf("yaml: %v %q", err, out)
+	}
+	out, err = run(t, "", "export", "--prefix", "jellyfin/", "--format", "ini")
+	if err != nil || out != "API_KEY = jf api\nDB_PASSWORD = jf-db\n" {
+		t.Fatalf("ini: %v %q", err, out)
+	}
+	if _, err := run(t, "", "export", "--format", "toml"); err == nil || !strings.Contains(err.Error(), "unknown format") {
+		t.Fatalf("bad format: %v", err)
+	}
+
+	// --output writes a private file and replaces an existing one atomically.
+	dir := t.TempDir()
+	file := dir + "/jellyfin.env"
+	if err := os.WriteFile(file, []byte("OLD=1\n"), 0o644); err != nil { //nolint:gosec // deliberately loose so the rewrite is seen to tighten it
+		t.Fatal(err)
+	}
+	out, err = run(t, "", "export", "--prefix", "jellyfin/", "--output", file)
+	if err != nil || out != "" {
+		t.Fatalf("to file: %v %q", err, out)
+	}
+	data, err := os.ReadFile(file) //nolint:gosec // temp file
+	if err != nil || string(data) != "API_KEY='jf api'\nDB_PASSWORD=jf-db\n" {
+		t.Fatalf("file: %v %q", err, data)
+	}
+	if info, _ := os.Stat(file); info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %o", info.Mode().Perm())
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Fatalf("temp file left behind: %v", entries)
+	}
+	// -o is the file for export, not the global output format.
+	if _, err := run(t, "", "export", "--prefix", "shared/", "-o", dir+"/tz.env"); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(dir + "/tz.env"); string(data) != "TZ=UTC\n" { //nolint:gosec // temp file
+		t.Fatalf("-o file %q", data)
+	}
+	if _, err := run(t, "", "export", "--output", dir+"/missing/x.env"); err == nil {
+		t.Fatal("unwritable output accepted")
+	}
+}

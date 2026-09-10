@@ -16,7 +16,7 @@ func newLogoutCmd(g *globals) *cobra.Command {
 		Short: "Revoke the session token and forget it",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := g.client()
+			client, err := g.client(cmd.Context())
 			if err != nil {
 				return err
 			}

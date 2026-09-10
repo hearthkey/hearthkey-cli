@@ -82,7 +82,7 @@ type listRow struct {
 }
 
 func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
-	client, err := g.client()
+	client, err := g.client(cmd.Context())
 	if err != nil {
 		return err
 	}

@@ -18,7 +18,7 @@ func newSecretsRmCmd(g *globals) *cobra.Command {
 			if err := confirm(yes, "Delete "+key+"?", "Its history stays readable until the key is created again."); err != nil {
 				return err
 			}
-			client, err := g.client()
+			client, err := g.client(cmd.Context())
 			if err != nil {
 				return err
 			}

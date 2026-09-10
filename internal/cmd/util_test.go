@@ -6,6 +6,7 @@ import (
 
 	"github.com/zalando/go-keyring"
 
+	"github.com/hearthkey/hearthkey-cli/internal/config"
 	"github.com/hearthkey/hearthkey-cli/internal/creds"
 )
 
@@ -37,4 +38,20 @@ func storedToken(t *testing.T, server string) string {
 		t.Fatal(err)
 	}
 	return tok
+}
+
+// loginAs stores a token for server and makes it the default server, the
+// way a completed "hk login" leaves things.
+func loginAs(t *testing.T, server, token string) {
+	t.Helper()
+	if err := config.Save(config.Config{Server: server}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := creds.New(creds.Auto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Set(server, token); err != nil {
+		t.Fatal(err)
+	}
 }

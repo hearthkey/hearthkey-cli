@@ -91,7 +91,7 @@ func run(t *testing.T, stdin string, args ...string) (string, error) {
 	root.SetOut(&out)
 	root.SetErr(&out)
 	root.SetIn(strings.NewReader(stdin))
-	root.SetArgs(append(args, "--no-color"))
+	root.SetArgs(append([]string{"--no-color"}, args...))
 	err := root.Execute()
 	return out.String(), err
 }

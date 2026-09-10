@@ -35,6 +35,15 @@ func secretsServer(t *testing.T) (*httptest.Server, map[string][]string) {
 		key, _ := url.PathUnescape(rest)
 		return key, versions
 	}
+	mux.HandleFunc("POST /api/v1/auth/identity/login", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body["clientId"] != "cid-1" || body["clientSecret"] != "csec-1" {
+			fail(w, http.StatusUnauthorized, "invalid_credentials")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"accessToken": "tok-1", "expiresIn": 3600, "accessTokenMaxTTL": 3600, "tokenType": "Bearer"})
+	})
 	mux.HandleFunc("POST /api/v1/secrets:export", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer tok-1" {
 			fail(w, http.StatusUnauthorized, "unauthorized")

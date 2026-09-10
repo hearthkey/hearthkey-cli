@@ -56,16 +56,22 @@ system keyring or ~/.hearthkey/credentials.`,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			server, source := g.serverSource()
-			token, err := g.token()
-			if err != nil {
-				return err
-			}
+			var token string
 			tokenState := "not logged in"
 			switch {
-			case token != "" && os.Getenv("HEARTHKEY_TOKEN") != "":
-				tokenState = "set (from HEARTHKEY_TOKEN)" //nolint:gosec // a label, not a credential
-			case token != "":
-				tokenState = "set"
+			case os.Getenv("HEARTHKEY_TOKEN") != "":
+				token, tokenState = "env", "set (from HEARTHKEY_TOKEN)" //nolint:gosec // a label, not a credential
+			case os.Getenv("HEARTHKEY_CLIENT_ID") != "" || os.Getenv("HEARTHKEY_CLIENT_SECRET") != "":
+				// Reported without logging in; show is about configuration.
+				token, tokenState = "identity", "machine identity (from HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET)" //nolint:gosec // a label, not a credential
+			default:
+				stored, err := g.store.Get(server)
+				if err != nil {
+					return err
+				}
+				if stored != "" {
+					token, tokenState = stored, "set"
+				}
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), map[string]any{
