@@ -16,10 +16,16 @@ build: ## Build bin/hearthkey and the bin/hk alias
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/hearthkey .
 	ln -sf hearthkey bin/hk
 
+# go install would name the binary after the module (hearthkey-cli), so build
+# straight into the Go bin directory under the names people type.
+GOBIN_DIR := $(or $(shell go env GOBIN),$(shell go env GOPATH)/bin)
+
 .PHONY: install
-install: ## Install hearthkey and hk into $$GOPATH/bin
-	go install -trimpath -ldflags "$(LDFLAGS)" .
-	ln -sf "$$(go env GOPATH)/bin/hearthkey" "$$(go env GOPATH)/bin/hk"
+install: ## Install hearthkey and hk into $$GOBIN (or $$GOPATH/bin)
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o "$(GOBIN_DIR)/hearthkey" .
+	ln -sf hearthkey "$(GOBIN_DIR)/hk"
+	@rm -f "$(GOBIN_DIR)/hearthkey-cli"
+	@echo "installed $(GOBIN_DIR)/hearthkey and $(GOBIN_DIR)/hk"
 
 .PHONY: test
 test: ## Run tests
