@@ -33,7 +33,11 @@ comment; without it the existing comment is kept.`,
 			if cmd.Flags().Changed("comment") {
 				commentPtr = &comment
 			}
-			sec, created, err := g.client().PutSecret(cmd.Context(), key, value, commentPtr)
+			client, err := g.client()
+			if err != nil {
+				return err
+			}
+			sec, created, err := client.PutSecret(cmd.Context(), key, value, commentPtr)
 			if err != nil {
 				return err
 			}

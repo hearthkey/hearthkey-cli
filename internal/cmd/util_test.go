@@ -1,7 +1,40 @@
 package cmd
 
-import "os"
+import (
+	"os"
+	"testing"
+
+	"github.com/zalando/go-keyring"
+
+	"github.com/hearthkey/hearthkey-cli/internal/creds"
+)
 
 func writeFile(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0o600)
+}
+
+// isolate points every config and credential location at throwaway paths
+// and swaps the system keyring for an in-memory mock.
+func isolate(t *testing.T) {
+	t.Helper()
+	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
+	t.Setenv("HEARTHKEY_SERVER", "")
+	t.Setenv("HEARTHKEY_TOKEN", "")
+	t.Setenv("HOME", t.TempDir())
+	t.Chdir(t.TempDir())
+	keyring.MockInit()
+}
+
+// storedToken reads the token the CLI saved for server, from wherever it went.
+func storedToken(t *testing.T, server string) string {
+	t.Helper()
+	st, err := creds.New(creds.Auto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := st.Get(server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tok
 }

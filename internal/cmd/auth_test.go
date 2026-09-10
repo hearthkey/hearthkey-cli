@@ -3,11 +3,15 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/zalando/go-keyring"
 
 	"github.com/hearthkey/hearthkey-cli/internal/config"
 )
@@ -94,8 +98,7 @@ func run(t *testing.T, stdin string, args ...string) (string, error) {
 
 func TestSetupLoginWhoamiLogout(t *testing.T) {
 	srv, calls := fakeServer(t)
-	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
-	t.Setenv("HEARTHKEY_SERVER", "")
+	isolate(t)
 
 	out, err := run(t, "", "init", "--server", srv.URL, "--email", "admin@example.com", "--password", "password1", "--name", "Admin")
 	if err != nil {
@@ -105,8 +108,8 @@ func TestSetupLoginWhoamiLogout(t *testing.T) {
 		t.Fatalf("init output %q", out)
 	}
 	cfg, err := config.Load()
-	if err != nil || cfg.Token != "tok-1" || cfg.Server != srv.URL {
-		t.Fatalf("config after setup: %+v %v", cfg, err)
+	if err != nil || cfg.Token != "" || cfg.Server != srv.URL || storedToken(t, srv.URL) != "tok-1" {
+		t.Fatalf("config after init: %+v %v token %q", cfg, err, storedToken(t, srv.URL))
 	}
 	p, _ := config.Path()
 	if info, err := os.Stat(p); err != nil || info.Mode().Perm() != 0o600 {
@@ -148,7 +151,7 @@ func TestSetupLoginWhoamiLogout(t *testing.T) {
 	if err != nil || !strings.Contains(out, "logged out") {
 		t.Fatalf("logout: %v\n%s", err, out)
 	}
-	if cfg, _ := config.Load(); cfg.Token != "" || cfg.Server != srv.URL {
+	if cfg, _ := config.Load(); storedToken(t, srv.URL) != "" || cfg.Server != srv.URL {
 		t.Fatalf("config after logout: %+v", cfg)
 	}
 	if _, err := run(t, "", "whoami"); err == nil || !strings.Contains(err.Error(), "hk init") {
@@ -169,17 +172,18 @@ func TestSetupLoginWhoamiLogout(t *testing.T) {
 	}
 }
 
-// A stale token still logs out locally.
+// A token left in the config file by an older release is moved into the
+// credential store on first use, and a stale token still logs out locally.
 func TestLogoutWithUnknownToken(t *testing.T) {
 	srv, _ := fakeServer(t)
-	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
+	isolate(t)
 	if err := config.Save(config.Config{Server: srv.URL, Token: "stale"}); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := run(t, "", "logout"); err != nil || !strings.Contains(out, "logged out") {
 		t.Fatalf("logout: %v %q", err, out)
 	}
-	if cfg, _ := config.Load(); cfg.Token != "" {
+	if cfg, _ := config.Load(); cfg.Token != "" || storedToken(t, srv.URL) != "" {
 		t.Fatal("token kept")
 	}
 }
@@ -188,7 +192,7 @@ func TestLogoutWithUnknownToken(t *testing.T) {
 // rather than a hang.
 func TestLoginWithoutTerminalNeedsFlags(t *testing.T) {
 	srv, calls := fakeServer(t)
-	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
+	isolate(t)
 	_, err := run(t, "", "login", "--server", srv.URL, "--email", "admin@example.com")
 	if err == nil || !strings.Contains(err.Error(), "--password-stdin") {
 		t.Fatalf("err = %v", err)
@@ -198,5 +202,57 @@ func TestLoginWithoutTerminalNeedsFlags(t *testing.T) {
 	}
 	if len(*calls) != 0 {
 		t.Fatalf("server was called: %v", *calls)
+	}
+}
+
+// Without a keyring the token goes to ~/.hearthkey/credentials and the user
+// is told, until they choose the file backend explicitly.
+func TestFileFallbackWarnsUntilAccepted(t *testing.T) {
+	srv, _ := fakeServer(t)
+	isolate(t)
+	keyring.MockInitWithError(errors.New("no keyring daemon"))
+
+	out, err := run(t, "password1\n", "login", "--server", srv.URL, "--email", "admin@example.com", "--password-stdin")
+	if err != nil {
+		t.Fatalf("login: %v\n%s", err, out)
+	}
+	credFile := filepath.Join(os.Getenv("HOME"), ".hearthkey", "credentials")
+	if !strings.Contains(out, "Warning:") || !strings.Contains(out, credFile) || !strings.Contains(out, "hk config set credentials file") {
+		t.Fatalf("no fallback warning:\n%s", out)
+	}
+	if storedToken(t, srv.URL) != "tok-1" {
+		t.Fatal("token not stored in the file")
+	}
+	out, err = run(t, "", "config", "show")
+	if err != nil || !strings.Contains(out, "session      set") {
+		t.Fatalf("config show: %v\n%s", err, out)
+	}
+
+	if _, err := run(t, "", "config", "set", "credentials", "file"); err != nil {
+		t.Fatal(err)
+	}
+	out, err = run(t, "password1\n", "login", "--email", "admin@example.com", "--password-stdin")
+	if err != nil || strings.Contains(out, "Warning:") {
+		t.Fatalf("still warning after choosing file: %v\n%s", err, out)
+	}
+	if _, err := run(t, "", "config", "set", "credentials", "vault"); err == nil {
+		t.Fatal("bad backend accepted")
+	}
+}
+
+// HEARTHKEY_TOKEN wins over the store and is never written anywhere.
+func TestTokenFromEnvironment(t *testing.T) {
+	srv, calls := fakeServer(t)
+	isolate(t)
+	t.Setenv("HEARTHKEY_TOKEN", "tok-1")
+	out, err := run(t, "", "whoami", "--server", srv.URL, "-o", "json")
+	if err != nil || !strings.Contains(out, "admin@example.com") {
+		t.Fatalf("whoami: %v\n%s", err, out)
+	}
+	if storedToken(t, srv.URL) != "" {
+		t.Fatal("environment token was stored")
+	}
+	if len(*calls) != 1 || (*calls)[0] != "me" {
+		t.Fatalf("calls %v", *calls)
 	}
 }

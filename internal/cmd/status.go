@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/hearthkey/hearthkey-cli/internal/api"
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
@@ -14,7 +15,7 @@ func newStatusCmd(g *globals) *cobra.Command {
 		Short: "Show the server's version and health",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			st, err := g.client().Status(cmd.Context())
+			st, err := api.New(g.serverURL(), "").Status(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -29,7 +30,7 @@ func newStatusCmd(g *globals) *cobra.Command {
 				{"built", st.Date},
 				{"uptime", st.Uptime},
 				{"database", ui.Status(st.Database)},
-				{"web ui", st.UI},
+				{"web ui", webUIDescription(st)},
 				{"data key", fmt.Sprintf("v%d", st.DataKeyVersion)},
 			}))
 			if st.SetupRequired {
@@ -38,4 +39,11 @@ func newStatusCmd(g *globals) *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func webUIDescription(st api.Status) string {
+	if st.WebURL != "" {
+		return "external at " + st.WebURL
+	}
+	return st.UI
 }

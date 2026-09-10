@@ -5,7 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/hearthkey/hearthkey-cli/internal/config"
+	"github.com/hearthkey/hearthkey-cli/internal/creds"
 )
 
 func TestStatusJSON(t *testing.T) {
@@ -17,7 +23,7 @@ func TestStatusJSON(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"name": "hearthkey", "version": "1.2.3", "database": "ok"})
 	}))
 	defer srv.Close()
-	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
+	isolate(t)
 
 	var out bytes.Buffer
 	root := New()
@@ -35,9 +41,79 @@ func TestStatusJSON(t *testing.T) {
 	}
 }
 
-func TestConfigSetAndShow(t *testing.T) {
-	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
+// .hearthkey.json is found upwards from the working directory and beats the
+// user config, but not the environment or the flag.
+func TestProjectConfig(t *testing.T) {
+	isolate(t)
+	root := t.TempDir()
+	child := filepath.Join(root, "services", "jellyfin")
+	if err := os.MkdirAll(child, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveProject(filepath.Join(root, config.ProjectFile), config.Project{Server: "https://project.example"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.Save(config.Config{Server: "https://user.example"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(child)
+
+	show := func(args ...string) map[string]any {
+		t.Helper()
+		out, err := run(t, "", append([]string{"config", "show", "-o", "json"}, args...)...)
+		if err != nil {
+			t.Fatalf("config show: %v\n%s", err, out)
+		}
+		var got map[string]any
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	got := show()
+	if got["server"] != "https://project.example" || got["serverSource"] != filepath.Join(root, config.ProjectFile) {
+		t.Fatalf("project: %v", got)
+	}
+	t.Setenv("HEARTHKEY_SERVER", "https://env.example")
+	if got := show(); got["server"] != "https://env.example" || got["serverSource"] != "HEARTHKEY_SERVER" {
+		t.Fatalf("env: %v", got)
+	}
+	if got := show("--server", "https://flag.example"); got["server"] != "https://flag.example" {
+		t.Fatalf("flag: %v", got)
+	}
 	t.Setenv("HEARTHKEY_SERVER", "")
+
+	// Tokens are per server, so switching projects keeps both sessions.
+	st, _ := creds.New(creds.Auto)
+	_, _ = st.Set("https://project.example", "tok-project")
+	_, _ = st.Set("https://user.example", "tok-user")
+	if got := show(); got["loggedIn"] != true {
+		t.Fatalf("project session: %v", got)
+	}
+	t.Chdir(t.TempDir())
+	if got := show(); got["server"] != "https://user.example" || got["loggedIn"] != true {
+		t.Fatalf("outside project: %v", got)
+	}
+
+	// --project writes .hearthkey.json in the working directory when none is found.
+	out, err := run(t, "", "config", "set", "server", "https://new.example", "--project")
+	if err != nil || !strings.Contains(out, config.ProjectFile) {
+		t.Fatalf("set --project: %v %q", err, out)
+	}
+	proj, path, err := config.FindProject(".")
+	if err != nil || proj.Server != "https://new.example" || filepath.Base(path) != config.ProjectFile {
+		t.Fatalf("project file: %+v %s %v", proj, path, err)
+	}
+	if _, err := run(t, "", "config", "set", "credentials", "file", "--project"); err == nil {
+		t.Fatal("credentials accepted in the project file")
+	}
+	if cfg, _ := config.Load(); cfg.Server != "https://user.example" {
+		t.Fatalf("user config changed: %+v", cfg)
+	}
+}
+
+func TestConfigSetAndShow(t *testing.T) {
+	isolate(t)
 
 	root := New()
 	root.SetOut(&bytes.Buffer{})
@@ -53,11 +129,11 @@ func TestConfigSetAndShow(t *testing.T) {
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	var got map[string]string
+	var got map[string]any
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got["server"] != "https://vault.example" {
-		t.Fatalf("server = %q", got["server"])
+	if got["server"] != "https://vault.example" || got["loggedIn"] != false {
+		t.Fatalf("got %v", got)
 	}
 }

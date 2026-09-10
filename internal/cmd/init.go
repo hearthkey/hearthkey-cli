@@ -26,7 +26,7 @@ Pass --email with --password-stdin (or --password) to create the account
 from the terminal instead, for headless installs.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			client := g.client()
+			client := api.New(g.serverURL(), "")
 			st, err := client.Status(cmd.Context())
 			if err != nil {
 				return err
@@ -57,7 +57,7 @@ from the terminal instead, for headless installs.`,
 			if err != nil {
 				return err
 			}
-			if err := g.saveSession(sess); err != nil {
+			if err := g.saveSession(cmd, sess); err != nil {
 				return err
 			}
 			if g.json() {

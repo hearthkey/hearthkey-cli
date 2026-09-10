@@ -16,7 +16,11 @@ func newSecretsHistoryCmd(g *globals) *cobra.Command {
 		Short: "Show who wrote each version and when",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			h, err := g.client().SecretVersions(cmd.Context(), args[0])
+			client, err := g.client()
+			if err != nil {
+				return err
+			}
+			h, err := client.SecretVersions(cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}

@@ -30,7 +30,11 @@ func newSecretsRmCmd(g *globals) *cobra.Command {
 					return errors.New("cancelled")
 				}
 			}
-			if err := g.client().DeleteSecret(cmd.Context(), key); err != nil {
+			client, err := g.client()
+			if err != nil {
+				return err
+			}
+			if err := client.DeleteSecret(cmd.Context(), key); err != nil {
 				return err
 			}
 			if g.json() {

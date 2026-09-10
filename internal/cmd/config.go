@@ -2,66 +2,127 @@ package cmd
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 
 	"github.com/hearthkey/hearthkey-cli/internal/config"
+	"github.com/hearthkey/hearthkey-cli/internal/creds"
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
 func newConfigCmd(g *globals) *cobra.Command {
 	cfgCmd := &cobra.Command{
 		Use:   "config",
-		Short: "Read and write the CLI config file",
+		Short: "Read and write the config files",
+		Long: `Settings come from, in order: flags, HEARTHKEY_* variables, a .hearthkey.json
+found in the working directory or a parent (commit it with your code), and
+the user config file. Session tokens are kept apart from all of these, in the
+system keyring or ~/.hearthkey/credentials.`,
 	}
 
 	cfgCmd.AddCommand(&cobra.Command{
 		Use:   "path",
-		Short: "Print the config file location",
+		Short: "Print where settings and credentials are stored",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			p, err := config.Path()
 			if err != nil {
 				return err
 			}
-			cmd.Println(p)
-			return nil
-		},
-	})
-
-	cfgCmd.AddCommand(&cobra.Command{
-		Use:   "show",
-		Short: "Print the effective configuration",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			token := ""
-			if g.cfg.Token != "" {
-				token = "(set)"
+			project := g.projectPath
+			if project == "" {
+				project = ui.Muted.Render("none found")
 			}
 			if g.json() {
-				return ui.JSON(cmd.OutOrStdout(), map[string]string{"server": g.serverURL(), "token": token})
+				return ui.JSON(cmd.OutOrStdout(), map[string]string{
+					"config": p, "project": g.projectPath, "credentials": g.credentialsLocation(),
+				})
 			}
 			cmd.Print(ui.KeyValues([][2]string{
-				{"server", g.serverURL()},
-				{"token", token},
+				{"config", p},
+				{"project", project},
+				{"credentials", g.credentialsLocation()},
 			}))
 			return nil
 		},
 	})
 
 	cfgCmd.AddCommand(&cobra.Command{
+		Use:   "show",
+		Short: "Print the effective configuration and where each value comes from",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			server, source := g.serverSource()
+			token, err := g.token()
+			if err != nil {
+				return err
+			}
+			tokenState := "not logged in"
+			switch {
+			case token != "" && os.Getenv("HEARTHKEY_TOKEN") != "":
+				tokenState = "set (from HEARTHKEY_TOKEN)" //nolint:gosec // a label, not a credential
+			case token != "":
+				tokenState = "set"
+			}
+			if g.json() {
+				return ui.JSON(cmd.OutOrStdout(), map[string]any{
+					"server": server, "serverSource": source,
+					"credentials": string(g.store.Backend()), "credentialsLocation": g.credentialsLocation(),
+					"loggedIn": token != "", "project": g.projectPath,
+				})
+			}
+			cmd.Print(ui.KeyValues([][2]string{
+				{"server", server + " " + ui.Muted.Render("from "+source)},
+				{"session", tokenState},
+				{"credentials", string(g.store.Backend()) + " " + ui.Muted.Render(g.credentialsLocation())},
+			}))
+			return nil
+		},
+	})
+
+	var project bool
+	set := &cobra.Command{
 		Use:   "set <key> <value>",
-		Short: "Set a config value (keys: server, token)",
-		Args:  cobra.ExactArgs(2),
+		Short: "Set a value (keys: server, credentials)",
+		Long: `Keys:
+  server       the server URL. With --project it is written to .hearthkey.json
+               in the current directory (or the one already found above it).
+  credentials  where session tokens are kept: auto, keyring or file.`,
+		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key, value := args[0], args[1]
 			switch key {
 			case "server":
+				if project {
+					path := g.projectPath
+					if path == "" {
+						wd, err := os.Getwd()
+						if err != nil {
+							return err
+						}
+						path = filepath.Join(wd, config.ProjectFile)
+					}
+					g.project.Server = value
+					if err := config.SaveProject(path, g.project); err != nil {
+						return err
+					}
+					ui.Successf(cmd.OutOrStdout(), "server set in %s", path)
+					return nil
+				}
 				g.cfg.Server = value
-			case "token":
-				g.cfg.Token = value
+			case "credentials":
+				if project {
+					return fmt.Errorf("credentials is a personal setting; it cannot go in %s", config.ProjectFile)
+				}
+				backend, err := creds.ParseBackend(value)
+				if err != nil {
+					return err
+				}
+				g.cfg.Credentials = string(backend)
 			default:
-				return fmt.Errorf("unknown key %q (expected server or token)", key)
+				return fmt.Errorf("unknown key %q (expected server or credentials)", key)
 			}
 			if err := config.Save(g.cfg); err != nil {
 				return err
@@ -69,7 +130,21 @@ func newConfigCmd(g *globals) *cobra.Command {
 			ui.Successf(cmd.OutOrStdout(), "%s updated", key)
 			return nil
 		},
-	})
+	}
+	set.Flags().BoolVar(&project, "project", false, "write to .hearthkey.json instead of the user config")
+	cfgCmd.AddCommand(set)
 
 	return cfgCmd
+}
+
+// credentialsLocation describes where tokens live for the current backend.
+func (g *globals) credentialsLocation() string {
+	switch g.store.Backend() {
+	case creds.Keyring:
+		return "system keyring"
+	case creds.File:
+		return g.store.Path()
+	default:
+		return "system keyring, else " + g.store.Path()
+	}
 }

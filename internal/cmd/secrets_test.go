@@ -126,7 +126,7 @@ func mustInt(s string) int64 {
 
 func TestSecretsCommands(t *testing.T) {
 	srv, values := secretsServer(t)
-	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
+	isolate(t)
 	if err := config.Save(config.Config{Server: srv.URL, Token: "tok-1"}); err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +222,7 @@ func TestSecretsCommands(t *testing.T) {
 
 func TestSecretsRequireLogin(t *testing.T) {
 	srv, _ := secretsServer(t)
-	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
+	isolate(t)
 	if err := config.Save(config.Config{Server: srv.URL}); err != nil {
 		t.Fatal(err)
 	}

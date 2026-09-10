@@ -17,10 +17,14 @@ func newWhoamiCmd(g *globals) *cobra.Command {
 		Short: "Show the principal behind the stored token",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if g.cfg.Token == "" {
+			client, err := g.client()
+			if err != nil {
+				return err
+			}
+			if client.Token == "" {
 				return errors.New("not logged in; run \"hk login\" (or \"hk init\" on a new server)")
 			}
-			me, err := g.client().Me(cmd.Context())
+			me, err := client.Me(cmd.Context())
 			if err != nil {
 				return err
 			}

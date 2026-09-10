@@ -34,7 +34,17 @@ type browserLoginOptions struct {
 // accepted, so a stray request to the local port cannot log this CLI in as
 // someone else.
 func (g *globals) browserLogin(ctx context.Context, out io.Writer, in io.Reader, opts browserLoginOptions) (api.Session, error) {
-	client := g.client()
+	client := api.New(g.serverURL(), "")
+	status, err := client.Status(ctx)
+	if err != nil {
+		return api.Session{}, err
+	}
+	// The UI may be served elsewhere (a Vite dev server, a separate host);
+	// links and the callback's allowed origin both follow it.
+	webURL := strings.TrimRight(status.WebURL, "/")
+	if webURL == "" {
+		webURL = g.serverURL()
+	}
 	start, err := client.StartCLILogin(ctx, loginLabel())
 	if err != nil {
 		return api.Session{}, err
@@ -47,7 +57,7 @@ func (g *globals) browserLogin(ctx context.Context, out io.Writer, in io.Reader,
 	defer func() { _ = listener.Close() }()
 	port := listener.Addr().(*net.TCPAddr).Port
 
-	link := fmt.Sprintf("%s/cli-login?id=%s&port=%d", g.serverURL(), url.QueryEscape(start.ID), port)
+	link := fmt.Sprintf("%s/cli-login?id=%s&port=%d", webURL, url.QueryEscape(start.ID), port)
 	headline := opts.headline
 	if headline == "" {
 		headline = "Open this link in your browser to log in:"
@@ -82,7 +92,7 @@ func (g *globals) browserLogin(ctx context.Context, out io.Writer, in io.Reader,
 	}
 
 	// 1. The browser posts the token to this process directly.
-	srv := &http.Server{Handler: callbackHandler(g.serverURL(), start.ID, func(token string) {
+	srv := &http.Server{Handler: callbackHandler(webURL, start.ID, func(token string) {
 		if sess, err := verify(token); err == nil {
 			results <- outcome{session: sess}
 		}
@@ -159,11 +169,14 @@ func (g *globals) browserLogin(ctx context.Context, out io.Writer, in io.Reader,
 	}
 }
 
-// callbackHandler accepts the browser's POST with the token. The web origin
-// is allowed by CORS; the id in the body must match the request this CLI
+// callbackHandler accepts the browser's POST with the token. The web UI's
+// origin is allowed by CORS; the id in the body must match the request this CLI
 // started, and the caller verifies the token before trusting it.
-func callbackHandler(serverURL, id string, deliver func(token string)) http.Handler {
-	origin := strings.TrimRight(serverURL, "/")
+func callbackHandler(webURL, id string, deliver func(token string)) http.Handler {
+	origin := webURL
+	if u, err := url.Parse(webURL); err == nil && u.Host != "" {
+		origin = u.Scheme + "://" + u.Host
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", origin)
 		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")

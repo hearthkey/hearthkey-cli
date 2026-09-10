@@ -48,13 +48,15 @@ func (e *Error) Error() string {
 
 // Status mirrors the server's GET /api/v1/status response.
 type Status struct {
-	Name           string `json:"name"`
-	Version        string `json:"version"`
-	Commit         string `json:"commit"`
-	Date           string `json:"date"`
-	Uptime         string `json:"uptime"`
-	Database       string `json:"database"`
-	UI             string `json:"ui"`
+	Name     string `json:"name"`
+	Version  string `json:"version"`
+	Commit   string `json:"commit"`
+	Date     string `json:"date"`
+	Uptime   string `json:"uptime"`
+	Database string `json:"database"`
+	UI       string `json:"ui"`
+	// WebURL is where the web UI is served when it is not the API origin.
+	WebURL         string `json:"webUrl,omitempty"`
 	SetupRequired  bool   `json:"setupRequired"`
 	DataKeyVersion int    `json:"dataKeyVersion"`
 }

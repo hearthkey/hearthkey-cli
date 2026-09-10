@@ -97,8 +97,7 @@ func cliLoginServer(t *testing.T, decide string) (*httptest.Server, *[]string) {
 // once the link has been printed.
 func startLogin(t *testing.T, srv *httptest.Server, command ...string) (port string, done <-chan error, out *syncBuffer) {
 	t.Helper()
-	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
-	t.Setenv("HEARTHKEY_SERVER", "")
+	isolate(t)
 	t.Setenv("DISPLAY", "")
 	t.Setenv("WAYLAND_DISPLAY", "")
 	out = &syncBuffer{}
@@ -177,8 +176,8 @@ func TestBrowserLoginViaCallback(t *testing.T) {
 		t.Fatalf("output:\n%s", out.String())
 	}
 	cfg, _ := config.Load()
-	if cfg.Token != "tok-cb" || cfg.Server != srv.URL {
-		t.Fatalf("config %+v", cfg)
+	if storedToken(t, srv.URL) != "tok-cb" || cfg.Server != srv.URL {
+		t.Fatalf("config %+v token %q", cfg, storedToken(t, srv.URL))
 	}
 	joined := strings.Join(*calls, "|")
 	if !strings.Contains(joined, "me tok-bogus") || !strings.Contains(joined, "me tok-cb") || !strings.HasPrefix(joined, "start ") {
@@ -197,8 +196,8 @@ func TestBrowserLoginViaPolling(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatalf("login did not finish:\n%s", out.String())
 	}
-	if cfg, _ := config.Load(); cfg.Token != "tok-poll" {
-		t.Fatalf("config %+v", cfg)
+	if tok := storedToken(t, srv.URL); tok != "tok-poll" {
+		t.Fatalf("stored token %q", tok)
 	}
 	if !strings.Contains(out.String(), "as admin@example.com") {
 		t.Fatalf("output:\n%s", out.String())
@@ -233,7 +232,7 @@ func TestBrowserLoginDenied(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatalf("login did not finish:\n%s", out.String())
 	}
-	if cfg, _ := config.Load(); cfg.Token != "" {
-		t.Fatalf("token stored after denial: %+v", cfg)
+	if tok := storedToken(t, srv.URL); tok != "" {
+		t.Fatalf("token stored after denial: %q", tok)
 	}
 }

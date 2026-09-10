@@ -20,7 +20,11 @@ A trailing newline is added only when writing to a terminal. -o json prints
 the whole record including who wrote the version and when.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			v, err := g.client().GetSecret(cmd.Context(), args[0], version)
+			client, err := g.client()
+			if err != nil {
+				return err
+			}
+			v, err := client.GetSecret(cmd.Context(), args[0], version)
 			if err != nil {
 				return err
 			}

@@ -4,7 +4,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hearthkey/hearthkey-cli/internal/api"
-	"github.com/hearthkey/hearthkey-cli/internal/config"
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
@@ -29,14 +28,14 @@ directly, for scripts. On a server with no users yet, run "hk init" first.`,
 				if err := creds.resolve(cmd.InOrStdin()); err != nil {
 					return err
 				}
-				sess, err = g.client().Login(cmd.Context(), creds.email, creds.password)
+				sess, err = api.New(g.serverURL(), "").Login(cmd.Context(), creds.email, creds.password)
 			} else {
 				sess, err = g.browserLogin(cmd.Context(), cmd.ErrOrStderr(), cmd.InOrStdin(), browserLoginOptions{open: !noBrowser})
 			}
 			if err != nil {
 				return err
 			}
-			if err := g.saveSession(sess); err != nil {
+			if err := g.saveSession(cmd, sess); err != nil {
 				return err
 			}
 			if g.json() {
@@ -49,12 +48,4 @@ directly, for scripts. On a server with no users yet, run "hk init" first.`,
 	creds.bind(cmd.Flags())
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "print the login link without opening a browser")
 	return cmd
-}
-
-// saveSession records the token and the server it belongs to, so later
-// commands talk to the same server without --server.
-func (g *globals) saveSession(sess api.Session) error {
-	g.cfg.Server = g.serverURL()
-	g.cfg.Token = sess.Token
-	return config.Save(g.cfg)
 }

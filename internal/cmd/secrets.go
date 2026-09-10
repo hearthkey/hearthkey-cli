@@ -35,7 +35,11 @@ func newSecretsListCmd(g *globals) *cobra.Command {
 		Short:   "List keys with their version and comment, never values",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			list, err := g.client().ListSecrets(cmd.Context(), prefix)
+			client, err := g.client()
+			if err != nil {
+				return err
+			}
+			list, err := client.ListSecrets(cmd.Context(), prefix)
 			if err != nil {
 				return err
 			}
