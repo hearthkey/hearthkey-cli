@@ -10,18 +10,29 @@ import (
 
 func newLoginCmd(g *globals) *cobra.Command {
 	var creds credentialFlags
+	var noBrowser bool
 	cmd := &cobra.Command{
 		Use:   "login",
-		Short: "Log in and store the session token",
-		Long: `Logs in with an email and password and stores the session token, together
-with the server URL, in the config file (mode 0600). Sessions last 12 hours
-from last use, up to 30 days.`,
+		Short: "Log in through the browser and store the session token",
+		Long: `Opens the web UI, where you log in and approve this terminal; the CLI
+then continues on its own. The session token and the server URL are stored
+in the config file (mode 0600). Sessions last 12 hours from last use, up to
+30 days.
+
+Pass --email with --password-stdin (or --password) to log in with a password
+directly, for headless installs and scripts.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := creds.resolve(cmd.InOrStdin()); err != nil {
-				return err
+			var sess api.Session
+			var err error
+			if creds.email != "" || creds.password != "" || creds.passwordStdin {
+				if err := creds.resolve(cmd.InOrStdin()); err != nil {
+					return err
+				}
+				sess, err = g.client().Login(cmd.Context(), creds.email, creds.password)
+			} else {
+				sess, err = g.browserLogin(cmd.Context(), cmd.ErrOrStderr(), cmd.InOrStdin(), !noBrowser)
 			}
-			sess, err := g.client().Login(cmd.Context(), creds.email, creds.password)
 			if err != nil {
 				return err
 			}
@@ -36,6 +47,7 @@ from last use, up to 30 days.`,
 		},
 	}
 	creds.bind(cmd.Flags())
+	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "print the login link without opening a browser")
 	return cmd
 }
 

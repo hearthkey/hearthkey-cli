@@ -127,6 +127,38 @@ func (c *Client) Me(ctx context.Context) (Me, error) {
 	return m, err
 }
 
+// CLILoginStart is the server's response to starting a browser login.
+type CLILoginStart struct {
+	ID           string    `json:"id"`
+	Secret       string    `json:"secret"`
+	ExpiresAt    time.Time `json:"expiresAt"`
+	PollInterval int       `json:"pollInterval"`
+}
+
+// CLILoginPoll is one poll of a pending browser login. Token, ExpiresAt and
+// User are set only when Status is "approved".
+type CLILoginPoll struct {
+	Status    string     `json:"status"`
+	Token     string     `json:"token,omitempty"`
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	User      *User      `json:"user,omitempty"`
+}
+
+// StartCLILogin opens a browser login the user approves in the web UI.
+func (c *Client) StartCLILogin(ctx context.Context, label string) (CLILoginStart, error) {
+	var s CLILoginStart
+	err := c.do(ctx, http.MethodPost, "/api/v1/auth/cli", map[string]string{"label": label}, &s)
+	return s, err
+}
+
+// PollCLILogin asks whether the login has been decided. An approved login
+// returns its token exactly once.
+func (c *Client) PollCLILogin(ctx context.Context, id, secret string) (CLILoginPoll, error) {
+	var p CLILoginPoll
+	err := c.do(ctx, http.MethodPost, "/api/v1/auth/cli/"+url.PathEscape(id)+"/poll", map[string]string{"secret": secret}, &p)
+	return p, err
+}
+
 // Secret is a secret without its value.
 type Secret struct {
 	Key       string    `json:"key"`

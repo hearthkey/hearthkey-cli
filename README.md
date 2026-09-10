@@ -17,7 +17,8 @@ internal/version/       build info set via -ldflags
 
 ```sh
 hk setup --server https://hearthkey.example   # first run: create the admin user, prompts for the rest
-hk login                        # prompts for email and password, stores the session token
+hk login                        # opens the web UI to approve this terminal, stores the session token
+hk login --no-browser           # print the link only (SSH sessions); paste the token if the browser can't reach you
 hk whoami                       # who the stored token belongs to and when it expires
 hk logout                       # revoke the token and forget it
 hk secrets set jellyfin/DB_PASSWORD           # masked prompt; or pass VALUE, --from-file, or pipe stdin
@@ -34,7 +35,7 @@ hk completion zsh               # shell completions (fang)
 hk man                          # man page (fang)
 ```
 
-`setup` and `login` prompt on a terminal. In scripts pass `--email` and pipe the password to `--password-stdin` (`--password` works too but shows in the process list). Login remembers the server it used, so `--server` is only needed once.
+`login` goes through the browser: it prints a link to the web UI, where you log in and approve the terminal, and the CLI continues on its own. The browser hands the token to a local port the CLI opened; if that fails (the CLI is on another machine, say), the CLI picks it up by polling the server, and as a last resort the page shows a token you can paste into the terminal. Every token is checked against the server before it is stored. `setup`, and `login --email` with `--password-stdin` (or `--password`, which shows in the process list), take a password directly for headless installs. Login remembers the server it used, so `--server` is only needed once.
 
 Server resolution order: `--server`, `HEARTHKEY_SERVER`, the config file, then `http://localhost:8080`. The config file is `~/.config/hearthkey/config.json`, written with mode 0600 because it holds the session token.
 
