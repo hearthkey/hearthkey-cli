@@ -341,3 +341,87 @@ func (c *Client) doStatus(ctx context.Context, method, path string, in, out any)
 	}
 	return res.StatusCode, nil
 }
+
+// Identity is a machine identity without its secret.
+type Identity struct {
+	ID            string     `json:"id"`
+	Name          string     `json:"name"`
+	ClientID      string     `json:"clientId"`
+	AllowPatterns []string   `json:"allowPatterns"`
+	LastLoginAt   *time.Time `json:"lastLoginAt"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	UpdatedAt     time.Time  `json:"updatedAt"`
+}
+
+// IdentityCredentials is an identity together with a freshly issued client
+// secret, as create and rotate return it. The secret is never shown again.
+type IdentityCredentials struct {
+	Identity
+	ClientSecret string `json:"clientSecret"`
+}
+
+// IdentityToken is the server's response to an identity login, shaped like
+// Infisical's universal auth.
+type IdentityToken struct {
+	AccessToken       string `json:"accessToken"`
+	ExpiresIn         int    `json:"expiresIn"`
+	AccessTokenMaxTTL int    `json:"accessTokenMaxTTL"`
+	TokenType         string `json:"tokenType"`
+}
+
+// IdentityLogin exchanges a client id and secret for a one-hour token.
+func (c *Client) IdentityLogin(ctx context.Context, clientID, clientSecret string) (IdentityToken, error) {
+	var t IdentityToken
+	err := c.do(ctx, http.MethodPost, "/api/v1/auth/identity/login", map[string]string{"clientId": clientID, "clientSecret": clientSecret}, &t)
+	return t, err
+}
+
+// ListIdentities returns every identity in name order.
+func (c *Client) ListIdentities(ctx context.Context) ([]Identity, error) {
+	var res struct {
+		Identities []Identity `json:"identities"`
+	}
+	err := c.do(ctx, http.MethodGet, "/api/v1/identities", nil, &res)
+	return res.Identities, err
+}
+
+// CreateIdentity creates an identity and returns its one-time client secret.
+func (c *Client) CreateIdentity(ctx context.Context, name string, allow []string) (IdentityCredentials, error) {
+	if allow == nil {
+		allow = []string{}
+	}
+	var res IdentityCredentials
+	err := c.do(ctx, http.MethodPost, "/api/v1/identities", map[string]any{"name": name, "allowPatterns": allow}, &res)
+	return res, err
+}
+
+// UpdateIdentity renames an identity and/or replaces its allow patterns; a
+// nil argument leaves that field alone.
+func (c *Client) UpdateIdentity(ctx context.Context, id string, name *string, allow *[]string) (Identity, error) {
+	body := map[string]any{}
+	if name != nil {
+		body["name"] = *name
+	}
+	if allow != nil {
+		pats := *allow
+		if pats == nil {
+			pats = []string{}
+		}
+		body["allowPatterns"] = pats
+	}
+	var res Identity
+	err := c.do(ctx, http.MethodPatch, "/api/v1/identities/"+url.PathEscape(id), body, &res)
+	return res, err
+}
+
+// RotateIdentity issues a new client secret; the old one stops working.
+func (c *Client) RotateIdentity(ctx context.Context, id string) (IdentityCredentials, error) {
+	var res IdentityCredentials
+	err := c.do(ctx, http.MethodPost, "/api/v1/identities/"+url.PathEscape(id)+"/rotate", nil, &res)
+	return res, err
+}
+
+// DeleteIdentity removes an identity and revokes its tokens.
+func (c *Client) DeleteIdentity(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, "/api/v1/identities/"+url.PathEscape(id), nil, nil)
+}

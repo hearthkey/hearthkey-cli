@@ -1,9 +1,6 @@
 package cmd
 
 import (
-	"errors"
-
-	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
@@ -18,17 +15,8 @@ func newSecretsRmCmd(g *globals) *cobra.Command {
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]
-			if !yes {
-				if !interactive() {
-					return errors.New("no terminal to confirm on; pass --yes")
-				}
-				var confirm bool
-				err := huh.NewForm(huh.NewGroup(
-					huh.NewConfirm().Title("Delete " + key + "?").Description("Its history stays readable until the key is created again.").Value(&confirm),
-				)).Run()
-				if err != nil || !confirm {
-					return errors.New("cancelled")
-				}
+			if err := confirm(yes, "Delete "+key+"?", "Its history stays readable until the key is created again."); err != nil {
+				return err
 			}
 			client, err := g.client()
 			if err != nil {

@@ -6,7 +6,7 @@
 
 ```
 main.go                 fang.Execute(root)
-internal/cmd/           cobra commands (init, login, logout, whoami, secrets, status, config, version)
+internal/cmd/           cobra commands (init, login, logout, whoami, secrets, identities, status, config, version)
 internal/api/           HTTP client for the server
 internal/config/        user config (~/.config/hearthkey/config.json) and project config (.hearthkey.json)
 internal/creds/         session tokens: system keyring, else ~/.hearthkey/credentials
@@ -29,6 +29,13 @@ hk secrets                                    # table of keys, versions, comment
 hk secrets list --prefix jellyfin/ --hide-values   # or: hk config set hide-values true
 hk secrets history jellyfin/DB_PASSWORD       # who wrote each version and when
 hk secrets rm jellyfin/DB_PASSWORD --yes
+
+hk identities create jellyfin --allow 'jellyfin/*' --allow shared/TZ   # prints the client id and secret once
+hk identities                                 # table of names, client ids, allow patterns and last logins
+hk identities allow jellyfin 'jellyfin/*' 'shared/*'   # replaces the pattern list
+hk identities rename jellyfin media
+hk identities rotate media --yes              # new client secret; the old one stops working
+hk identities rm media --yes                  # also revokes its tokens
 hk status                       # server version, health, whether setup is still needed
 hk status -o json               # every command supports --output json
 hk config set server https://hearthkey.example            # your default server
