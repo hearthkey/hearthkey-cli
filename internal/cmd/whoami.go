@@ -18,7 +18,7 @@ func newWhoamiCmd(g *globals) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if g.cfg.Token == "" {
-				return errors.New("not logged in; run \"hk login\" (or \"hk setup\" on a new server)")
+				return errors.New("not logged in; run \"hk login\" (or \"hk init\" on a new server)")
 			}
 			me, err := g.client().Me(cmd.Context())
 			if err != nil {

@@ -21,13 +21,19 @@ import (
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
+// browserLoginOptions tune the flow's first line and whether a browser opens.
+type browserLoginOptions struct {
+	open     bool
+	headline string
+}
+
 // browserLogin runs the browser flow: start a login request, show the link,
 // then take the session from whichever arrives first: the browser posting
 // straight to a local port, the server answering a poll, or a token pasted
 // into the terminal. Every token is verified against the server before it is
 // accepted, so a stray request to the local port cannot log this CLI in as
 // someone else.
-func (g *globals) browserLogin(ctx context.Context, out io.Writer, in io.Reader, openBrowser bool) (api.Session, error) {
+func (g *globals) browserLogin(ctx context.Context, out io.Writer, in io.Reader, opts browserLoginOptions) (api.Session, error) {
 	client := g.client()
 	start, err := client.StartCLILogin(ctx, loginLabel())
 	if err != nil {
@@ -42,11 +48,15 @@ func (g *globals) browserLogin(ctx context.Context, out io.Writer, in io.Reader,
 	port := listener.Addr().(*net.TCPAddr).Port
 
 	link := fmt.Sprintf("%s/cli-login?id=%s&port=%d", g.serverURL(), url.QueryEscape(start.ID), port)
-	_, _ = fmt.Fprintln(out, "Open this link in your browser to log in:")
+	headline := opts.headline
+	if headline == "" {
+		headline = "Open this link in your browser to log in:"
+	}
+	_, _ = fmt.Fprintln(out, headline)
 	_, _ = fmt.Fprintln(out)
 	_, _ = fmt.Fprintln(out, "  "+ui.Title.Render(link))
 	_, _ = fmt.Fprintln(out)
-	if openBrowser && openInBrowser(link) {
+	if opts.open && openInBrowser(link) {
 		_, _ = fmt.Fprintln(out, ui.Muted.Render("Your browser should have opened. Approve the login there."))
 	}
 	_, _ = fmt.Fprintln(out, ui.Muted.Render("Waiting for approval… If the browser cannot reach this terminal, paste the token it shows here."))

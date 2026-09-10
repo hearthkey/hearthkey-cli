@@ -31,6 +31,9 @@ func fakeServer(t *testing.T) (*httptest.Server, *[]string) {
 		"token": "tok-1", "expiresAt": "2026-09-10T00:00:00.000Z",
 		"user": map[string]string{"id": "u1", "email": "admin@example.com", "displayName": "Admin"},
 	}
+	mux.HandleFunc("GET /api/v1/status", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"name": "hearthkey", "database": "ok", "setupRequired": users == 0})
+	})
 	mux.HandleFunc("POST /api/v1/setup", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -94,12 +97,12 @@ func TestSetupLoginWhoamiLogout(t *testing.T) {
 	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
 	t.Setenv("HEARTHKEY_SERVER", "")
 
-	out, err := run(t, "", "setup", "--server", srv.URL, "--email", "admin@example.com", "--password", "password1", "--name", "Admin")
+	out, err := run(t, "", "init", "--server", srv.URL, "--email", "admin@example.com", "--password", "password1", "--name", "Admin")
 	if err != nil {
-		t.Fatalf("setup: %v\n%s", err, out)
+		t.Fatalf("init: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "created admin@example.com") {
-		t.Fatalf("setup output %q", out)
+	if !strings.Contains(out, "logged in as admin@example.com") {
+		t.Fatalf("init output %q", out)
 	}
 	cfg, err := config.Load()
 	if err != nil || cfg.Token != "tok-1" || cfg.Server != srv.URL {
@@ -110,9 +113,9 @@ func TestSetupLoginWhoamiLogout(t *testing.T) {
 		t.Fatalf("config mode %v %v", info.Mode(), err)
 	}
 
-	// Second setup is refused by the server and reported as such.
-	if _, err := run(t, "", "setup", "--email", "b@example.com", "--password", "password1", "--name", ""); err == nil || !strings.Contains(err.Error(), "setup_complete") {
-		t.Fatalf("second setup: %v", err)
+	// Once an account exists, init stops before touching the server.
+	if _, err := run(t, "", "init", "--email", "b@example.com", "--password", "password1", "--name", ""); err == nil || !strings.Contains(err.Error(), "already set up") {
+		t.Fatalf("second init: %v", err)
 	}
 
 	// The server is remembered, so login needs no --server; password from stdin.
@@ -148,7 +151,7 @@ func TestSetupLoginWhoamiLogout(t *testing.T) {
 	if cfg, _ := config.Load(); cfg.Token != "" || cfg.Server != srv.URL {
 		t.Fatalf("config after logout: %+v", cfg)
 	}
-	if _, err := run(t, "", "whoami"); err == nil || !strings.Contains(err.Error(), "not logged in") {
+	if _, err := run(t, "", "whoami"); err == nil || !strings.Contains(err.Error(), "hk init") {
 		t.Fatalf("whoami when logged out: %v", err)
 	}
 	if out, err := run(t, "", "logout"); err != nil || !strings.Contains(out, "not logged in") {
@@ -157,7 +160,6 @@ func TestSetupLoginWhoamiLogout(t *testing.T) {
 
 	want := []string{
 		"setup admin@example.com password1 Admin",
-		"setup b@example.com password1 ",
 		"login admin@example.com password1",
 		"login admin@example.com nope",
 		"me", "me", "logout",

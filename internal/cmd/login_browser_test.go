@@ -50,6 +50,9 @@ func cliLoginServer(t *testing.T, decide string) (*httptest.Server, *[]string) {
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(v)
 	}
+	mux.HandleFunc("GET /api/v1/status", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"name": "hearthkey", "database": "ok", "setupRequired": true})
+	})
 	mux.HandleFunc("POST /api/v1/auth/cli", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -92,7 +95,7 @@ func cliLoginServer(t *testing.T, decide string) (*httptest.Server, *[]string) {
 
 // startLogin runs "hk login" in the background and returns the callback port
 // once the link has been printed.
-func startLogin(t *testing.T, srv *httptest.Server) (port string, done <-chan error, out *syncBuffer) {
+func startLogin(t *testing.T, srv *httptest.Server, command ...string) (port string, done <-chan error, out *syncBuffer) {
 	t.Helper()
 	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
 	t.Setenv("HEARTHKEY_SERVER", "")
@@ -103,7 +106,10 @@ func startLogin(t *testing.T, srv *httptest.Server) (port string, done <-chan er
 	root.SetOut(out)
 	root.SetErr(out)
 	root.SetIn(strings.NewReader(""))
-	root.SetArgs([]string{"login", "--server", srv.URL, "--no-browser", "--no-color"})
+	if len(command) == 0 {
+		command = []string{"login"}
+	}
+	root.SetArgs(append(command, "--server", srv.URL, "--no-browser", "--no-color"))
 	errCh := make(chan error, 1)
 	go func() { errCh <- root.Execute() }()
 
@@ -195,6 +201,23 @@ func TestBrowserLoginViaPolling(t *testing.T) {
 		t.Fatalf("config %+v", cfg)
 	}
 	if !strings.Contains(out.String(), "as admin@example.com") {
+		t.Fatalf("output:\n%s", out.String())
+	}
+}
+
+// init uses the same flow with its own headline; the UI shows the setup form.
+func TestInitViaBrowser(t *testing.T) {
+	srv, _ := cliLoginServer(t, "approved")
+	_, done, out := startLogin(t, srv, "init")
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("init: %v\n%s", err, out.String())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatalf("init did not finish:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "no admin account yet") || !strings.Contains(out.String(), "set up "+srv.URL) {
 		t.Fatalf("output:\n%s", out.String())
 	}
 }

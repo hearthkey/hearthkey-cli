@@ -20,7 +20,7 @@ in the config file (mode 0600). Sessions last 12 hours from last use, up to
 30 days.
 
 Pass --email with --password-stdin (or --password) to log in with a password
-directly, for headless installs and scripts.`,
+directly, for scripts. On a server with no users yet, run "hk init" first.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var sess api.Session
@@ -31,7 +31,7 @@ directly, for headless installs and scripts.`,
 				}
 				sess, err = g.client().Login(cmd.Context(), creds.email, creds.password)
 			} else {
-				sess, err = g.browserLogin(cmd.Context(), cmd.ErrOrStderr(), cmd.InOrStdin(), !noBrowser)
+				sess, err = g.browserLogin(cmd.Context(), cmd.ErrOrStderr(), cmd.InOrStdin(), browserLoginOptions{open: !noBrowser})
 			}
 			if err != nil {
 				return err

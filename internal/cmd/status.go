@@ -33,7 +33,7 @@ func newStatusCmd(g *globals) *cobra.Command {
 				{"data key", fmt.Sprintf("v%d", st.DataKeyVersion)},
 			}))
 			if st.SetupRequired {
-				_, _ = fmt.Fprintln(out, ui.Muted.Render("no admin user yet; run \"hk setup\""))
+				_, _ = fmt.Fprintln(out, ui.Muted.Render("no admin user yet; run \"hk init\""))
 			}
 			return nil
 		},
