@@ -25,7 +25,8 @@ hk logout                       # revoke the token and forget it
 hk secrets set jellyfin/DB_PASSWORD           # masked prompt; or pass VALUE, --from-file, or pipe stdin
 hk secrets get jellyfin/DB_PASSWORD           # the value and nothing else, for $(...)
 hk secrets get jellyfin/DB_PASSWORD --version 1
-hk secrets list --prefix jellyfin/            # keys, versions and comments, never values
+hk secrets                                    # table of keys, versions, comments and values
+hk secrets list --prefix jellyfin/ --hide-values   # or: hk config set hide-values true
 hk secrets history jellyfin/DB_PASSWORD       # who wrote each version and when
 hk secrets rm jellyfin/DB_PASSWORD --yes
 hk status                       # server version, health, whether setup is still needed

@@ -30,6 +30,9 @@ type Config struct {
 	// Credentials selects the token store: auto, keyring or file. Setting it
 	// to file explicitly also silences the fallback warning.
 	Credentials string `json:"credentials,omitempty"`
+	// HideValues leaves values out of "hk secrets" listings unless the flag
+	// says otherwise; handy on shared screens.
+	HideValues bool `json:"hideValues,omitempty"`
 	// Token is the pre-credential-store field. It is moved into the store on
 	// first use and never written again.
 	Token string `json:"token,omitempty"`

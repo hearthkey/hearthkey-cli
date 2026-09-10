@@ -3,20 +3,27 @@ package cmd
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
 func newSecretsCmd(g *globals) *cobra.Command {
+	var flags listFlags
 	cmd := &cobra.Command{
 		Use:   "secrets",
-		Short: "Read and write secrets",
+		Short: "Read and write secrets (lists them when run on its own)",
 		Long: `Secrets are a flat namespace of keys; "/" is a separator by convention
-(jellyfin/DB_PASSWORD). Every write is a new version and history is kept.`,
+(jellyfin/DB_PASSWORD). Every write is a new version and history is kept.
+Run without a subcommand, this lists them.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return flags.run(cmd, g) },
 	}
+	flags.bind(cmd.Flags())
 	cmd.AddCommand(
 		newSecretsListCmd(g),
 		newSecretsGetCmd(g),
@@ -27,43 +34,129 @@ func newSecretsCmd(g *globals) *cobra.Command {
 	return cmd
 }
 
+// listFlags are shared by "hk secrets" and "hk secrets list".
+type listFlags struct {
+	prefix     string
+	hideValues bool
+	flagSet    *pflag.FlagSet
+}
+
+func (f *listFlags) bind(fs *pflag.FlagSet) {
+	f.flagSet = fs
+	fs.StringVar(&f.prefix, "prefix", "", "only keys starting with this prefix")
+	fs.BoolVar(&f.hideValues, "hide-values", false, "leave values out (also: hk config set hide-values true)")
+}
+
+// hide resolves the flag over the config file: an explicit flag wins either
+// way, so --hide-values=false shows values even when the config hides them.
+func (f *listFlags) hide(g *globals) bool {
+	if f.flagSet != nil && f.flagSet.Changed("hide-values") {
+		return f.hideValues
+	}
+	return g.cfg.HideValues
+}
+
 func newSecretsListCmd(g *globals) *cobra.Command {
-	var prefix string
+	var flags listFlags
 	cmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "List keys with their version and comment, never values",
-		Args:    cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := g.client()
-			if err != nil {
-				return err
-			}
-			list, err := client.ListSecrets(cmd.Context(), prefix)
-			if err != nil {
-				return err
-			}
-			if g.json() {
-				return ui.JSON(cmd.OutOrStdout(), list)
-			}
-			out := cmd.OutOrStdout()
-			if len(list.Secrets) == 0 {
-				_, _ = fmt.Fprintln(out, ui.Muted.Render("no secrets"))
-				return nil
-			}
-			rows := make([][]string, 0, len(list.Secrets))
-			for _, s := range list.Secrets {
-				rows = append(rows, []string{s.Key, strconv.Itoa(s.Version), relativeTime(s.UpdatedAt), s.Comment})
-			}
-			_, _ = fmt.Fprintln(out, ui.Table([]string{"KEY", "VERSION", "UPDATED", "COMMENT"}, rows))
-			if list.Truncated {
-				_, _ = fmt.Fprintln(out, ui.Muted.Render(fmt.Sprintf("showing the first %d; narrow with --prefix", list.Limit)))
-			}
-			return nil
-		},
+		Short:   "List secrets with their version, comment and value",
+		Long: `Shows every readable secret. Values are included unless --hide-values is
+given or the config sets hide-values; then only keys, versions and comments
+are fetched and the server never sends a value.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return flags.run(cmd, g) },
 	}
-	cmd.Flags().StringVar(&prefix, "prefix", "", "only keys starting with this prefix")
+	flags.bind(cmd.Flags())
 	return cmd
+}
+
+// listRow is one table row; Value is unset when values are hidden.
+type listRow struct {
+	Key       string    `json:"key"`
+	Version   int       `json:"version"`
+	Comment   string    `json:"comment"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Value     *string   `json:"value,omitempty"`
+}
+
+func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
+	client, err := g.client()
+	if err != nil {
+		return err
+	}
+	hide := f.hide(g)
+
+	var rows []listRow
+	var limit int
+	var truncated bool
+	if hide {
+		list, err := client.ListSecrets(cmd.Context(), f.prefix)
+		if err != nil {
+			return err
+		}
+		limit, truncated = list.Limit, list.Truncated
+		for _, s := range list.Secrets {
+			rows = append(rows, listRow{Key: s.Key, Version: s.Version, Comment: s.Comment, UpdatedAt: s.UpdatedAt})
+		}
+	} else {
+		// Values come from the export call, which returns everything the
+		// table needs in one round trip and applies the same read scope.
+		var prefixes []string
+		if f.prefix != "" {
+			prefixes = []string{f.prefix}
+		}
+		exp, err := client.ExportSecrets(cmd.Context(), prefixes)
+		if err != nil {
+			return err
+		}
+		limit, truncated = exp.Limit, exp.Truncated
+		for _, s := range exp.Secrets {
+			v := s.Value
+			rows = append(rows, listRow{Key: s.Key, Version: s.CurrentVersion, Comment: s.Comment, UpdatedAt: s.UpdatedAt, Value: &v})
+		}
+	}
+	if rows == nil {
+		rows = []listRow{}
+	}
+
+	if g.json() {
+		return ui.JSON(cmd.OutOrStdout(), map[string]any{"secrets": rows, "limit": limit, "truncated": truncated})
+	}
+	out := cmd.OutOrStdout()
+	headers := []string{"KEY", "VERSION", "UPDATED", "COMMENT"}
+	if !hide {
+		headers = append(headers, "VALUE")
+	}
+	table := make([][]string, 0, len(rows))
+	for _, r := range rows {
+		row := []string{r.Key, strconv.Itoa(r.Version), relativeTime(r.UpdatedAt), r.Comment}
+		if !hide {
+			row = append(row, displayValue(*r.Value))
+		}
+		table = append(table, row)
+	}
+	_, _ = fmt.Fprintln(out, ui.Table(headers, table))
+	if truncated {
+		_, _ = fmt.Fprintln(out, ui.Muted.Render(fmt.Sprintf("showing the first %d; narrow with --prefix", limit)))
+	}
+	return nil
+}
+
+// maxValueWidth keeps the value column readable; "hk secrets get" prints it whole.
+const maxValueWidth = 48
+
+// displayValue fits a value on one table line.
+func displayValue(v string) string {
+	if v == "" {
+		return ui.Muted.Render("(empty)")
+	}
+	v = strings.NewReplacer("\r\n", "⏎", "\n", "⏎", "\t", "  ").Replace(v)
+	if r := []rune(v); len(r) > maxValueWidth {
+		return string(r[:maxValueWidth-1]) + "…"
+	}
+	return v
 }
 
 // relativeTime renders a timestamp as an age for tables.

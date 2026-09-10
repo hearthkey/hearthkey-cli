@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/spf13/cobra"
 
@@ -70,13 +71,14 @@ system keyring or ~/.hearthkey/credentials.`,
 				return ui.JSON(cmd.OutOrStdout(), map[string]any{
 					"server": server, "serverSource": source,
 					"credentials": string(g.store.Backend()), "credentialsLocation": g.credentialsLocation(),
-					"loggedIn": token != "", "project": g.projectPath,
+					"loggedIn": token != "", "project": g.projectPath, "hideValues": g.cfg.HideValues,
 				})
 			}
 			cmd.Print(ui.KeyValues([][2]string{
 				{"server", server + " " + ui.Muted.Render("from "+source)},
 				{"session", tokenState},
 				{"credentials", string(g.store.Backend()) + " " + ui.Muted.Render(g.credentialsLocation())},
+				{"hide-values", strconv.FormatBool(g.cfg.HideValues)},
 			}))
 			return nil
 		},
@@ -85,11 +87,12 @@ system keyring or ~/.hearthkey/credentials.`,
 	var project bool
 	set := &cobra.Command{
 		Use:   "set <key> <value>",
-		Short: "Set a value (keys: server, credentials)",
+		Short: "Set a value (keys: server, credentials, hide-values)",
 		Long: `Keys:
   server       the server URL. With --project it is written to .hearthkey.json
                in the current directory (or the one already found above it).
-  credentials  where session tokens are kept: auto, keyring or file.`,
+  credentials  where session tokens are kept: auto, keyring or file.
+  hide-values  true or false: leave values out of "hk secrets" listings.`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key, value := args[0], args[1]
@@ -121,8 +124,17 @@ system keyring or ~/.hearthkey/credentials.`,
 					return err
 				}
 				g.cfg.Credentials = string(backend)
+			case "hide-values":
+				if project {
+					return fmt.Errorf("hide-values is a personal setting; it cannot go in %s", config.ProjectFile)
+				}
+				hide, err := strconv.ParseBool(value)
+				if err != nil {
+					return fmt.Errorf("hide-values must be true or false, got %q", value)
+				}
+				g.cfg.HideValues = hide
 			default:
-				return fmt.Errorf("unknown key %q (expected server or credentials)", key)
+				return fmt.Errorf("unknown key %q (expected server, credentials or hide-values)", key)
 			}
 			if err := config.Save(g.cfg); err != nil {
 				return err

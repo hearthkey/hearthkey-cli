@@ -35,6 +35,27 @@ func secretsServer(t *testing.T) (*httptest.Server, map[string][]string) {
 		key, _ := url.PathUnescape(rest)
 		return key, versions
 	}
+	mux.HandleFunc("POST /api/v1/secrets:export", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok-1" {
+			fail(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		var body struct {
+			Prefixes []string `json:"prefixes"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		list := []map[string]any{}
+		for k, vs := range values {
+			match := len(body.Prefixes) == 0
+			for _, p := range body.Prefixes {
+				match = match || strings.HasPrefix(k, p)
+			}
+			if match {
+				list = append(list, map[string]any{"key": k, "value": vs[len(vs)-1], "currentVersion": len(vs), "version": len(vs), "comment": comments[k], "updatedAt": "2026-09-09T12:00:00.000Z"})
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"secrets": list, "limit": 1000, "truncated": false})
+	})
 	mux.HandleFunc("/api/v1/secrets", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer tok-1" {
 			fail(w, http.StatusUnauthorized, "unauthorized")
@@ -131,8 +152,9 @@ func TestSecretsCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := run(t, "", "secrets", "list")
-	if err != nil || !strings.Contains(out, "no secrets") {
+	// Empty lists still draw the table, and "hk secrets" alone lists.
+	out, err := run(t, "", "secrets")
+	if err != nil || !strings.Contains(out, "KEY") || !strings.Contains(out, "VALUE") {
 		t.Fatalf("empty list: %v %q", err, out)
 	}
 
@@ -187,9 +209,33 @@ func TestSecretsCommands(t *testing.T) {
 		t.Fatalf("get missing: %v", err)
 	}
 
+	// Values show by default, on one line, with the prefix applied.
 	out, err = run(t, "", "secrets", "list", "--prefix", "jellyfin/")
-	if err != nil || !strings.Contains(out, "jellyfin/DB_PASSWORD") || strings.Contains(out, "shared/CERT") || strings.Contains(out, "hunter") {
+	if err != nil || !strings.Contains(out, "jellyfin/DB_PASSWORD") || strings.Contains(out, "shared/CERT") || !strings.Contains(out, "hunter3⏎") {
 		t.Fatalf("list: %v\n%s", err, out)
+	}
+	// --hide-values drops the column and uses the list endpoint, which has no values.
+	out, err = run(t, "", "secrets", "--hide-values")
+	if err != nil || strings.Contains(out, "VALUE") || strings.Contains(out, "hunter") || !strings.Contains(out, "shared/CERT") {
+		t.Fatalf("hidden: %v\n%s", err, out)
+	}
+	// The config can hide them too, and the flag can override it back.
+	if _, err := run(t, "", "config", "set", "hide-values", "true"); err != nil {
+		t.Fatal(err)
+	}
+	out, _ = run(t, "", "secrets")
+	if strings.Contains(out, "VALUE") {
+		t.Fatalf("config did not hide values:\n%s", out)
+	}
+	out, _ = run(t, "", "secrets", "--hide-values=false")
+	if !strings.Contains(out, "VALUE") {
+		t.Fatalf("flag did not override config:\n%s", out)
+	}
+	if _, err := run(t, "", "config", "set", "hide-values", "maybe"); err == nil {
+		t.Fatal("bad hide-values accepted")
+	}
+	if _, err := run(t, "", "config", "set", "hide-values", "false"); err != nil {
+		t.Fatal(err)
 	}
 	out, err = run(t, "", "secrets", "list", "-o", "json")
 	if err != nil {
@@ -198,6 +244,9 @@ func TestSecretsCommands(t *testing.T) {
 	var list map[string]any
 	if err := json.Unmarshal([]byte(out), &list); err != nil || len(list["secrets"].([]any)) != 3 {
 		t.Fatalf("list json: %v %q", err, out)
+	}
+	if first := list["secrets"].([]any)[0].(map[string]any); first["value"] == nil {
+		t.Fatalf("json list lacks values: %v", first)
 	}
 
 	out, err = run(t, "", "secrets", "history", "jellyfin/DB_PASSWORD")
