@@ -98,7 +98,7 @@ func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
 		}
 		limit, truncated = list.Limit, list.Truncated
 		for _, s := range list.Secrets {
-			rows = append(rows, listRow{Key: s.Key, Version: s.Version, Comment: s.Comment, UpdatedAt: s.UpdatedAt})
+			rows = append(rows, listRow{Key: s.Key, Comment: s.Comment, Version: s.Version, UpdatedAt: s.UpdatedAt})
 		}
 	} else {
 		// Values come from the export call, which returns everything the
@@ -114,7 +114,7 @@ func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
 		limit, truncated = exp.Limit, exp.Truncated
 		for _, s := range exp.Secrets {
 			v := s.Value
-			rows = append(rows, listRow{Key: s.Key, Version: s.CurrentVersion, Comment: s.Comment, UpdatedAt: s.UpdatedAt, Value: &v})
+			rows = append(rows, listRow{Key: s.Key, Value: &v, Comment: s.Comment, Version: s.CurrentVersion, UpdatedAt: s.UpdatedAt})
 		}
 	}
 	if rows == nil {
@@ -125,16 +125,19 @@ func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
 		return ui.JSON(cmd.OutOrStdout(), map[string]any{"secrets": rows, "limit": limit, "truncated": truncated})
 	}
 	out := cmd.OutOrStdout()
-	headers := []string{"KEY", "VERSION", "UPDATED", "COMMENT"}
+	// Column order: the value sits next to the key when shown; the
+	// bookkeeping columns follow.
+	headers := []string{"KEY", "COMMENT", "VERSION", "UPDATED"}
 	if !hide {
-		headers = append(headers, "VALUE")
+		headers = []string{"KEY", "VALUE", "COMMENT", "VERSION", "UPDATED"}
 	}
 	table := make([][]string, 0, len(rows))
 	for _, r := range rows {
-		row := []string{r.Key, strconv.Itoa(r.Version), relativeTime(r.UpdatedAt), r.Comment}
+		row := []string{r.Key}
 		if !hide {
 			row = append(row, displayValue(*r.Value))
 		}
+		row = append(row, r.Comment, strconv.Itoa(r.Version), relativeTime(r.UpdatedAt))
 		table = append(table, row)
 	}
 	_, _ = fmt.Fprintln(out, ui.Table(headers, table))

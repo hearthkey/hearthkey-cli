@@ -209,15 +209,22 @@ func TestSecretsCommands(t *testing.T) {
 		t.Fatalf("get missing: %v", err)
 	}
 
-	// Values show by default, on one line, with the prefix applied.
+	// Values show by default, on one line, with the prefix applied, and the
+	// cells follow the header order: key, value, comment, version, updated.
 	out, err = run(t, "", "secrets", "list", "--prefix", "jellyfin/")
 	if err != nil || !strings.Contains(out, "jellyfin/DB_PASSWORD") || strings.Contains(out, "shared/CERT") || !strings.Contains(out, "hunter3⏎") {
 		t.Fatalf("list: %v\n%s", err, out)
+	}
+	if !columnsInOrder(out, "KEY", "VALUE", "COMMENT", "VERSION", "UPDATED") || !columnsInOrder(out, "jellyfin/DB_PASSWORD", "hunter3⏎", "db", "2", " ago") {
+		t.Fatalf("column order:\n%s", out)
 	}
 	// --hide-values drops the column and uses the list endpoint, which has no values.
 	out, err = run(t, "", "secrets", "--hide-values")
 	if err != nil || strings.Contains(out, "VALUE") || strings.Contains(out, "hunter") || !strings.Contains(out, "shared/CERT") {
 		t.Fatalf("hidden: %v\n%s", err, out)
+	}
+	if !columnsInOrder(out, "jellyfin/DB_PASSWORD", "db", "2", " ago") {
+		t.Fatalf("hidden column order:\n%s", out)
 	}
 	// The config can hide them too, and the flag can override it back.
 	if _, err := run(t, "", "config", "set", "hide-values", "true"); err != nil {
@@ -278,4 +285,25 @@ func TestSecretsRequireLogin(t *testing.T) {
 	if _, err := run(t, "", "secrets", "list"); err == nil || !strings.Contains(err.Error(), "unauthorized") {
 		t.Fatalf("err = %v", err)
 	}
+}
+
+// columnsInOrder reports whether each cell appears after the previous one on
+// a single line of out.
+func columnsInOrder(out string, cells ...string) bool {
+	for line := range strings.SplitSeq(out, "\n") {
+		pos := 0
+		ok := true
+		for _, c := range cells {
+			i := strings.Index(line[pos:], c)
+			if i < 0 {
+				ok = false
+				break
+			}
+			pos += i + len(c)
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
 }
