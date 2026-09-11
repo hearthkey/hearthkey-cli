@@ -1,6 +1,6 @@
 # hearthkey/hearthkey-cli
 
-Go CLI for Hearthkey, a self-hosted secrets manager. Binary `hearthkey`, alias `hk`. cobra + charmbracelet/fang + lipgloss. Sibling repos: hearthkey/hearthkey-backend (the API it talks to), hearthkey/hearthkey-frontend.
+Go CLI for Hearthkey, a self-hosted secrets manager. Binary `hearthkey`, alias `hk`. cobra + charmbracelet/fang + lipgloss.
 
 ## Commands
 
