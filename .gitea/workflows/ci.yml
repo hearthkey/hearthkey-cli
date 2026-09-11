@@ -1,8 +1,15 @@
+# Every push to main and every pull request runs the tests and a goreleaser dry run.
+# On main (and on a manual dispatch) the image job then pushes a development image
+# tagged dev and sha-<commit>. Tagged releases go through release.yml and own latest.
+#
+# Secrets, set on the hearthkey org: CI_USER, CI_TOKEN, a personal access token with
+# write:package. Gitea's job token cannot push packages.
 name: CI
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -23,3 +30,41 @@ jobs:
         with:
           version: "~> v2"
           args: release --snapshot --clean --skip=publish
+  image:
+    if: gitea.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: vars
+        run: |
+          echo "now=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: src.rnda.dev
+          username: ${{ secrets.CI_USER }}
+          password: ${{ secrets.CI_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: src.rnda.dev/hearthkey/hearthkey-cli
+          tags: |
+            type=raw,value=dev
+            type=sha
+      - name: Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=main-${{ steps.vars.outputs.short }}
+            COMMIT=${{ gitea.sha }}
+            DATE=${{ steps.vars.outputs.now }}
+          cache-from: type=registry,ref=src.rnda.dev/hearthkey/hearthkey-cli:buildcache
+          cache-to: type=registry,ref=src.rnda.dev/hearthkey/hearthkey-cli:buildcache,mode=max,image-manifest=true,oci-mediatypes=true

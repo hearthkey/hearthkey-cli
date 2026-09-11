@@ -68,7 +68,7 @@ In a container the CLI logs in as a machine identity: set `HEARTHKEY_SERVER`, `H
 2. **Exported file.** An init container runs the CLI image with `export --output` onto a tmpfs volume the service mounts read-only, or an `ExecStartPre` writes an env file on the host. Right for images you will not rebuild and tools that want a config file. Refresh it at every start.
 3. **Wrapping on the host.** `hk run --prefix jellyfin/ -- docker compose up -d jellyfin` with bare names in the service's `environment:` list. Nothing is written down, but the values land in the container config, so rotation needs `up --force-recreate`.
 
-The CLI image is a static `/hk` on `scratch` with CA certificates and nothing else (`make image`, or the Dockerfile).
+The CLI image is a static `/hk` on `scratch` with CA certificates and nothing else (`make image`, or the Dockerfile). CI pushes it to `src.rnda.dev/hearthkey/hearthkey-cli` on every push to `main` as `dev` and `sha-<commit>`; release tags publish the version, `major.minor` and `latest`.
 
 ## Configuration
 
