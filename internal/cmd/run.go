@@ -17,15 +17,17 @@ var errNotLoggedIn = errors.New("not logged in; run \"hk login\", or set HEARTHK
 
 func newRunCmd(g *globals) *cobra.Command {
 	var prefixes []string
+	var passCredentials bool
 	cmd := &cobra.Command{
-		Use:   "run [--prefix P]... -- COMMAND [ARGS...]",
+		Use:   "run [--prefix P]... [--pass-credentials] -- COMMAND [ARGS...]",
 		Short: "Start a command with secrets in its environment",
 		Long: `Fetches every readable secret under the --prefix values in one call, maps
 each key to a variable name, and replaces itself with COMMAND so signals and
 the exit code pass straight through. The process sees the secrets and
 nothing else from the store; the variables never touch a disk. hk's own
 credentials (HEARTHKEY_TOKEN, HEARTHKEY_CLIENT_ID, HEARTHKEY_CLIENT_SECRET)
-are removed from the command's environment.
+are removed from the command's environment unless --pass-credentials is set,
+for a command that needs to run hk itself.
 
 A key becomes a variable by dropping the prefix that matched it and turning
 any remaining / . or - into _: with --prefix jellyfin/, jellyfin/DB_PASSWORD
@@ -52,13 +54,18 @@ its environment: hk run --prefix jellyfin/ -- docker compose up -d jellyfin`,
 			if err != nil {
 				return err
 			}
-			return runProcess(path, args, export.Environ(withoutCredentials(os.Environ()), vars))
+			env := os.Environ()
+			if !passCredentials {
+				env = withoutCredentials(env)
+			}
+			return runProcess(path, args, export.Environ(env, vars))
 		},
 	}
 	// The first positional argument ends hk's own flags, so a "--" is not
 	// required to pass flags to the command.
 	cmd.Flags().SetInterspersed(false)
 	cmd.Flags().StringArrayVar(&prefixes, "prefix", nil, "only keys under this prefix, which is stripped from the variable name (repeatable)")
+	cmd.Flags().BoolVar(&passCredentials, "pass-credentials", false, "keep hk's own HEARTHKEY_TOKEN, HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET in the command's environment")
 	return cmd
 }
 

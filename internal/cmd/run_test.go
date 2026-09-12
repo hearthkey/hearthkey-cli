@@ -134,6 +134,13 @@ func TestRunWithMachineIdentity(t *testing.T) {
 	if v, _ := envValue(got.env, "HEARTHKEY_SERVER"); v != srv.URL {
 		t.Fatal("HEARTHKEY_SERVER is not a credential and should pass through")
 	}
+	got = captureExec(t)
+	if _, err := run(t, "", "run", "--pass-credentials", "--", "true"); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := envValue(got.env, "HEARTHKEY_CLIENT_SECRET"); v != "csec-1" {
+		t.Fatalf("--pass-credentials did not keep the credentials: %v", got.env)
+	}
 	out, err := run(t, "", "config", "show")
 	if err != nil || !strings.Contains(out, "machine identity") {
 		t.Fatalf("config show: %v %q", err, out)
