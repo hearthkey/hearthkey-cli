@@ -7,6 +7,7 @@
 ```
 main.go                 fang.Execute(root)
 internal/cmd/           cobra commands (init, login, logout, whoami, secrets, identities, run, export, status, config, version)
+internal/atomicfile/    replace a file's contents with a temp file and rename, at the mode asked for
 internal/export/        secret key → environment variable mapping and the dotenv/json/yaml/ini/shell writers
 internal/api/           HTTP client for the server
 internal/config/        user config (~/.config/hearthkey/config.json) and project config (.hearthkey.json)

@@ -57,6 +57,20 @@ func TestFileFallback(t *testing.T) {
 	if dir.Mode().Perm() != 0o700 {
 		t.Fatalf("dir mode %v", dir.Mode())
 	}
+	// A leftover temp file or a loosened credentials file from an earlier run
+	// must not decide the mode of the file we write now.
+	if err := os.WriteFile(st.Path()+".tmp", []byte("stale"), 0o644); err != nil { //nolint:gosec // the loose mode is the point
+		t.Fatal(err)
+	}
+	if err := os.Chmod(st.Path(), 0o644); err != nil { //nolint:gosec // the loose mode is the point
+		t.Fatal(err)
+	}
+	if _, err := st.Set("https://c.example", "tok-c"); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(st.Path()); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("file mode after rewrite %v %v", info.Mode(), err)
+	}
 	if _, err := st.Set("https://b.example", "tok-b"); err != nil {
 		t.Fatal(err)
 	}

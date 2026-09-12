@@ -16,6 +16,8 @@ import (
 	"strings"
 
 	"github.com/zalando/go-keyring"
+
+	"github.com/hearthkey/hearthkey-cli/internal/atomicfile"
 )
 
 // service is the keyring service name every Hearthkey token is filed under.
@@ -182,11 +184,7 @@ func (s *Store) writeFile(tokens map[string]string) error {
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.path)
+	return atomicfile.Write(s.path, append(data, '\n'), 0o600)
 }
 
 func (s *Store) removeFromFile(key string) error {
