@@ -55,7 +55,7 @@ hk man                          # man page (fang)
 
 ## Getting secrets into a service
 
-`hk run` and `hk export` fetch every readable secret under the `--prefix` values in one call and turn each key into an environment variable: the matching prefix is dropped and any remaining `/`, `.` or `-` becomes `_`, so with `--prefix jellyfin/` the key `jellyfin/DB_PASSWORD` is `DB_PASSWORD`. Two keys that would share a name are an error. `run` then replaces itself with the command, so signals and the exit code pass straight through and the values never touch a disk. `export` writes the same variables as a file, to stdout or with `--output FILE` (created mode 0600 and swapped in atomically); `--format` picks dotenv, json, yaml, ini or shell.
+`hk run` and `hk export` fetch every readable secret under the `--prefix` values in one call and turn each key into an environment variable: the matching prefix is dropped and any remaining `/`, `.` or `-` becomes `_`, so with `--prefix jellyfin/` the key `jellyfin/DB_PASSWORD` is `DB_PASSWORD`. Two keys that would share a name are an error. `run` then replaces itself with the command, so signals and the exit code pass straight through and the values never touch a disk; its own credentials (`HEARTHKEY_TOKEN`, `HEARTHKEY_CLIENT_ID`, `HEARTHKEY_CLIENT_SECRET`) are dropped from the command's environment. `export` writes the same variables as a file, to stdout or with `--output FILE` (created mode 0600 and swapped in atomically); `--format` picks dotenv, json, yaml, ini or shell.
 
 In a container the CLI logs in as a machine identity: set `HEARTHKEY_SERVER`, `HEARTHKEY_CLIENT_ID` and `HEARTHKEY_CLIENT_SECRET` (from `hk identities create`) and every command uses a one-hour token from them instead of a stored session. `HEARTHKEY_TOKEN` still wins when set. Keep the two credentials in the compose project's `.env` (mode 0600) and reference them as `${JELLYFIN_CLIENT_ID}` and `${JELLYFIN_CLIENT_SECRET}` below. If the server's certificate comes from Caddy's internal CA, mount its root certificate into the container and point `SSL_CERT_FILE` at it; the CLI is a Go binary and honours that variable.
 
@@ -82,7 +82,7 @@ services:
       HEARTHKEY_CLIENT_SECRET: ${JELLYFIN_CLIENT_SECRET}
 ```
 
-The process starts with `DB_PASSWORD`, `API_KEY` and `TZ` in its environment. Images that boot through an init script (s6, linuxserver) put that script after `--` and work the same way. The cost is owning a tag: when upstream moves its binary, the Dockerfile breaks loudly at start. Rotation: restart the container.
+The process starts with `DB_PASSWORD`, `API_KEY` and `TZ` in its environment, and without `HEARTHKEY_CLIENT_ID` and `HEARTHKEY_CLIENT_SECRET`: `hk run` removes its own credentials before handing over. Images that boot through an init script (s6, linuxserver) put that script after `--` and work the same way. The cost is owning a tag: when upstream moves its binary, the Dockerfile breaks loudly at start. Rotation: restart the container.
 
 ### 2. Exported file
 

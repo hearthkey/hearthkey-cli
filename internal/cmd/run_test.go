@@ -51,11 +51,15 @@ func TestRunInjectsSecretsAndExecs(t *testing.T) {
 	seedSecrets(t, values)
 	loginAs(t, srv.URL, "tok-1")
 	t.Setenv("TZ", "host-tz")
+	t.Setenv("HEARTHKEY_TOKEN", "tok-1")
 
 	got := captureExec(t)
 	out, err := run(t, "", "run", "--prefix", "jellyfin/", "--prefix", "shared/", "--", "sh", "-c", "echo hi")
 	if err != nil {
 		t.Fatalf("run: %v\n%s", err, out)
+	}
+	if _, ok := envValue(got.env, "HEARTHKEY_TOKEN"); ok {
+		t.Fatal("the session token was passed to the command")
 	}
 	if !strings.HasSuffix(got.path, "/sh") || strings.Join(got.argv, " ") != "sh -c echo hi" {
 		t.Fatalf("exec %q %v", got.path, got.argv)
@@ -121,6 +125,14 @@ func TestRunWithMachineIdentity(t *testing.T) {
 	}
 	if v, _ := envValue(got.env, "DB_PASSWORD"); v != "jf-db" {
 		t.Fatalf("env %v", got.env)
+	}
+	for _, name := range []string{"HEARTHKEY_CLIENT_ID", "HEARTHKEY_CLIENT_SECRET"} {
+		if _, ok := envValue(got.env, name); ok {
+			t.Fatalf("%s was passed to the command", name)
+		}
+	}
+	if v, _ := envValue(got.env, "HEARTHKEY_SERVER"); v != srv.URL {
+		t.Fatal("HEARTHKEY_SERVER is not a credential and should pass through")
 	}
 	out, err := run(t, "", "config", "show")
 	if err != nil || !strings.Contains(out, "machine identity") {

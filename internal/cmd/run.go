@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -22,7 +23,9 @@ func newRunCmd(g *globals) *cobra.Command {
 		Long: `Fetches every readable secret under the --prefix values in one call, maps
 each key to a variable name, and replaces itself with COMMAND so signals and
 the exit code pass straight through. The process sees the secrets and
-nothing else from the store; the variables never touch a disk.
+nothing else from the store; the variables never touch a disk. hk's own
+credentials (HEARTHKEY_TOKEN, HEARTHKEY_CLIENT_ID, HEARTHKEY_CLIENT_SECRET)
+are removed from the command's environment.
 
 A key becomes a variable by dropping the prefix that matched it and turning
 any remaining / . or - into _: with --prefix jellyfin/, jellyfin/DB_PASSWORD
@@ -49,7 +52,7 @@ its environment: hk run --prefix jellyfin/ -- docker compose up -d jellyfin`,
 			if err != nil {
 				return err
 			}
-			return runProcess(path, args, export.Environ(os.Environ(), vars))
+			return runProcess(path, args, export.Environ(withoutCredentials(os.Environ()), vars))
 		},
 	}
 	// The first positional argument ends hk's own flags, so a "--" is not
@@ -57,4 +60,23 @@ its environment: hk run --prefix jellyfin/ -- docker compose up -d jellyfin`,
 	cmd.Flags().SetInterspersed(false)
 	cmd.Flags().StringArrayVar(&prefixes, "prefix", nil, "only keys under this prefix, which is stripped from the variable name (repeatable)")
 	return cmd
+}
+
+// credentialVars are hk's own credentials. They fetch the secrets; the
+// command that receives the secrets has no business seeing them too.
+var credentialVars = map[string]bool{
+	"HEARTHKEY_TOKEN":         true,
+	"HEARTHKEY_CLIENT_ID":     true,
+	"HEARTHKEY_CLIENT_SECRET": true,
+}
+
+// withoutCredentials returns env without hk's credential variables.
+func withoutCredentials(env []string) []string {
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		if name, _, _ := strings.Cut(kv, "="); !credentialVars[name] {
+			out = append(out, kv)
+		}
+	}
+	return out
 }
