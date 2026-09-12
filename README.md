@@ -57,16 +57,101 @@ hk man                          # man page (fang)
 
 `hk run` and `hk export` fetch every readable secret under the `--prefix` values in one call and turn each key into an environment variable: the matching prefix is dropped and any remaining `/`, `.` or `-` becomes `_`, so with `--prefix jellyfin/` the key `jellyfin/DB_PASSWORD` is `DB_PASSWORD`. Two keys that would share a name are an error. `run` then replaces itself with the command, so signals and the exit code pass straight through and the values never touch a disk. `export` writes the same variables as a file, to stdout or with `--output FILE` (created mode 0600 and swapped in atomically); `--format` picks dotenv, json, yaml, ini or shell.
 
-In a container the CLI logs in as a machine identity: set `HEARTHKEY_SERVER`, `HEARTHKEY_CLIENT_ID` and `HEARTHKEY_CLIENT_SECRET` (from `hk identities create`) and every command uses a one-hour token from them instead of a stored session. `HEARTHKEY_TOKEN` still wins when set. Three ways in, all supported:
+In a container the CLI logs in as a machine identity: set `HEARTHKEY_SERVER`, `HEARTHKEY_CLIENT_ID` and `HEARTHKEY_CLIENT_SECRET` (from `hk identities create`) and every command uses a one-hour token from them instead of a stored session. `HEARTHKEY_TOKEN` still wins when set. Keep the two credentials in the compose project's `.env` (mode 0600) and reference them as `${JELLYFIN_CLIENT_ID}` and `${JELLYFIN_CLIENT_SECRET}` below. If the server's certificate comes from Caddy's internal CA, mount its root certificate into the container and point `SSL_CERT_FILE` at it; the CLI is a Go binary and honours that variable.
 
-1. **Derived image.** Add `hk` to the upstream image and restate its entrypoint after `--`. The values exist only in the process environment.
-   ```dockerfile
-   FROM jellyfin/jellyfin
-   COPY --from=src.rnda.dev/hearthkey/hearthkey-cli /hk /usr/local/bin/hk
-   ENTRYPOINT ["hk", "run", "--prefix", "jellyfin/", "--prefix", "shared/", "--", "/jellyfin/jellyfin"]
-   ```
-2. **Exported file.** An init container runs the CLI image with `export --output` onto a tmpfs volume the service mounts read-only, or an `ExecStartPre` writes an env file on the host. Right for images you will not rebuild and tools that want a config file. Refresh it at every start.
-3. **Wrapping on the host.** `hk run --prefix jellyfin/ -- docker compose up -d jellyfin` with bare names in the service's `environment:` list. Nothing is written down, but the values land in the container config, so rotation needs `up --force-recreate`.
+Three ways in, all supported. Pick per service; the derived image is the reference because it is the only one where the values never exist outside the process that uses them.
+
+### 1. Derived image
+
+Two lines on top of the upstream image, restating its entrypoint and command after `--`. Find them with `docker image inspect jellyfin/jellyfin --format '{{.Config.Entrypoint}} {{.Config.Cmd}}'`.
+
+```dockerfile
+# jellyfin/Dockerfile
+FROM jellyfin/jellyfin
+COPY --from=src.rnda.dev/hearthkey/hearthkey-cli:latest /hk /usr/local/bin/hk
+ENTRYPOINT ["hk", "run", "--prefix", "jellyfin/", "--prefix", "shared/", "--", "/jellyfin/jellyfin"]
+```
+
+```yaml
+services:
+  jellyfin:
+    build: ./jellyfin
+    environment:
+      HEARTHKEY_SERVER: https://hearthkey.lan
+      HEARTHKEY_CLIENT_ID: ${JELLYFIN_CLIENT_ID}
+      HEARTHKEY_CLIENT_SECRET: ${JELLYFIN_CLIENT_SECRET}
+```
+
+The process starts with `DB_PASSWORD`, `API_KEY` and `TZ` in its environment. Images that boot through an init script (s6, linuxserver) put that script after `--` and work the same way. The cost is owning a tag: when upstream moves its binary, the Dockerfile breaks loudly at start. Rotation: restart the container.
+
+### 2. Exported file
+
+For images you will not rebuild, or tools that want a config file. In the stack, an init service runs the CLI image and writes the file into a directory under `/run` on the host, which is tmpfs on any systemd host; the service mounts the same directory read-only and starts only after the export succeeded.
+
+```yaml
+services:
+  jellyfin-secrets:
+    image: src.rnda.dev/hearthkey/hearthkey-cli:latest
+    environment:
+      HEARTHKEY_SERVER: https://hearthkey.lan
+      HEARTHKEY_CLIENT_ID: ${JELLYFIN_CLIENT_ID}
+      HEARTHKEY_CLIENT_SECRET: ${JELLYFIN_CLIENT_SECRET}
+    command: ["export", "--prefix", "jellyfin/", "--prefix", "shared/", "--output", "/run/hearthkey/secrets.env"]
+    volumes: ["/run/hearthkey/jellyfin:/run/hearthkey"]
+  jellyfin:
+    image: jellyfin/jellyfin
+    depends_on:
+      jellyfin-secrets:
+        condition: service_completed_successfully
+    volumes: ["/run/hearthkey/jellyfin:/run/hearthkey:ro"]
+```
+
+Use a host directory, not a named volume with tmpfs options: Docker mounts such a volume when its first container attaches and unmounts it when the last one exits, so an init container that finishes takes the file with it. The file is created mode 0600 by the user the init service runs as (root in the CLI image); add the same `user:` to both services when the target runs unprivileged. `--format ini`, `yaml` or `json` suit tools that read a config file instead of a dotenv.
+
+On the host, the same command in a systemd unit writes an env file before compose starts, for `env_file:` in the compose file. Remember that `env_file` contents show in `docker inspect`.
+
+```ini
+[Service]
+EnvironmentFile=/etc/hearthkey/jellyfin.creds
+ExecStartPre=/usr/local/bin/hk export --prefix jellyfin/ --prefix shared/ --output /run/hearthkey/jellyfin.env
+ExecStart=/usr/bin/docker compose -f /opt/jellyfin/compose.yml up
+ExecStop=/usr/bin/docker compose -f /opt/jellyfin/compose.yml down
+```
+
+`/etc/hearthkey/jellyfin.creds` holds the three `HEARTHKEY_*` variables, mode 0600. Rotation: re-export, then restart.
+
+### 3. Wrapping on the host
+
+`hk run` wraps the thing that starts the container instead of the container's own process. Compose reads the wrapper's environment, so the service lists the names it wants and nothing is written down. Right for unmodified images and for anything that is not a container at all.
+
+```sh
+hk run --prefix jellyfin/ --prefix shared/ -- docker compose up -d jellyfin
+```
+
+```yaml
+services:
+  jellyfin:
+    image: jellyfin/jellyfin
+    environment: [DB_PASSWORD, API_KEY, TZ]   # bare names pass through from the host
+```
+
+In a systemd unit this is the `ExecStart` line, with the identity credentials in an `EnvironmentFile` of mode 0600:
+
+```ini
+[Service]
+EnvironmentFile=/etc/hearthkey/jellyfin.creds
+ExecStart=/usr/local/bin/hk run --prefix jellyfin/ --prefix shared/ -- /usr/bin/docker compose -f /opt/jellyfin/compose.yml up
+```
+
+The values are fixed into the container's configuration at creation, so they show in `docker inspect` and a plain restart keeps the old ones. Rotation: `up --force-recreate`.
+
+| | Derived image | Exported file | Wrapping on the host |
+| --- | --- | --- | --- |
+| Changes to the image | Two lines | None | None |
+| Where the values live | The process environment | A file on tmpfs, plus the container config with `env_file` | The container config |
+| Shown by `docker inspect` | Only the identity credentials | With `env_file` yes; with a mounted file no | Yes |
+| Picks up a rotated value on | Container restart | The next export | `up --force-recreate` |
+| Needs on the host | Nothing | The CLI, or the CLI image | The CLI |
 
 The CLI image is a static `/hk` on `scratch` with CA certificates and nothing else (`make image`, or the Dockerfile). CI pushes it to `src.rnda.dev/hearthkey/hearthkey-cli` on every push to `main` as `dev` and `sha-<commit>`; release tags publish the version, `major.minor` and `latest`.
 
