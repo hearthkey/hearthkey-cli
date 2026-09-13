@@ -23,7 +23,7 @@ hk init --server https://hearthkey.example    # first run: opens the web UI to c
 hk login                        # opens the web UI to approve this terminal, stores the session token
 hk login --no-browser           # print the link only (SSH sessions); paste the token if the browser can't reach you
 hk whoami                       # who the stored token belongs to and when it expires
-hk logout                       # revoke the token and forget it
+hk logout                       # revoke the stored session and forget it
 hk secrets set jellyfin/DB_PASSWORD           # masked prompt; or pass VALUE, --from-file, or pipe stdin
 hk secrets get jellyfin/DB_PASSWORD           # the value and nothing else, for $(...)
 hk secrets get jellyfin/DB_PASSWORD --version 1
@@ -162,7 +162,8 @@ Settings resolve in this order: `--server`, `HEARTHKEY_SERVER`, a `.hearthkey.js
 
 - `.hearthkey.json` belongs with a project and is safe to commit; it holds the server that project's secrets live on. Write it with `hk config set server URL --project`.
 - The user config, `~/.config/hearthkey/config.json` (`HEARTHKEY_CONFIG` overrides), holds your default server and the `credentials` backend.
-- Session tokens never go in either file. They are kept per server in the system keyring (Keychain, Credential Manager, or the Secret Service on Linux). Without a keyring, as on most headless machines, they go to `~/.hearthkey/credentials` (mode 0600) and `hk login` says so loudly until you run `hk config set credentials file` to accept it. `keyring` forces the keyring and fails without one. `HEARTHKEY_TOKEN` supplies a token for CI and scripts without storing it; `HEARTHKEY_CLIENT_ID` with `HEARTHKEY_CLIENT_SECRET` logs in as a machine identity instead.
+- Session tokens never go in either file. They are kept per server in the system keyring (Keychain, Credential Manager, or the Secret Service on Linux). Without a keyring, as on most headless machines, they go to `~/.hearthkey/credentials` (mode 0600) and `hk login` says so loudly until you run `hk config set credentials file` to accept it. `keyring` forces the keyring and fails without one. `HEARTHKEY_TOKEN` supplies a token for CI and scripts without storing it; `HEARTHKEY_CLIENT_ID` with `HEARTHKEY_CLIENT_SECRET` logs in as a machine identity instead. `hk logout` acts on the stored session only: with a machine identity in the environment there is nothing to revoke (and it does not log in just to log out), and a set `HEARTHKEY_TOKEN` is pointed out but left alone.
+- A stored session the server no longer accepts is reported as "your session has expired or been revoked; run hk login", not as a bare 401; a rejected `HEARTHKEY_TOKEN` or identity token says which one it was.
 - `hk config show` prints the effective values and where each came from; `hk config path` prints the file locations.
 
 ## Build

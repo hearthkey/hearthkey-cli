@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 
+	"net/http"
+
 	"github.com/spf13/cobra"
 
 	"github.com/hearthkey/hearthkey-cli/internal/api"
@@ -29,7 +31,41 @@ type globals struct {
 	// identityToken caches the token from a client-credential login so one
 	// command logs in at most once.
 	identityToken string
+	// tokenSource says where the last client's credential came from, so a
+	// rejected one can be explained in its own terms.
+	tokenSource tokenSource
 }
+
+// tokenSource is where a client's token came from.
+type tokenSource int
+
+const (
+	tokenNone tokenSource = iota
+	tokenFromEnv
+	tokenFromIdentity
+	tokenFromStore
+)
+
+// sessionRejectedError replaces the server's bare 401 for a stored session
+// with what to do about it. The api.Error stays reachable through Unwrap.
+type sessionRejectedError struct {
+	source tokenSource
+	server string
+	cause  error
+}
+
+func (e *sessionRejectedError) Error() string {
+	switch e.source {
+	case tokenFromEnv:
+		return "HEARTHKEY_TOKEN was rejected by " + e.server + ": it has expired or been revoked"
+	case tokenFromIdentity:
+		return "the identity token was rejected by " + e.server + "; the identity may have been rotated or deleted"
+	default:
+		return "your session with " + e.server + " has expired or been revoked; run hk login"
+	}
+}
+
+func (e *sessionRejectedError) Unwrap() error { return e.cause }
 
 // New builds the root command.
 func New() *cobra.Command {
@@ -76,7 +112,29 @@ Installed as both "hearthkey" and the short alias "hk".`,
 		newConfigCmd(g),
 		newVersionCmd(g),
 	)
+	explainErrors(root, g)
 	return root
+}
+
+// explainErrors wraps every command so a token the server no longer accepts
+// is reported as an expired session rather than a raw 401.
+func explainErrors(cmd *cobra.Command, g *globals) {
+	if runE := cmd.RunE; runE != nil {
+		cmd.RunE = func(cmd *cobra.Command, args []string) error {
+			return g.explain(runE(cmd, args))
+		}
+	}
+	for _, sub := range cmd.Commands() {
+		explainErrors(sub, g)
+	}
+}
+
+func (g *globals) explain(err error) error {
+	var apiErr *api.Error
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusUnauthorized && apiErr.Code == "unauthorized" && g.tokenSource != tokenNone {
+		return &sessionRejectedError{source: g.tokenSource, server: g.serverURL(), cause: err}
+	}
+	return err
 }
 
 // load reads both config files and opens the credential store. A token left
@@ -87,11 +145,13 @@ func (g *globals) load(cmd *cobra.Command) error {
 		return err
 	}
 	g.cfg = cfg
-	wd, err := os.Getwd()
-	if err == nil {
-		if g.project, g.projectPath, err = config.FindProject(wd); err != nil {
-			return err
-		}
+	// A working directory that cannot be read (deleted under the shell, say)
+	// means .hearthkey.json cannot be looked for; say so rather than quietly
+	// falling through to the user config.
+	if wd, err := os.Getwd(); err != nil {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), ui.Fail.Render("Warning:")+" cannot read the working directory ("+err.Error()+"); skipping .hearthkey.json")
+	} else if g.project, g.projectPath, err = config.FindProject(wd); err != nil {
+		return err
 	}
 	backend, err := creds.ParseBackend(cfg.Credentials)
 	if err != nil {
@@ -148,9 +208,10 @@ func (g *globals) serverSource() (string, string) {
 // container takes), otherwise the stored session.
 func (g *globals) token(ctx context.Context) (string, error) {
 	if t := os.Getenv("HEARTHKEY_TOKEN"); t != "" {
+		g.tokenSource = tokenFromEnv
 		return t, nil
 	}
-	if id, secret := os.Getenv("HEARTHKEY_CLIENT_ID"), os.Getenv("HEARTHKEY_CLIENT_SECRET"); id != "" || secret != "" {
+	if id, secret := identityCredentials(); id != "" || secret != "" {
 		if id == "" || secret == "" {
 			return "", errors.New("set both HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET, or neither")
 		}
@@ -161,9 +222,19 @@ func (g *globals) token(ctx context.Context) (string, error) {
 			}
 			g.identityToken = tok.AccessToken
 		}
+		g.tokenSource = tokenFromIdentity
 		return g.identityToken, nil
 	}
-	return g.store.Get(g.serverURL())
+	tok, err := g.store.Get(g.serverURL())
+	if tok != "" {
+		g.tokenSource = tokenFromStore
+	}
+	return tok, err
+}
+
+// identityCredentials reads the machine-identity variables.
+func identityCredentials() (id, secret string) {
+	return os.Getenv("HEARTHKEY_CLIENT_ID"), os.Getenv("HEARTHKEY_CLIENT_SECRET")
 }
 
 // client builds an API client for the resolved server. A credential store
