@@ -1,5 +1,12 @@
 # Hearthkey CLI
 
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/hearthkey-wordmark-dark.svg">
+    <img alt="Hearthkey" src="assets/brand/hearthkey-wordmark-light.svg" height="56">
+  </picture>
+</p>
+
 `hearthkey` (alias `hk`) is the command line client for a Hearthkey server. Built on [cobra](https://github.com/spf13/cobra) with [fang](https://github.com/charmbracelet/fang) for styled help, errors, completions and man pages, and [lipgloss](https://github.com/charmbracelet/lipgloss) for tables and colors.
 
 ## Layout
