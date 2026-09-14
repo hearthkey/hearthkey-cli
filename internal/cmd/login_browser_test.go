@@ -57,7 +57,7 @@ func cliLoginServer(t *testing.T, decide string) (*httptest.Server, *[]string) {
 		var body map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		record("start " + body["label"])
-		writeJSON(w, http.StatusCreated, map[string]any{"id": "req-1", "secret": "sec-1", "expiresAt": time.Now().Add(time.Minute), "pollInterval": 1})
+		writeJSON(w, http.StatusCreated, map[string]any{"id": "req-1", "secret": "sec-1", "userCode": "BCDF-GHJK", "expiresAt": time.Now().Add(time.Minute), "pollInterval": 1})
 	})
 	mux.HandleFunc("POST /api/v1/auth/cli/req-1/poll", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string
@@ -80,22 +80,14 @@ func cliLoginServer(t *testing.T, decide string) (*httptest.Server, *[]string) {
 			writeJSON(w, http.StatusOK, map[string]string{"status": decide})
 		}
 	})
-	mux.HandleFunc("GET /api/v1/auth/me", func(w http.ResponseWriter, r *http.Request) {
-		record("me " + strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-		if r.Header.Get("Authorization") != "Bearer tok-cb" {
-			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": map[string]string{"code": "unauthorized", "message": "no"}})
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"type": "user", "id": "u1", "name": "Admin", "email": "admin@example.com", "tokenExpiresAt": time.Now().Add(time.Hour)})
-	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv, &calls
 }
 
-// startLogin runs "hk login" in the background and returns the callback port
-// once the link has been printed.
-func startLogin(t *testing.T, srv *httptest.Server, command ...string) (port string, done <-chan error, out *syncBuffer) {
+// startLogin runs "hk login" in the background and returns once the link and
+// the user code have been printed.
+func startLogin(t *testing.T, srv *httptest.Server, command ...string) (done <-chan error, out *syncBuffer) {
 	t.Helper()
 	isolate(t)
 	t.Setenv("DISPLAY", "")
@@ -112,82 +104,32 @@ func startLogin(t *testing.T, srv *httptest.Server, command ...string) (port str
 	errCh := make(chan error, 1)
 	go func() { errCh <- root.Execute() }()
 
-	re := regexp.MustCompile(`cli-login\?id=req-1&port=(\d+)`)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if m := re.FindStringSubmatch(out.String()); m != nil {
-			return m[1], errCh, out
+		if text := out.String(); strings.Contains(text, "cli-login?id=req-1") && strings.Contains(text, "BCDF-GHJK") {
+			return errCh, out
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("link never printed:\n%s", out.String())
-	return "", nil, nil
+	t.Fatalf("link and code never printed:\n%s", out.String())
+	return nil, nil
 }
 
-func TestBrowserLoginViaCallback(t *testing.T) {
-	srv, calls := cliLoginServer(t, "pending")
-	port, done, out := startLogin(t, srv)
-	base := "http://127.0.0.1:" + port
-
-	// Preflight from the web origin is answered with CORS headers.
-	req, _ := http.NewRequest(http.MethodOptions, base+"/callback", nil)
-	req.Header.Set("Origin", srv.URL)
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = res.Body.Close()
-	if res.StatusCode != http.StatusNoContent || res.Header.Get("Access-Control-Allow-Origin") != srv.URL {
-		t.Fatalf("preflight: %d %v", res.StatusCode, res.Header)
-	}
-
-	post := func(body string) int {
-		res, err := http.Post(base+"/callback", "application/json", strings.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = res.Body.Close()
-		return res.StatusCode
-	}
-	// Wrong id and a token the server rejects are both ignored.
-	if code := post(`{"id":"other","token":"tok-cb"}`); code != http.StatusBadRequest {
-		t.Fatalf("wrong id: %d", code)
-	}
-	if code := post(`{"id":"req-1","token":"tok-bogus"}`); code != http.StatusNoContent {
-		t.Fatalf("bogus token accepted at HTTP level: %d", code)
-	}
-	select {
-	case err := <-done:
-		t.Fatalf("login finished on a bogus token: %v\n%s", err, out.String())
-	case <-time.After(200 * time.Millisecond):
-	}
-	if code := post(`{"id":"req-1","token":"tok-cb"}`); code != http.StatusNoContent {
-		t.Fatalf("callback: %d", code)
-	}
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("login: %v\n%s", err, out.String())
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatalf("login did not finish:\n%s", out.String())
-	}
-	if !strings.Contains(out.String(), "logged in to "+srv.URL+" as admin@example.com") {
-		t.Fatalf("output:\n%s", out.String())
-	}
-	cfg, _ := config.Load()
-	if storedToken(t, srv.URL) != "tok-cb" || cfg.Server != srv.URL {
-		t.Fatalf("config %+v token %q", cfg, storedToken(t, srv.URL))
-	}
-	joined := strings.Join(*calls, "|")
-	if !strings.Contains(joined, "me tok-bogus") || !strings.Contains(joined, "me tok-cb") || !strings.HasPrefix(joined, "start ") {
-		t.Fatalf("calls %q", joined)
+// The link names the request and nothing else: the code is printed beside
+// it for the person to type, never carried by the URL.
+func TestBrowserLoginLinkCarriesNoCode(t *testing.T) {
+	srv, _ := cliLoginServer(t, "approved")
+	done, out := startLogin(t, srv)
+	<-done
+	link := regexp.MustCompile(`\S+/cli-login\?\S*`).FindString(out.String())
+	if link != srv.URL+"/cli-login?id=req-1" {
+		t.Fatalf("link %q\n%s", link, out.String())
 	}
 }
 
 func TestBrowserLoginViaPolling(t *testing.T) {
-	srv, _ := cliLoginServer(t, "approved")
-	_, done, out := startLogin(t, srv)
+	srv, calls := cliLoginServer(t, "approved")
+	done, out := startLogin(t, srv)
 	select {
 	case err := <-done:
 		if err != nil {
@@ -199,15 +141,22 @@ func TestBrowserLoginViaPolling(t *testing.T) {
 	if tok := storedToken(t, srv.URL); tok != "tok-poll" {
 		t.Fatalf("stored token %q", tok)
 	}
-	if !strings.Contains(out.String(), "as admin@example.com") {
+	if !strings.Contains(out.String(), "logged in to "+srv.URL+" as admin@example.com") {
 		t.Fatalf("output:\n%s", out.String())
+	}
+	if joined := strings.Join(*calls, "|"); !strings.HasPrefix(joined, "start ") || !strings.Contains(joined, "|poll|poll") {
+		t.Fatalf("calls %q", joined)
+	}
+	cfg, _ := config.Load()
+	if cfg.Server != srv.URL {
+		t.Fatalf("config %+v", cfg)
 	}
 }
 
 // init uses the same flow with its own headline; the UI shows the setup form.
 func TestInitViaBrowser(t *testing.T) {
 	srv, _ := cliLoginServer(t, "approved")
-	_, done, out := startLogin(t, srv, "init")
+	done, out := startLogin(t, srv, "init")
 	select {
 	case err := <-done:
 		if err != nil {
@@ -223,7 +172,7 @@ func TestInitViaBrowser(t *testing.T) {
 
 func TestBrowserLoginDenied(t *testing.T) {
 	srv, _ := cliLoginServer(t, "denied")
-	_, done, out := startLogin(t, srv)
+	done, out := startLogin(t, srv)
 	select {
 	case err := <-done:
 		if err == nil || !strings.Contains(err.Error(), "denied") {

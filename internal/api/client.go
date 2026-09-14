@@ -129,10 +129,13 @@ func (c *Client) Me(ctx context.Context) (Me, error) {
 	return m, err
 }
 
-// CLILoginStart is the server's response to starting a browser login.
+// CLILoginStart is the server's response to starting a browser login. The
+// secret proves ownership when polling; UserCode is printed for the person
+// to type into the approval page and is never put in the link.
 type CLILoginStart struct {
 	ID           string    `json:"id"`
 	Secret       string    `json:"secret"`
+	UserCode     string    `json:"userCode"`
 	ExpiresAt    time.Time `json:"expiresAt"`
 	PollInterval int       `json:"pollInterval"`
 }
