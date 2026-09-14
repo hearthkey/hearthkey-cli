@@ -90,8 +90,6 @@ func cliLoginServer(t *testing.T, decide string) (*httptest.Server, *[]string) {
 func startLogin(t *testing.T, srv *httptest.Server, command ...string) (done <-chan error, out *syncBuffer) {
 	t.Helper()
 	isolate(t)
-	t.Setenv("DISPLAY", "")
-	t.Setenv("WAYLAND_DISPLAY", "")
 	out = &syncBuffer{}
 	root := New()
 	root.SetOut(out)
@@ -100,7 +98,7 @@ func startLogin(t *testing.T, srv *httptest.Server, command ...string) (done <-c
 	if len(command) == 0 {
 		command = []string{"login"}
 	}
-	root.SetArgs(append(command, "--server", srv.URL, "--no-browser", "--no-color"))
+	root.SetArgs(append(command, "--server", srv.URL, "--no-color"))
 	errCh := make(chan error, 1)
 	go func() { errCh <- root.Execute() }()
 
@@ -113,6 +111,39 @@ func startLogin(t *testing.T, srv *httptest.Server, command ...string) (done <-c
 	}
 	t.Fatalf("link and code never printed:\n%s", out.String())
 	return nil, nil
+}
+
+// A server that hands out no user code would approve on the link alone;
+// the CLI refuses to log in through it rather than print an empty code.
+func TestBrowserLoginRefusesServerWithoutCode(t *testing.T) {
+	isolate(t)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/status", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"name":"hearthkey","database":"ok","setupRequired":false}`))
+	})
+	mux.HandleFunc("POST /api/v1/auth/cli", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"id":"req-1","secret":"sec-1","expiresAt":"2030-01-01T00:00:00Z","pollInterval":1}`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	out := &syncBuffer{}
+	root := New()
+	root.SetOut(out)
+	root.SetErr(out)
+	root.SetArgs([]string{"login", "--server", srv.URL, "--no-color"})
+	err := root.Execute()
+	if err == nil || !strings.Contains(err.Error(), "did not return a user code") {
+		t.Fatalf("err = %v\n%s", err, out.String())
+	}
+	if strings.Contains(out.String(), "cli-login?id=") {
+		t.Fatalf("link printed for a server without codes:\n%s", out.String())
+	}
+	if tok := storedToken(t, srv.URL); tok != "" {
+		t.Fatalf("token stored: %q", tok)
+	}
 }
 
 // The link names the request and nothing else: the code is printed beside

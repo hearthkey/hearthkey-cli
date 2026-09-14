@@ -8,9 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"os/user"
-	"runtime"
 	"strings"
 	"time"
 
@@ -18,9 +16,8 @@ import (
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
-// browserLoginOptions tune the flow's first line and whether a browser opens.
+// browserLoginOptions tune the flow's first line.
 type browserLoginOptions struct {
-	open     bool
 	headline string
 }
 
@@ -29,7 +26,9 @@ type browserLoginOptions struct {
 // the person has typed the code into the approval page and approved. The code
 // is never part of the link, so a link on its own approves nothing, and the
 // session token travels only from the server to this process: the browser
-// never holds it.
+// never holds it. The browser is never opened by this process: the person
+// needs the code in front of them first, and the link stays in the terminal
+// to copy.
 func (g *globals) browserLogin(ctx context.Context, out io.Writer, opts browserLoginOptions) (api.Session, error) {
 	client := api.New(g.serverURL(), "")
 	status, err := client.Status(ctx)
@@ -46,6 +45,11 @@ func (g *globals) browserLogin(ctx context.Context, out io.Writer, opts browserL
 	if err != nil {
 		return api.Session{}, err
 	}
+	if start.UserCode == "" {
+		// An older server approves on the link alone, which is exactly what
+		// the code exists to prevent; do not log in through it.
+		return api.Session{}, errors.New("the server did not return a user code for the login; it is older than this CLI and needs updating")
+	}
 
 	link := fmt.Sprintf("%s/cli-login?id=%s", webURL, url.QueryEscape(start.ID))
 	headline := opts.headline
@@ -60,9 +64,6 @@ func (g *globals) browserLogin(ctx context.Context, out io.Writer, opts browserL
 	_, _ = fmt.Fprintln(out)
 	_, _ = fmt.Fprintln(out, "  "+ui.Title.Render(start.UserCode))
 	_, _ = fmt.Fprintln(out)
-	if opts.open && openInBrowser(link) {
-		_, _ = fmt.Fprintln(out, ui.Muted.Render("Your browser should have opened."))
-	}
 	_, _ = fmt.Fprintln(out, ui.Muted.Render("Waiting for approval…"))
 
 	ctx, cancel := context.WithDeadline(ctx, start.ExpiresAt)
@@ -110,27 +111,6 @@ func loginLabel() string {
 		return host
 	}
 	return name
-}
-
-// openInBrowser tries the platform's opener and reports whether it started.
-// The link is built by this process from the configured server URL.
-//
-//nolint:gosec // G204: fixed opener binaries, argument is our own link
-func openInBrowser(link string) bool {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "darwin":
-		cmd = exec.Command("open", link)
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", link)
-	default:
-		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
-			return false
-		}
-		cmd = exec.Command("xdg-open", link)
-	}
-	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
-	return cmd.Start() == nil
 }
 
 func derefTime(t *time.Time) time.Time {

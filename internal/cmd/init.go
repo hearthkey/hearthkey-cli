@@ -14,7 +14,6 @@ import (
 func newInitCmd(g *globals) *cobra.Command {
 	var creds credentialFlags
 	var name string
-	var noBrowser bool
 	cmd := &cobra.Command{
 		Use:   "init",
 		Short: "Set up a fresh server: create the admin account and log in",
@@ -50,7 +49,6 @@ from the terminal instead, for headless installs.`,
 					return errors.New("--name only applies with --email; the browser asks for the name")
 				}
 				sess, err = g.browserLogin(cmd.Context(), cmd.ErrOrStderr(), browserLoginOptions{
-					open:     !noBrowser,
 					headline: "This server has no admin account yet. Open this link to create it and log in:",
 				})
 			}
@@ -69,6 +67,5 @@ from the terminal instead, for headless installs.`,
 	}
 	creds.bind(cmd.Flags())
 	cmd.Flags().StringVar(&name, "name", "", "display name, with --email (prompted when omitted)")
-	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "print the link without opening a browser")
 	return cmd
 }

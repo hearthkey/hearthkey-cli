@@ -23,9 +23,8 @@ internal/version/       build info set via -ldflags
 ## Use
 
 ```sh
-hk init --server https://hearthkey.example    # first run: opens the web UI to create the admin account, then logs in
-hk login                        # opens the web UI to approve this terminal, stores the session token
-hk login --no-browser           # print the link and code only (SSH sessions)
+hk init --server https://hearthkey.example    # first run: prints a link to the web UI to create the admin account, then logs in
+hk login                        # prints a link and a code; approve this terminal in the web UI, the token is stored
 hk whoami                       # who the stored token belongs to and when it expires
 hk logout                       # revoke the stored session and forget it
 hk secrets set jellyfin/DB_PASSWORD           # masked prompt; or pass VALUE, --from-file, or pipe stdin
@@ -56,7 +55,7 @@ hk completion zsh               # shell completions (fang)
 hk man                          # man page (fang)
 ```
 
-`login` goes through the browser like a device flow: it prints a link to the web UI and an eight-letter code, you log in there, type the code to approve the terminal, and the CLI continues on its own. The code is never part of the link, so a link someone else sends you approves nothing; the page also shows where and when the request started. The CLI collects its session by polling the server; the browser never holds the token. `init` uses the same flow on a server with no users yet; the web UI shows the account form first. `init --email` and `login --email`, with `--password-stdin` (or `--password`, which shows in the process list), take a password directly for headless installs. Login remembers the server it used, so `--server` is only needed once.
+`login` goes through the browser like a device flow: it prints a link to the web UI and an eight-letter code, you open the link yourself (the CLI never launches a browser, so the code stays in front of you to copy), log in there, type the code to approve the terminal, and the CLI continues on its own. The code is never part of the link, so a link someone else sends you approves nothing; the page also shows where and when the request started. The CLI collects its session by polling the server; the browser never holds the token. `init` uses the same flow on a server with no users yet; the web UI shows the account form first. `init --email` and `login --email`, with `--password-stdin` (or `--password`, which shows in the process list), take a password directly for headless installs. Login remembers the server it used, so `--server` is only needed once.
 
 ## Getting secrets into a service
 
