@@ -33,7 +33,7 @@ func fakeServer(t *testing.T) (*httptest.Server, *[]string) {
 	}
 	session := map[string]any{
 		"token": "tok-1", "expiresAt": "2026-09-10T00:00:00.000Z",
-		"user": map[string]string{"id": "u1", "email": "admin@example.com", "displayName": "Admin"},
+		"user": map[string]string{"id": "u1", "email": "admin@example.com", "firstName": "Ada", "lastName": "Lovelace", "displayName": "Ada Lovelace"},
 	}
 	mux.HandleFunc("GET /api/v1/status", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"name": "hearthkey", "database": "ok", "setupRequired": users == 0})
@@ -41,7 +41,7 @@ func fakeServer(t *testing.T) (*httptest.Server, *[]string) {
 	mux.HandleFunc("POST /api/v1/setup", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		calls = append(calls, "setup "+body["email"]+" "+body["password"]+" "+body["displayName"])
+		calls = append(calls, "setup "+body["email"]+" "+body["password"]+" "+body["firstName"]+" "+body["lastName"])
 		if users > 0 {
 			fail(w, http.StatusConflict, "setup_complete")
 			return
@@ -100,7 +100,7 @@ func TestSetupLoginWhoamiLogout(t *testing.T) {
 	srv, calls := fakeServer(t)
 	isolate(t)
 
-	out, err := run(t, "", "init", "--server", srv.URL, "--email", "admin@example.com", "--password", "password1", "--name", "Admin")
+	out, err := run(t, "", "init", "--server", srv.URL, "--email", "admin@example.com", "--password", "password1", "--first-name", "Ada", "--last-name", "Lovelace")
 	if err != nil {
 		t.Fatalf("init: %v\n%s", err, out)
 	}
@@ -117,7 +117,7 @@ func TestSetupLoginWhoamiLogout(t *testing.T) {
 	}
 
 	// Once an account exists, init stops before touching the server.
-	if _, err := run(t, "", "init", "--email", "b@example.com", "--password", "password1", "--name", ""); err == nil || !strings.Contains(err.Error(), "already set up") {
+	if _, err := run(t, "", "init", "--email", "b@example.com", "--password", "password1", "--first-name", "B", "--last-name", "C"); err == nil || !strings.Contains(err.Error(), "already set up") {
 		t.Fatalf("second init: %v", err)
 	}
 
@@ -162,7 +162,7 @@ func TestSetupLoginWhoamiLogout(t *testing.T) {
 	}
 
 	want := []string{
-		"setup admin@example.com password1 Admin",
+		"setup admin@example.com password1 Ada Lovelace",
 		"login admin@example.com password1",
 		"login admin@example.com nope",
 		"me", "me", "logout",

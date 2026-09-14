@@ -75,7 +75,7 @@ func cliLoginServer(t *testing.T, decide string) (*httptest.Server, *[]string) {
 		switch decide {
 		case "approved":
 			writeJSON(w, http.StatusOK, map[string]any{"status": "approved", "token": "tok-poll", "expiresAt": time.Now().Add(time.Hour),
-				"user": map[string]string{"id": "u1", "email": "admin@example.com", "displayName": "Admin"}})
+				"user": map[string]string{"id": "u1", "email": "admin@example.com", "firstName": "Ada", "lastName": "Lovelace", "displayName": "Ada Lovelace"}})
 		default:
 			writeJSON(w, http.StatusOK, map[string]string{"status": decide})
 		}

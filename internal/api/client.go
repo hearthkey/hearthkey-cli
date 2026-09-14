@@ -68,10 +68,13 @@ func (c *Client) Status(ctx context.Context) (Status, error) {
 	return s, err
 }
 
-// User is a user account as the server returns it.
+// User is a user account as the server returns it. DisplayName is derived
+// from the two names by the server.
 type User struct {
 	ID          string    `json:"id"`
 	Email       string    `json:"email"`
+	FirstName   string    `json:"firstName"`
+	LastName    string    `json:"lastName"`
 	DisplayName string    `json:"displayName"`
 	CreatedAt   time.Time `json:"createdAt"`
 	UpdatedAt   time.Time `json:"updatedAt"`
@@ -98,9 +101,10 @@ type Me struct {
 
 // SetupRequest creates the admin user.
 type SetupRequest struct {
-	Email       string `json:"email"`
-	Password    string `json:"password"`
-	DisplayName string `json:"displayName,omitempty"`
+	Email     string `json:"email"`
+	Password  string `json:"password"`
+	FirstName string `json:"firstName"`
+	LastName  string `json:"lastName"`
 }
 
 // Setup creates the first user and returns a logged-in session.

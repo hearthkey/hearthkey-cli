@@ -13,7 +13,7 @@ import (
 
 func newInitCmd(g *globals) *cobra.Command {
 	var creds credentialFlags
-	var name string
+	var firstName, lastName string
 	cmd := &cobra.Command{
 		Use:   "init",
 		Short: "Set up a fresh server: create the admin account and log in",
@@ -22,7 +22,8 @@ admin account and approve this terminal; the CLI is then logged in and
 remembers the server. Refuses to run once an account exists.
 
 Pass --email with --password-stdin (or --password) to create the account
-from the terminal instead, for headless installs.`,
+from the terminal instead, for headless installs; --first-name and
+--last-name are required then, and prompted for when omitted.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			client := api.New(g.serverURL(), "")
@@ -37,16 +38,19 @@ from the terminal instead, for headless installs.`,
 			var sess api.Session
 			if creds.email != "" || creds.password != "" || creds.passwordStdin {
 				var extra []*huh.Input
-				if name == "" && !cmd.Flags().Changed("name") {
-					extra = append(extra, huh.NewInput().Title("Display name").Description("Optional").Value(&name))
+				if firstName == "" {
+					extra = append(extra, huh.NewInput().Title("First name").Value(&firstName).Validate(notBlank("first name")))
+				}
+				if lastName == "" {
+					extra = append(extra, huh.NewInput().Title("Last name").Value(&lastName).Validate(notBlank("last name")))
 				}
 				if err := creds.resolve(cmd.InOrStdin(), extra...); err != nil {
 					return err
 				}
-				sess, err = client.Setup(cmd.Context(), api.SetupRequest{Email: creds.email, Password: creds.password, DisplayName: name})
+				sess, err = client.Setup(cmd.Context(), api.SetupRequest{Email: creds.email, Password: creds.password, FirstName: firstName, LastName: lastName})
 			} else {
-				if cmd.Flags().Changed("name") {
-					return errors.New("--name only applies with --email; the browser asks for the name")
+				if cmd.Flags().Changed("first-name") || cmd.Flags().Changed("last-name") {
+					return errors.New("--first-name and --last-name only apply with --email; the browser asks for the name")
 				}
 				sess, err = g.browserLogin(cmd.Context(), cmd.ErrOrStderr(), browserLoginOptions{
 					headline: "This server has no admin account yet. Open this link to create it and log in:",
@@ -66,6 +70,7 @@ from the terminal instead, for headless installs.`,
 		},
 	}
 	creds.bind(cmd.Flags())
-	cmd.Flags().StringVar(&name, "name", "", "display name, with --email (prompted when omitted)")
+	cmd.Flags().StringVar(&firstName, "first-name", "", "first name, with --email (prompted when omitted)")
+	cmd.Flags().StringVar(&lastName, "last-name", "", "last name, with --email (prompted when omitted)")
 	return cmd
 }
