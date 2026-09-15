@@ -16,8 +16,10 @@ func newSecretsGetCmd(g *globals) *cobra.Command {
 		Use:   "get KEY",
 		Short: "Print a secret's value and nothing else",
 		Long: `Prints the value exactly, so it composes in shell: PASS=$(hk secrets get db/PASSWORD).
-A trailing newline is added only when writing to a terminal. -o json prints
-the whole record including who wrote the version and when.`,
+On a terminal a trailing newline is added and control characters are shown
+as escapes such as \x1b, so a value cannot act on the terminal; piped or
+redirected output is byte-exact. -o json prints the whole record including
+who wrote the version and when.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, err := g.client(cmd.Context())
@@ -32,9 +34,10 @@ the whole record including who wrote the version and when.`,
 			if g.json() {
 				return ui.JSON(out, v)
 			}
-			_, _ = fmt.Fprint(out, v.Value)
 			if f, ok := out.(*os.File); ok && term.IsTerminal(f.Fd()) {
-				_, _ = fmt.Fprintln(out)
+				_, _ = fmt.Fprintln(out, ui.Escape(v.Value))
+			} else {
+				_, _ = fmt.Fprint(out, v.Value)
 			}
 			return nil
 		},

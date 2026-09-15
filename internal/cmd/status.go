@@ -23,7 +23,7 @@ func newStatusCmd(g *globals) *cobra.Command {
 				return ui.JSON(cmd.OutOrStdout(), st)
 			}
 			out := cmd.OutOrStdout()
-			_, _ = fmt.Fprintln(out, ui.Title.Render(st.Name)+" "+ui.Muted.Render("at "+g.serverURL()))
+			_, _ = fmt.Fprintln(out, ui.Title.Render(ui.Clean(st.Name))+" "+ui.Muted.Render("at "+g.serverURL()))
 			_, _ = fmt.Fprint(out, ui.KeyValues([][2]string{
 				{"version", st.Version},
 				{"commit", st.Commit},

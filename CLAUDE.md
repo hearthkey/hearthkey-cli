@@ -9,6 +9,7 @@ Go CLI for Hearthkey, a self-hosted secrets manager. Binary `hearthkey`, alias `
 ## Conventions
 
 - One command per file in `internal/cmd`; every command supports `-o json` via `ui.JSON` and text output via `internal/ui` helpers.
+- Server strings are untrusted on the terminal: `ui.Table`, `ui.KeyValues` and `ui.Successf` strip control characters (C0 except tab and newline, DEL, C1) from every cell, and `api.Error` cleans the server's code and message. Anything printed another way goes through `ui.Clean` first, and styling is applied after cleaning, never before; a placeholder cell is `ui.Dim("never")`, a health word `ui.Status(s)`, and the helpers style those themselves. `hk secrets get` prints the value byte-exact when piped and through `ui.Escape` (`\x1b`) on a terminal.
 - Server resolution order: `--server`, `HEARTHKEY_SERVER`, `.hearthkey.json` (found upwards from the working directory, committable, shareable settings only), user config file, `http://localhost:8080`.
 - User config is `~/.config/hearthkey/config.json` (override with `HEARTHKEY_CONFIG`). Tokens are never in a config file: `internal/creds` keeps them per server in the system keyring, else `~/.hearthkey/credentials`; `HEARTHKEY_TOKEN` overrides. Tests call `isolate(t)`, which sets temp paths and mocks the keyring.
 - `hk secrets` with no subcommand lists. Listing with values uses the export endpoint; with `--hide-values` (or `hideValues` in the user config) it uses the list endpoint so no value crosses the wire.

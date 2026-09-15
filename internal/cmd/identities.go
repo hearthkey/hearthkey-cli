@@ -72,14 +72,14 @@ func listIdentities(cmd *cobra.Command, g *globals) error {
 
 func allowColumn(patterns []string) string {
 	if len(patterns) == 0 {
-		return ui.Muted.Render("(nothing)")
+		return ui.Dim("(nothing)")
 	}
 	return strings.Join(patterns, ", ")
 }
 
 func lastLogin(i api.Identity) string {
 	if i.LastLoginAt == nil {
-		return ui.Muted.Render("never")
+		return ui.Dim("never")
 	}
 	return relativeTime(*i.LastLoginAt)
 }

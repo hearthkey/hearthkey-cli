@@ -38,7 +38,7 @@ HEARTHKEY_SERVER or the user config, never one from .hearthkey.json.`,
 			}
 			project := g.projectPath
 			if project == "" {
-				project = ui.Muted.Render("none found")
+				project = ui.Dim("none found")
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), map[string]string{
@@ -86,9 +86,9 @@ HEARTHKEY_SERVER or the user config, never one from .hearthkey.json.`,
 				})
 			}
 			cmd.Print(ui.KeyValues([][2]string{
-				{"server", server + " " + ui.Muted.Render("from "+source)},
+				{"server", server + " (from " + source + ")"},
 				{"session", tokenState},
-				{"credentials", string(g.store.Backend()) + " " + ui.Muted.Render(g.credentialsLocation())},
+				{"credentials", string(g.store.Backend()) + " (" + g.credentialsLocation() + ")"},
 				{"hide-values", strconv.FormatBool(g.cfg.HideValues)},
 				{"require-tls", strconv.FormatBool(g.requireTLS || g.cfg.RequireTLS)},
 			}))

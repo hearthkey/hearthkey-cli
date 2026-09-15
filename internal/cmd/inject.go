@@ -38,7 +38,7 @@ func (g *globals) fetchVars(ctx context.Context, prefixes []string) ([]export.Va
 		return nil, err
 	}
 	for _, d := range dropped {
-		_, _ = fmt.Fprintf(g.errOut, "%s %s not injected: %s belongs to the session, not the command\n", ui.Fail.Render("Warning:"), d.Key, d.Name)
+		_, _ = fmt.Fprintf(g.errOut, "%s %s not injected: %s belongs to the session, not the command\n", ui.Fail.Render("Warning:"), ui.Clean(d.Key), ui.Clean(d.Name))
 	}
 	return vars, nil
 }

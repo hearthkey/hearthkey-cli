@@ -153,7 +153,7 @@ const maxValueWidth = 48
 // displayValue fits a value on one table line.
 func displayValue(v string) string {
 	if v == "" {
-		return ui.Muted.Render("(empty)")
+		return ui.Dim("(empty)")
 	}
 	v = strings.NewReplacer("\r\n", "⏎", "\n", "⏎", "\t", "  ").Replace(v)
 	if r := []rune(v); len(r) > maxValueWidth {

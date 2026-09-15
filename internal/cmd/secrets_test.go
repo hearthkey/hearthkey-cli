@@ -257,6 +257,21 @@ func TestSecretsCommands(t *testing.T) {
 	if !columnsInOrder(out, "KEY", "VALUE", "COMMENT", "VERSION", "UPDATED") || !columnsInOrder(out, "jellyfin/DB_PASSWORD", "hunter3⏎", "db", "2", " ago") {
 		t.Fatalf("column order:\n%s", out)
 	}
+	// A comment (or key, or value) from the server cannot carry terminal
+	// control sequences into the table: an erase-line and a title write are
+	// reduced to their printable text.
+	if _, err := run(t, "", "secrets", "set", "jellyfin/TITLE", "\x1b[2Kv", "--comment", "\x1b[3D\x1b[2Kfake\x1b]0;owned\x07"); err != nil {
+		t.Fatal(err)
+	}
+	out, err = run(t, "", "secrets", "list", "--prefix", "jellyfin/TITLE")
+	if err != nil || strings.ContainsAny(out, "\x1b\x07") || !columnsInOrder(out, "jellyfin/TITLE", "[2Kv", "[3D[2Kfake]0;owned") {
+		t.Fatalf("hostile comment: %v\n%q", err, out)
+	}
+	// Piped "secrets get" stays byte-exact so the value round-trips.
+	out, err = run(t, "", "secrets", "get", "jellyfin/TITLE")
+	if err != nil || out != "\x1b[2Kv" {
+		t.Fatalf("get hostile: %v %q", err, out)
+	}
 	// --hide-values drops the column and uses the list endpoint, which has no values.
 	out, err = run(t, "", "secrets", "--hide-values")
 	if err != nil || strings.Contains(out, "VALUE") || strings.Contains(out, "hunter") || !strings.Contains(out, "shared/CERT") {
@@ -288,7 +303,7 @@ func TestSecretsCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	var list map[string]any
-	if err := json.Unmarshal([]byte(out), &list); err != nil || len(list["secrets"].([]any)) != 3 {
+	if err := json.Unmarshal([]byte(out), &list); err != nil || len(list["secrets"].([]any)) != 4 {
 		t.Fatalf("list json: %v %q", err, out)
 	}
 	if first := list["secrets"].([]any)[0].(map[string]any); first["value"] == nil {

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hearthkey/hearthkey-cli/internal/ui"
 	"github.com/hearthkey/hearthkey-cli/internal/version"
 )
 
@@ -59,11 +60,13 @@ func (e *Error) Warnings() []Warning {
 	return out
 }
 
+// Error renders the response for the terminal, with the server's code and
+// message cleaned of control characters.
 func (e *Error) Error() string {
 	if e.Code != "" {
-		return fmt.Sprintf("server returned %d (%s): %s", e.Status, e.Code, e.Message)
+		return fmt.Sprintf("server returned %d (%s): %s", e.Status, ui.Clean(e.Code), ui.Clean(e.Message))
 	}
-	return fmt.Sprintf("server returned %d: %s", e.Status, e.Message)
+	return fmt.Sprintf("server returned %d: %s", e.Status, ui.Clean(e.Message))
 }
 
 // Status mirrors the server's GET /api/v1/status response.
@@ -285,8 +288,6 @@ func (c *Client) GetSecret(ctx context.Context, key string, version int) (Secret
 	return v, err
 }
 
-// PutSecret creates or updates a secret. A nil comment keeps the existing
-// one. created reports whether the key was new.
 // ErrAcknowledgementRequired is the code the server answers with when the
 // key fired checks set to warn and acknowledge was false.
 const ErrAcknowledgementRequired = "key_acknowledgement_required"

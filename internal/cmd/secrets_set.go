@@ -47,7 +47,7 @@ fails. Run it again with --acknowledge-warnings to save the key anyway.`,
 			var apiErr *api.Error
 			if errors.As(err, &apiErr) && apiErr.Code == api.ErrAcknowledgementRequired {
 				for _, w := range apiErr.Warnings() {
-					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s (%s)\n", ui.Fail.Render("Warning:"), w.Message, w.Code)
+					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s (%s)\n", ui.Fail.Render("Warning:"), ui.Clean(w.Message), ui.Clean(w.Code))
 				}
 				return errors.New("not saved: the key was flagged by the server's key policy; run again with --acknowledge-warnings to save it anyway")
 			}
@@ -58,7 +58,7 @@ fails. Run it again with --acknowledge-warnings to save the key anyway.`,
 				return ui.JSON(cmd.OutOrStdout(), map[string]any{"key": sec.Key, "version": sec.Version, "comment": sec.Comment, "created": created, "warnings": sec.Warnings})
 			}
 			for _, w := range sec.Warnings {
-				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s (%s)\n", ui.Fail.Render("Warning:"), w.Message, w.Code)
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s (%s)\n", ui.Fail.Render("Warning:"), ui.Clean(w.Message), ui.Clean(w.Code))
 			}
 			switch {
 			case created:

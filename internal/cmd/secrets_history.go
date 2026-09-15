@@ -31,12 +31,12 @@ func newSecretsHistoryCmd(g *globals) *cobra.Command {
 			for _, v := range h.Versions {
 				by := v.CreatedByName
 				if by == "" {
-					by = ui.Muted.Render("(deleted " + v.CreatedBy.Type + ")")
+					by = ui.Dim("(deleted " + v.CreatedBy.Type + ")")
 				}
 				rows = append(rows, []string{strconv.Itoa(v.Version), by, v.CreatedBy.Type, v.CreatedAt.Local().Format(time.RFC1123)})
 			}
 			out := cmd.OutOrStdout()
-			_, _ = fmt.Fprintln(out, ui.Title.Render(h.Key)+" "+ui.Muted.Render(fmt.Sprintf("current version %d", h.CurrentVersion)))
+			_, _ = fmt.Fprintln(out, ui.Title.Render(ui.Clean(h.Key))+" "+ui.Muted.Render(fmt.Sprintf("current version %d", h.CurrentVersion)))
 			_, _ = fmt.Fprintln(out, ui.Table([]string{"VERSION", "BY", "TYPE", "WHEN"}, rows))
 			return nil
 		},

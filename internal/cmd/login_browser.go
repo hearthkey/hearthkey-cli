@@ -71,7 +71,7 @@ func (g *globals) browserLogin(ctx context.Context, out io.Writer, opts browserL
 	_, _ = fmt.Fprintln(out)
 	_, _ = fmt.Fprintln(out, "Then type this code on the page to approve this terminal:")
 	_, _ = fmt.Fprintln(out)
-	_, _ = fmt.Fprintln(out, "  "+ui.Title.Render(start.UserCode))
+	_, _ = fmt.Fprintln(out, "  "+ui.Title.Render(ui.Clean(start.UserCode)))
 	_, _ = fmt.Fprintln(out)
 	_, _ = fmt.Fprintln(out, ui.Muted.Render("Waiting for approval…"))
 

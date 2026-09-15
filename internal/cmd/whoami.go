@@ -32,7 +32,7 @@ func newWhoamiCmd(g *globals) *cobra.Command {
 				return ui.JSON(cmd.OutOrStdout(), me)
 			}
 			out := cmd.OutOrStdout()
-			_, _ = fmt.Fprintln(out, ui.Title.Render(me.Name)+" "+ui.Muted.Render("at "+g.serverURL()))
+			_, _ = fmt.Fprintln(out, ui.Title.Render(ui.Clean(me.Name))+" "+ui.Muted.Render("at "+g.serverURL()))
 			pairs := [][2]string{{"type", me.Type}, {"id", me.ID}}
 			if me.Email != "" {
 				pairs = append(pairs, [2]string{"email", me.Email})
