@@ -42,7 +42,10 @@ comment; without it the existing comment is kept.`,
 				return err
 			}
 			if g.json() {
-				return ui.JSON(cmd.OutOrStdout(), map[string]any{"key": sec.Key, "version": sec.Version, "comment": sec.Comment, "created": created})
+				return ui.JSON(cmd.OutOrStdout(), map[string]any{"key": sec.Key, "version": sec.Version, "comment": sec.Comment, "created": created, "warnings": sec.Warnings})
+			}
+			for _, w := range sec.Warnings {
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s (%s)\n", ui.Fail.Render("Warning:"), w.Message, w.Code)
 			}
 			switch {
 			case created:

@@ -32,7 +32,11 @@ for a command that needs to run hk itself.
 A key becomes a variable by dropping the prefix that matched it and turning
 any remaining / . or - into _: with --prefix jellyfin/, jellyfin/DB_PASSWORD
 is DB_PASSWORD. Without a prefix it would be jellyfin_DB_PASSWORD. Two keys
-that would share a name are an error, not a coin toss.
+that would share a name are an error, not a coin toss. A name that would
+change how the command loads code (PATH, LD_*, DYLD_*, BASH_ENV, PYTHONPATH,
+NODE_OPTIONS and the like) is an error too, whatever server it came from; a
+name that belongs to the session (HOME, USER, TERM, SHELL, XDG_*, LC_*) is
+left out with a warning and the rest are injected.
 
 In a container, set HEARTHKEY_SERVER, HEARTHKEY_CLIENT_ID and
 HEARTHKEY_CLIENT_SECRET and make hk run the entrypoint:

@@ -175,6 +175,17 @@ type Secret struct {
 	Version   int       `json:"version"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	// Warnings are the key checks that fired at warn level under the
+	// server's key policy when the secret was written; only a PUT returns them.
+	Warnings []Warning `json:"warnings,omitempty"`
+}
+
+// Warning is a check the server applied and reported rather than refused,
+// in the shape of an error body.
+type Warning struct {
+	Code    string         `json:"code"`
+	Message string         `json:"message"`
+	Params  map[string]any `json:"params,omitempty"`
 }
 
 // SecretList is the server's GET /secrets response.

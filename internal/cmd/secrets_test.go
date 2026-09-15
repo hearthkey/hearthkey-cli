@@ -132,7 +132,11 @@ func secretsServer(t *testing.T) (*httptest.Server, map[string][]string) {
 			if !ok || vs[len(vs)-1] != value {
 				values[key] = append(vs, value)
 			}
-			writeJSON(w, status, map[string]any{"key": key, "version": len(values[key]), "comment": comments[key]})
+			res := map[string]any{"key": key, "version": len(values[key]), "comment": comments[key]}
+			if strings.Contains(key, ":") { // a server whose colon check is at warn level
+				res["warnings"] = []map[string]any{{"code": "key_colon", "message": "key must not contain a colon", "params": map[string]string{"found": ":"}}}
+			}
+			writeJSON(w, status, res)
 		case r.Method == http.MethodDelete:
 			if !ok {
 				fail(w, http.StatusNotFound, "not_found")
@@ -179,6 +183,16 @@ func TestSecretsCommands(t *testing.T) {
 	if got := values["jellyfin/DB_PASSWORD"]; len(got) != 2 || got[1] != "hunter3\n" {
 		t.Fatalf("stored %q", got)
 	}
+	// A warn-level key check on the server is shown, and the write stands.
+	out, err = run(t, "", "secrets", "set", "db:HOST", "h")
+	if err != nil || !strings.Contains(out, "Warning: key must not contain a colon (key_colon)") || !strings.Contains(out, "created db:HOST (version 1)") {
+		t.Fatalf("set with warning: %v %q", err, out)
+	}
+	out, err = run(t, "", "secrets", "set", "db:HOST", "h2", "-o", "json")
+	if err != nil || !strings.Contains(out, `"code": "key_colon"`) {
+		t.Fatalf("set with warning as json: %v %q", err, out)
+	}
+	delete(values, "db:HOST")
 	file := t.TempDir() + "/cert.pem"
 	if err := writeFile(file, "-----BEGIN-----\n"); err != nil {
 		t.Fatal(err)
