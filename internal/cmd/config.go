@@ -20,7 +20,11 @@ func newConfigCmd(g *globals) *cobra.Command {
 		Long: `Settings come from, in order: flags, HEARTHKEY_* variables, a .hearthkey.json
 found in the working directory or a parent (commit it with your code), and
 the user config file. Session tokens are kept apart from all of these, in the
-system keyring or ~/.hearthkey/credentials.`,
+system keyring or ~/.hearthkey/credentials.
+
+A credential from outside the credential store (HEARTHKEY_TOKEN, a machine
+identity, a password) is only sent to a server named by --server,
+HEARTHKEY_SERVER or the user config, never one from .hearthkey.json.`,
 	}
 
 	cfgCmd.AddCommand(&cobra.Command{
@@ -78,6 +82,7 @@ system keyring or ~/.hearthkey/credentials.`,
 					"server": server, "serverSource": source,
 					"credentials": string(g.store.Backend()), "credentialsLocation": g.credentialsLocation(),
 					"loggedIn": token != "", "project": g.projectPath, "hideValues": g.cfg.HideValues,
+					"requireTls": g.requireTLS || g.cfg.RequireTLS,
 				})
 			}
 			cmd.Print(ui.KeyValues([][2]string{
@@ -85,6 +90,7 @@ system keyring or ~/.hearthkey/credentials.`,
 				{"session", tokenState},
 				{"credentials", string(g.store.Backend()) + " " + ui.Muted.Render(g.credentialsLocation())},
 				{"hide-values", strconv.FormatBool(g.cfg.HideValues)},
+				{"require-tls", strconv.FormatBool(g.requireTLS || g.cfg.RequireTLS)},
 			}))
 			return nil
 		},
@@ -93,12 +99,14 @@ system keyring or ~/.hearthkey/credentials.`,
 	var project bool
 	set := &cobra.Command{
 		Use:   "set <key> <value>",
-		Short: "Set a value (keys: server, credentials, hide-values)",
+		Short: "Set a value (keys: server, credentials, hide-values, require-tls)",
 		Long: `Keys:
   server       the server URL. With --project it is written to .hearthkey.json
                in the current directory (or the one already found above it).
   credentials  where session tokens are kept: auto, keyring or file.
-  hide-values  true or false: leave values out of "hk secrets" listings.`,
+  hide-values  true or false: leave values out of "hk secrets" listings.
+  require-tls  true or false: refuse, rather than warn, to send credentials
+               over plain HTTP to anything but loopback.`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key, value := args[0], args[1]
@@ -139,8 +147,17 @@ system keyring or ~/.hearthkey/credentials.`,
 					return fmt.Errorf("hide-values must be true or false, got %q", value)
 				}
 				g.cfg.HideValues = hide
+			case "require-tls":
+				if project {
+					return fmt.Errorf("require-tls is a personal setting; it cannot go in %s", config.ProjectFile)
+				}
+				require, err := strconv.ParseBool(value)
+				if err != nil {
+					return fmt.Errorf("require-tls must be true or false, got %q", value)
+				}
+				g.cfg.RequireTLS = require
 			default:
-				return fmt.Errorf("unknown key %q (expected server, credentials or hide-values)", key)
+				return fmt.Errorf("unknown key %q (expected server, credentials, hide-values or require-tls)", key)
 			}
 			if err := config.Save(g.cfg); err != nil {
 				return err

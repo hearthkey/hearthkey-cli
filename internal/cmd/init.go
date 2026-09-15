@@ -26,6 +26,12 @@ from the terminal instead, for headless installs; --first-name and
 --last-name are required then, and prompted for when omitted.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			withPassword := creds.email != "" || creds.password != "" || creds.passwordStdin
+			if withPassword {
+				if err := g.allowCredential("a password is being sent"); err != nil {
+					return err
+				}
+			}
 			client := api.New(g.serverURL(), "")
 			st, err := client.Status(cmd.Context())
 			if err != nil {
@@ -36,7 +42,7 @@ from the terminal instead, for headless installs; --first-name and
 			}
 
 			var sess api.Session
-			if creds.email != "" || creds.password != "" || creds.passwordStdin {
+			if withPassword {
 				var extra []*huh.Input
 				if firstName == "" {
 					extra = append(extra, huh.NewInput().Title("First name").Value(&firstName).Validate(notBlank("first name")))

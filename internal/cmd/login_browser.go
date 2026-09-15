@@ -30,7 +30,16 @@ type browserLoginOptions struct {
 // needs the code in front of them first, and the link stays in the terminal
 // to copy.
 func (g *globals) browserLogin(ctx context.Context, out io.Writer, opts browserLoginOptions) (api.Session, error) {
-	client := api.New(g.serverURL(), "")
+	// The session token comes back over this connection, so the transport
+	// rule applies here as it does to sending one.
+	server, source, _ := g.serverOrigin()
+	if err := g.checkTransport(server); err != nil {
+		return api.Session{}, err
+	}
+	// Say which server this is before anything else, so a server chosen by
+	// a project file is in plain view at the one moment it matters.
+	_, _ = fmt.Fprintln(out, "Logging in to "+server+" "+ui.Muted.Render("(from "+source+")"))
+	client := api.New(server, "")
 	status, err := client.Status(ctx)
 	if err != nil {
 		return api.Session{}, err

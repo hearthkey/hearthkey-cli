@@ -24,6 +24,9 @@ directly, for scripts. On a server with no users yet, run "hk init" first.`,
 			var sess api.Session
 			var err error
 			if creds.email != "" || creds.password != "" || creds.passwordStdin {
+				if err := g.allowCredential("a password is being sent"); err != nil {
+					return err
+				}
 				if err := creds.resolve(cmd.InOrStdin()); err != nil {
 					return err
 				}

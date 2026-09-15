@@ -33,6 +33,9 @@ type Config struct {
 	// HideValues leaves values out of "hk secrets" listings unless the flag
 	// says otherwise; handy on shared screens.
 	HideValues bool `json:"hideValues,omitempty"`
+	// RequireTLS refuses to send any credential over plain HTTP to a server
+	// other than loopback, instead of warning about it.
+	RequireTLS bool `json:"requireTls,omitempty"`
 	// Token is the pre-credential-store field. It is moved into the store on
 	// first use and never written again.
 	Token string `json:"token,omitempty"`
@@ -79,8 +82,26 @@ func Save(cfg Config) error {
 	return writeJSON(p, cfg, 0o600)
 }
 
+// NotOwnedError reports a project file that belongs to another user. The
+// file names the server every request goes to, so one planted in /tmp or a
+// shared parent directory by another account is not taken at its word.
+type NotOwnedError struct {
+	Path string
+	UID  int
+}
+
+func (e *NotOwnedError) Error() string {
+	return fmt.Sprintf("%s is owned by another user (uid %d)", e.Path, e.UID)
+}
+
+// CallerUID is the user the CLI runs as, compared against a project file's
+// owner. A variable so tests can pretend the file belongs to someone else.
+var CallerUID = os.Geteuid
+
 // FindProject looks for ProjectFile in dir and each parent. It returns the
-// parsed file and its path, or an empty Project and "" when none exists.
+// parsed file and its path, or an empty Project and "" when none exists. A
+// file owned by another user (on systems that record an owner) ends the
+// search with a *NotOwnedError rather than being read.
 func FindProject(dir string) (Project, string, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -88,7 +109,10 @@ func FindProject(dir string) (Project, string, error) {
 	}
 	for {
 		p := filepath.Join(dir, ProjectFile)
-		if _, err := os.Stat(p); err == nil {
+		if fi, err := os.Stat(p); err == nil {
+			if uid, ok := fileUID(fi); ok && uid != CallerUID() {
+				return Project{}, "", &NotOwnedError{Path: p, UID: uid}
+			}
 			var proj Project
 			if err := readJSON(p, &proj); err != nil {
 				return Project{}, "", err
