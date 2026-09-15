@@ -10,18 +10,24 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
+	"github.com/hearthkey/hearthkey-cli/internal/api"
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
 func newSecretsSetCmd(g *globals) *cobra.Command {
 	var fromFile, comment string
+	var acknowledge bool
 	cmd := &cobra.Command{
-		Use:   "set KEY [VALUE]",
+		Use:   "set KEY [VALUE] [--acknowledge-warnings]",
 		Short: "Create or update a secret",
 		Long: `The value comes from the argument, from --from-file, from standard input
 when it is not a terminal, or from a masked prompt. Setting the current value
 again is a no-op; otherwise a new version is written. --comment sets the
-comment; without it the existing comment is kept.`,
+comment; without it the existing comment is kept.
+
+A key the server's policy flags rather than refuses (a check set to warn)
+is not written on the first try: the findings are printed and the command
+fails. Run it again with --acknowledge-warnings to save the key anyway.`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]
@@ -37,7 +43,14 @@ comment; without it the existing comment is kept.`,
 			if err != nil {
 				return err
 			}
-			sec, created, err := client.PutSecret(cmd.Context(), key, value, commentPtr)
+			sec, created, err := client.PutSecret(cmd.Context(), key, value, commentPtr, acknowledge)
+			var apiErr *api.Error
+			if errors.As(err, &apiErr) && apiErr.Code == api.ErrAcknowledgementRequired {
+				for _, w := range apiErr.Warnings() {
+					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s (%s)\n", ui.Fail.Render("Warning:"), w.Message, w.Code)
+				}
+				return errors.New("not saved: the key was flagged by the server's key policy; run again with --acknowledge-warnings to save it anyway")
+			}
 			if err != nil {
 				return err
 			}
@@ -58,6 +71,7 @@ comment; without it the existing comment is kept.`,
 	}
 	cmd.Flags().StringVar(&fromFile, "from-file", "", "read the value from this file (\"-\" for stdin)")
 	cmd.Flags().StringVar(&comment, "comment", "", "comment to store with the secret")
+	cmd.Flags().BoolVar(&acknowledge, "acknowledge-warnings", false, "save a key the server's policy flagged, after a first attempt printed the findings")
 	return cmd
 }
 

@@ -37,6 +37,26 @@ type Error struct {
 	Status  int
 	Code    string
 	Message string
+	// Params are the envelope's params, when the code carries any.
+	Params map[string]any
+}
+
+// Warnings returns the findings a key_acknowledgement_required error asks
+// the caller to acknowledge, or nil for any other error.
+func (e *Error) Warnings() []Warning {
+	raw, _ := e.Params["warnings"].([]any)
+	var out []Warning
+	for _, r := range raw {
+		m, _ := r.(map[string]any)
+		w := Warning{}
+		w.Code, _ = m["code"].(string)
+		w.Message, _ = m["message"].(string)
+		w.Params, _ = m["params"].(map[string]any)
+		if w.Code != "" {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 func (e *Error) Error() string {
@@ -267,10 +287,19 @@ func (c *Client) GetSecret(ctx context.Context, key string, version int) (Secret
 
 // PutSecret creates or updates a secret. A nil comment keeps the existing
 // one. created reports whether the key was new.
-func (c *Client) PutSecret(ctx context.Context, key, value string, comment *string) (secret Secret, created bool, err error) {
+// ErrAcknowledgementRequired is the code the server answers with when the
+// key fired checks set to warn and acknowledge was false.
+const ErrAcknowledgementRequired = "key_acknowledgement_required"
+
+// PutSecret creates or updates a secret. acknowledge accepts the warn-level
+// key checks a previous attempt reported.
+func (c *Client) PutSecret(ctx context.Context, key, value string, comment *string, acknowledge bool) (secret Secret, created bool, err error) {
 	body := map[string]any{"value": value}
 	if comment != nil {
 		body["comment"] = *comment
+	}
+	if acknowledge {
+		body["acknowledgeWarnings"] = true
 	}
 	status, err := c.doStatus(ctx, http.MethodPut, secretPath(key), body, &secret)
 	return secret, status == http.StatusCreated, err
@@ -342,12 +371,13 @@ func (c *Client) doStatus(ctx context.Context, method, path string, in, out any)
 		apiErr := &Error{Status: res.StatusCode, Message: http.StatusText(res.StatusCode)}
 		var envelope struct {
 			Error struct {
-				Code    string `json:"code"`
-				Message string `json:"message"`
+				Code    string         `json:"code"`
+				Message string         `json:"message"`
+				Params  map[string]any `json:"params"`
 			} `json:"error"`
 		}
 		if json.Unmarshal(raw, &envelope) == nil && envelope.Error.Message != "" {
-			apiErr.Code, apiErr.Message = envelope.Error.Code, envelope.Error.Message
+			apiErr.Code, apiErr.Message, apiErr.Params = envelope.Error.Code, envelope.Error.Message, envelope.Error.Params
 		}
 		return res.StatusCode, apiErr
 	}

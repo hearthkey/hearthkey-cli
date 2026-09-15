@@ -129,12 +129,20 @@ func secretsServer(t *testing.T) (*httptest.Server, map[string][]string) {
 			if !ok {
 				status = http.StatusCreated
 			}
+			var warnings []map[string]any
+			if strings.Contains(key, ":") { // a server whose colon check is at warn level
+				warnings = []map[string]any{{"code": "key_colon", "message": "key must not contain a colon", "params": map[string]string{"found": ":"}}}
+				if ack, _ := body["acknowledgeWarnings"].(bool); !ack {
+					writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "key_acknowledgement_required", "message": "flagged", "params": map[string]any{"warnings": warnings}}})
+					return
+				}
+			}
 			if !ok || vs[len(vs)-1] != value {
 				values[key] = append(vs, value)
 			}
 			res := map[string]any{"key": key, "version": len(values[key]), "comment": comments[key]}
-			if strings.Contains(key, ":") { // a server whose colon check is at warn level
-				res["warnings"] = []map[string]any{{"code": "key_colon", "message": "key must not contain a colon", "params": map[string]string{"found": ":"}}}
+			if warnings != nil {
+				res["warnings"] = warnings
 			}
 			writeJSON(w, status, res)
 		case r.Method == http.MethodDelete:
@@ -183,12 +191,20 @@ func TestSecretsCommands(t *testing.T) {
 	if got := values["jellyfin/DB_PASSWORD"]; len(got) != 2 || got[1] != "hunter3\n" {
 		t.Fatalf("stored %q", got)
 	}
-	// A warn-level key check on the server is shown, and the write stands.
+	// A warn-level key check on the server stops the first attempt, which
+	// prints the findings; --acknowledge-warnings saves and shows them again.
 	out, err = run(t, "", "secrets", "set", "db:HOST", "h")
-	if err != nil || !strings.Contains(out, "Warning: key must not contain a colon (key_colon)") || !strings.Contains(out, "created db:HOST (version 1)") {
-		t.Fatalf("set with warning: %v %q", err, out)
+	if err == nil || !strings.Contains(err.Error(), "--acknowledge-warnings") || !strings.Contains(out, "Warning: key must not contain a colon (key_colon)") || strings.Contains(out, "created") {
+		t.Fatalf("set without acknowledgement: %v %q", err, out)
 	}
-	out, err = run(t, "", "secrets", "set", "db:HOST", "h2", "-o", "json")
+	if _, stored := values["db:HOST"]; stored {
+		t.Fatal("refused write reached the server's store")
+	}
+	out, err = run(t, "", "secrets", "set", "db:HOST", "h", "--acknowledge-warnings")
+	if err != nil || !strings.Contains(out, "Warning: key must not contain a colon (key_colon)") || !strings.Contains(out, "created db:HOST (version 1)") {
+		t.Fatalf("set with acknowledgement: %v %q", err, out)
+	}
+	out, err = run(t, "", "secrets", "set", "db:HOST", "h2", "--acknowledge-warnings", "-o", "json")
 	if err != nil || !strings.Contains(out, `"code": "key_colon"`) {
 		t.Fatalf("set with warning as json: %v %q", err, out)
 	}
