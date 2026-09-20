@@ -19,17 +19,17 @@ func newIdentitiesCmd(g *globals) *cobra.Command {
 		Use:     "identities",
 		Aliases: []string{"identity"},
 		Short:   "Manage machine identities (lists them when run on its own)",
-		Long: `A machine identity logs in with a client id and a client secret and may read
-the secrets whose keys match its allow patterns: jellyfin/*, shared/TZ or *.
-It can never write. Commands take an identity by name, id or client id.
-Run without a subcommand, this lists them.`,
+		Long: `A machine identity logs in with a client id and a client secret. It starts
+with no access, the same as a new user: add it to a project with "hk members
+add", then grant it a narrower rule with "hk members grant" where a role
+would be too broad. Commands take an identity by name, id or client id. Run
+without a subcommand, this lists them.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return listIdentities(cmd, g) },
 	}
 	cmd.AddCommand(
 		newIdentitiesListCmd(g),
 		newIdentitiesCreateCmd(g),
-		newIdentitiesAllowCmd(g),
 		newIdentitiesRenameCmd(g),
 		newIdentitiesRotateCmd(g),
 		newIdentitiesRmCmd(g),
@@ -41,7 +41,7 @@ func newIdentitiesListCmd(g *globals) *cobra.Command {
 	return &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "List identities with their client id, allow patterns and last login",
+		Short:   "List identities with their client id and last login",
 		Args:    cobra.NoArgs,
 		RunE:    func(cmd *cobra.Command, _ []string) error { return listIdentities(cmd, g) },
 	}
@@ -64,17 +64,10 @@ func listIdentities(cmd *cobra.Command, g *globals) error {
 	}
 	rows := make([][]string, 0, len(list))
 	for _, i := range list {
-		rows = append(rows, []string{i.Name, i.ClientID, allowColumn(i.AllowPatterns), lastLogin(i)})
+		rows = append(rows, []string{i.Name, i.ClientID, lastLogin(i)})
 	}
-	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"NAME", "CLIENT ID", "ALLOW", "LAST LOGIN"}, rows))
+	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"NAME", "CLIENT ID", "LAST LOGIN"}, rows))
 	return nil
-}
-
-func allowColumn(patterns []string) string {
-	if len(patterns) == 0 {
-		return ui.Dim("(nothing)")
-	}
-	return strings.Join(patterns, ", ")
 }
 
 func lastLogin(i api.Identity) string {
@@ -85,33 +78,34 @@ func lastLogin(i api.Identity) string {
 }
 
 func newIdentitiesCreateCmd(g *globals) *cobra.Command {
-	var allow []string
 	cmd := &cobra.Command{
 		Use:   "create NAME",
-		Short: "Create an identity and print its client id and secret once",
-		Long: `Creates an identity that may read the keys matching the --allow patterns.
-The client secret is printed once and never again; store it where the
-workload will read it. "hk identities rotate NAME" issues a new one.`,
-		Example: `  hk identities create jellyfin --allow 'jellyfin/*' --allow shared/TZ`,
+		Short: "Create an identity with no access, and print its client id and secret once",
+		Long: `Creates an identity with no access to anything. The client secret is
+printed once and never again; store it where the workload will read it.
+"hk identities rotate NAME" issues a new one.`,
+		Example: `  hk identities create sonarr`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, err := g.client(cmd.Context())
 			if err != nil {
 				return err
 			}
-			creds, err := client.CreateIdentity(cmd.Context(), args[0], allow)
+			creds, err := client.CreateIdentity(cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), creds)
 			}
-			ui.Successf(cmd.OutOrStdout(), "created %s (allow: %s)", creds.Name, allowColumn(creds.AllowPatterns))
+			out := cmd.OutOrStdout()
+			ui.Successf(out, "created identity %s", creds.Name)
 			printCredentials(cmd, g, creds)
+			_, _ = fmt.Fprintln(out, ui.Muted.Render(fmt.Sprintf(
+				"It has no access yet. Add it to a project with `hk members add --identity %s --role ROLE`.", creds.Name)))
 			return nil
 		},
 	}
-	cmd.Flags().StringArrayVar(&allow, "allow", nil, "key pattern the identity may read (repeatable; * matches anything, including /)")
 	return cmd
 }
 
@@ -130,42 +124,6 @@ func printCredentials(cmd *cobra.Command, g *globals, creds api.IdentityCredenti
 	_, _ = fmt.Fprintln(out, ui.Muted.Render(fmt.Sprintf("Lost it? \"hk identities rotate %s\" issues a new one.", creds.Name)))
 }
 
-func newIdentitiesAllowCmd(g *globals) *cobra.Command {
-	return &cobra.Command{
-		Use:   "allow IDENTITY [PATTERN...]",
-		Short: "Replace an identity's allow patterns (none clears them)",
-		Long: `Sets the complete list of key patterns the identity may read, replacing the
-previous one. Tokens it already holds see the change on their next request.
-With no patterns the identity can read nothing until patterns are set again.`,
-		Example: `  hk identities allow jellyfin 'jellyfin/*' 'shared/*'
-  hk identities allow jellyfin            # revoke all reads`,
-		Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := g.client(cmd.Context())
-			if err != nil {
-				return err
-			}
-			id, err := resolveIdentity(cmd.Context(), client, args[0])
-			if err != nil {
-				return err
-			}
-			patterns := args[1:]
-			if patterns == nil {
-				patterns = []string{}
-			}
-			ident, err := client.UpdateIdentity(cmd.Context(), id.ID, nil, &patterns)
-			if err != nil {
-				return err
-			}
-			if g.json() {
-				return ui.JSON(cmd.OutOrStdout(), ident)
-			}
-			ui.Successf(cmd.OutOrStdout(), "%s may read: %s", ident.Name, allowColumn(ident.AllowPatterns))
-			return nil
-		},
-	}
-}
-
 func newIdentitiesRenameCmd(g *globals) *cobra.Command {
 	return &cobra.Command{
 		Use:   "rename IDENTITY NEW_NAME",
@@ -180,7 +138,7 @@ func newIdentitiesRenameCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ident, err := client.UpdateIdentity(cmd.Context(), id.ID, &args[1], nil)
+			ident, err := client.UpdateIdentity(cmd.Context(), id.ID, args[1])
 			if err != nil {
 				return err
 			}

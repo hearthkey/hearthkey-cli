@@ -11,18 +11,19 @@ import (
 	"github.com/hearthkey/hearthkey-cli/internal/config"
 )
 
-// identitiesServer is an in-memory identities API with the real routes.
+// identitiesServer is an in-memory identities API with the real routes. An
+// identity starts with no access of its own; there is nothing here for
+// "allow" to read or write any more.
 func identitiesServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	type identity struct {
-		ID            string   `json:"id"`
-		Name          string   `json:"name"`
-		ClientID      string   `json:"clientId"`
-		AllowPatterns []string `json:"allowPatterns"`
-		LastLoginAt   *string  `json:"lastLoginAt"`
-		CreatedAt     string   `json:"createdAt"`
-		UpdatedAt     string   `json:"updatedAt"`
-		secret        string
+		ID          string  `json:"id"`
+		Name        string  `json:"name"`
+		ClientID    string  `json:"clientId"`
+		LastLoginAt *string `json:"lastLoginAt"`
+		CreatedAt   string  `json:"createdAt"`
+		UpdatedAt   string  `json:"updatedAt"`
+		secret      string
 	}
 	var ids []*identity
 	n := 0
@@ -35,7 +36,7 @@ func identitiesServer(t *testing.T) *httptest.Server {
 		writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": code}})
 	}
 	withSecret := func(i *identity) map[string]any {
-		return map[string]any{"id": i.ID, "name": i.Name, "clientId": i.ClientID, "allowPatterns": i.AllowPatterns,
+		return map[string]any{"id": i.ID, "name": i.Name, "clientId": i.ClientID,
 			"lastLoginAt": i.LastLoginAt, "createdAt": i.CreatedAt, "updatedAt": i.UpdatedAt, "clientSecret": i.secret}
 	}
 	find := func(id string) *identity {
@@ -62,24 +63,22 @@ func identitiesServer(t *testing.T) *httptest.Server {
 		writeJSON(w, http.StatusOK, map[string]any{"identities": list})
 	}))
 	mux.HandleFunc("POST /api/v1/identities", authed(func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Name          string   `json:"name"`
-			AllowPatterns []string `json:"allowPatterns"`
-		}
+		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		if _, sentAllow := body["allowPatterns"]; sentAllow {
+			t.Fatalf("create sent allowPatterns: %v", body)
+		}
+		name, _ := body["name"].(string)
 		for _, i := range ids {
-			if i.Name == body.Name {
+			if i.Name == name {
 				fail(w, http.StatusConflict, "conflict")
 				return
 			}
 		}
 		n++
-		i := &identity{ID: fmt.Sprintf("00000000-0000-0000-0000-%012d", n), Name: body.Name,
-			ClientID: fmt.Sprintf("10000000-0000-0000-0000-%012d", n), AllowPatterns: body.AllowPatterns,
-			CreatedAt: "2026-09-09T12:00:00.000Z", UpdatedAt: "2026-09-09T12:00:00.000Z", secret: "secret-" + body.Name}
-		if i.AllowPatterns == nil {
-			i.AllowPatterns = []string{}
-		}
+		i := &identity{ID: fmt.Sprintf("00000000-0000-0000-0000-%012d", n), Name: name,
+			ClientID:  fmt.Sprintf("10000000-0000-0000-0000-%012d", n),
+			CreatedAt: "2026-09-09T12:00:00.000Z", UpdatedAt: "2026-09-09T12:00:00.000Z", secret: "secret-" + name}
 		ids = append(ids, i)
 		writeJSON(w, http.StatusCreated, withSecret(i))
 	}))
@@ -89,16 +88,13 @@ func identitiesServer(t *testing.T) *httptest.Server {
 			fail(w, http.StatusNotFound, "not_found")
 			return
 		}
-		var body struct {
-			Name          *string   `json:"name"`
-			AllowPatterns *[]string `json:"allowPatterns"`
-		}
+		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		if body.Name != nil {
-			i.Name = *body.Name
+		if _, sentAllow := body["allowPatterns"]; sentAllow {
+			t.Fatalf("update sent allowPatterns: %v", body)
 		}
-		if body.AllowPatterns != nil {
-			i.AllowPatterns = *body.AllowPatterns
+		if name, ok := body["name"].(string); ok {
+			i.Name = name
 		}
 		writeJSON(w, http.StatusOK, i)
 	}))
@@ -134,17 +130,20 @@ func TestIdentitiesCommands(t *testing.T) {
 	}
 
 	out, err := run(t, "", "identities")
-	if err != nil || !strings.Contains(out, "NAME") || !strings.Contains(out, "CLIENT ID") {
+	if err != nil || !strings.Contains(out, "NAME") || !strings.Contains(out, "CLIENT ID") || strings.Contains(out, "ALLOW") {
 		t.Fatalf("empty list: %v %q", err, out)
 	}
 
-	// Create prints the secret once as ready-to-paste variables.
-	out, err = run(t, "", "identities", "create", "jellyfin", "--allow", "jellyfin/*", "--allow", "shared/TZ")
+	// Create sends no allowPatterns (checked by the fake server), prints the
+	// secret once as ready-to-paste variables, and ends with the "no access
+	// yet" hint naming the next step.
+	out, err = run(t, "", "identities", "create", "jellyfin")
 	if err != nil {
 		t.Fatalf("create: %v\n%s", err, out)
 	}
-	for _, want := range []string{"created jellyfin (allow: jellyfin/*, shared/TZ)", "HEARTHKEY_SERVER", srv.URL,
-		"HEARTHKEY_CLIENT_ID", "10000000-0000-0000-0000-000000000001", "HEARTHKEY_CLIENT_SECRET", "secret-jellyfin", "only this once"} {
+	for _, want := range []string{"created identity jellyfin", "HEARTHKEY_SERVER", srv.URL,
+		"HEARTHKEY_CLIENT_ID", "10000000-0000-0000-0000-000000000001", "HEARTHKEY_CLIENT_SECRET", "secret-jellyfin",
+		"only this once", "It has no access yet.", "hk members add --identity jellyfin --role ROLE"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("create output lacks %q:\n%s", want, out)
 		}
@@ -157,38 +156,38 @@ func TestIdentitiesCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rec map[string]any
-	if err := json.Unmarshal([]byte(out), &rec); err != nil || rec["clientSecret"] != "secret-homeassistant" || len(rec["allowPatterns"].([]any)) != 0 {
+	if err := json.Unmarshal([]byte(out), &rec); err != nil || rec["clientSecret"] != "secret-homeassistant" {
 		t.Fatalf("create json: %v %q", err, out)
 	}
+	if _, has := rec["allowPatterns"]; has {
+		t.Fatalf("create json still carries allowPatterns: %q", out)
+	}
 
-	// The list never shows secrets; an empty pattern list is called out.
+	// No --allow flag exists any more.
+	if _, err := run(t, "", "identities", "create", "sonarr", "--allow", "sonarr/*"); err == nil {
+		t.Fatal("--allow accepted")
+	}
+	// Nor does the "allow" subcommand.
+	if _, err := run(t, "", "identities", "allow", "jellyfin", "*"); err == nil {
+		t.Fatal("\"identities allow\" still exists")
+	}
+
+	// The list has no ALLOW column and never shows a secret.
 	out, err = run(t, "", "identities", "list")
-	if err != nil || strings.Contains(out, "secret-") || !strings.Contains(out, "never") || !strings.Contains(out, "(nothing)") {
+	if err != nil || strings.Contains(out, "secret-") || strings.Contains(out, "ALLOW") || !strings.Contains(out, "never") {
 		t.Fatalf("list: %v\n%s", err, out)
 	}
-	if !columnsInOrder(out, "jellyfin", "10000000-0000-0000-0000-000000000001", "jellyfin/*, shared/TZ", "never") {
+	if !columnsInOrder(out, "jellyfin", "10000000-0000-0000-0000-000000000001", "never") {
 		t.Fatalf("list columns:\n%s", out)
 	}
 
-	// allow replaces the list; identities resolve by name, id or client id.
-	out, err = run(t, "", "identities", "allow", "jellyfin", "jellyfin/*", "shared/*")
-	if err != nil || !strings.Contains(out, "jellyfin may read: jellyfin/*, shared/*") {
-		t.Fatalf("allow: %v %q", err, out)
-	}
-	out, err = run(t, "", "identities", "allow", "00000000-0000-0000-0000-000000000001")
-	if err != nil || !strings.Contains(out, "jellyfin may read: (nothing)") {
-		t.Fatalf("allow by id: %v %q", err, out)
-	}
-	out, err = run(t, "", "identities", "allow", "10000000-0000-0000-0000-000000000001", "*")
-	if err != nil || !strings.Contains(out, "jellyfin may read: *") {
-		t.Fatalf("allow by client id: %v %q", err, out)
-	}
-	if _, err := run(t, "", "identities", "allow", "nope", "*"); err == nil || !strings.Contains(err.Error(), `no identity named "nope"`) {
-		t.Fatalf("unknown: %v", err)
-	}
+	// Identities resolve by name, id or client id.
 	out, err = run(t, "", "identities", "rename", "JELLYFIN", "Jellyfin Server")
 	if err != nil || !strings.Contains(out, "renamed jellyfin to Jellyfin Server") {
 		t.Fatalf("rename: %v %q", err, out)
+	}
+	if _, err := run(t, "", "identities", "rename", "nope", "x"); err == nil || !strings.Contains(err.Error(), `no identity named "nope"`) {
+		t.Fatalf("unknown: %v", err)
 	}
 
 	// rotate and rm need --yes off a terminal.
@@ -210,5 +209,8 @@ func TestIdentitiesCommands(t *testing.T) {
 	var list map[string][]map[string]any
 	if err := json.Unmarshal([]byte(out), &list); err != nil || len(list["identities"]) != 1 || list["identities"][0]["name"] != "Jellyfin Server" {
 		t.Fatalf("list json: %v %q", err, out)
+	}
+	if _, has := list["identities"][0]["allowPatterns"]; has {
+		t.Fatalf("list json still carries allowPatterns: %q", out)
 	}
 }
