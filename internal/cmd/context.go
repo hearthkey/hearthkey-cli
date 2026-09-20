@@ -33,8 +33,11 @@ func (c *contextFlags) bind(fs *pflag.FlagSet) {
 	c.bindEnv(fs)
 }
 
-// bindProject binds -p/--project alone, for a command group (such as "hk
-// envs") that is scoped to a project but names its environment another way.
+// bindProject binds -p/--project alone, for a command group that acts on a
+// project rather than inside one of its environments ("hk envs", "hk
+// roles"), or that names an environment another way: "hk members" cannot
+// take the pair, since its --env is the environment a rule is about, not
+// the one the command acts in.
 func (c *contextFlags) bindProject(fs *pflag.FlagSet) {
 	fs.StringVarP(&c.project, "project", "p", "", "project to act on (overrides "+envProject+", .hearthkey.json and the config file)")
 }

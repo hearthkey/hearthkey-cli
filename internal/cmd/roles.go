@@ -30,7 +30,7 @@ edited in $EDITOR with --edit.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return listRoles(cmd, g, c) },
 	}
-	bindProjectOnly(c, cmd.PersistentFlags())
+	c.bindProject(cmd.PersistentFlags())
 	cmd.AddCommand(
 		newRolesListCmd(g, c),
 		newRolesShowCmd(g, c),

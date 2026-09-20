@@ -25,15 +25,6 @@ const (
 	roleDeveloper = "developer"
 )
 
-// bindProjectOnly binds -p/--project without -e/--env, for a command group
-// that acts on a project rather than inside one of its environments. It
-// fills the same contextFlags the resolver reads, so the layers behave as
-// they do everywhere else. "hk members" cannot take the pair: its --env
-// names the environment a rule is about, not the one the command acts in.
-func bindProjectOnly(c *contextFlags, fs *pflag.FlagSet) {
-	fs.StringVarP(&c.project, "project", "p", "", "project to act on (overrides "+envProject+", .hearthkey.json and the config file)")
-}
-
 // projectFor opens a client and resolves the project a command acts on, the
 // two things every roles, members and access command starts with.
 func (g *globals) projectFor(ctx context.Context, c *contextFlags) (*api.Client, projectRef, error) {

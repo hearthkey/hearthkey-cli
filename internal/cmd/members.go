@@ -29,7 +29,7 @@ grant" names the environment a rule is about, not one to act in.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return flags.run(cmd, g, c) },
 	}
-	bindProjectOnly(c, cmd.PersistentFlags())
+	c.bindProject(cmd.PersistentFlags())
 	flags.bind(cmd.Flags())
 	cmd.AddCommand(
 		newMembersListCmd(g, c),
