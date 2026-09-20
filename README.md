@@ -10,7 +10,7 @@
 
 ```
 main.go                 fang.Execute(root)
-internal/cmd/           cobra commands (init, login, logout, whoami, secrets, identities, run, export, status, config, version)
+internal/cmd/           cobra commands (init, login, logout, whoami, projects, envs, folders, secrets, identities, run, export, status, config, version)
 internal/cmd/context.go which project and environment a command acts in, and how an address is read
 internal/atomicfile/    replace a file's contents with a temp file and rename, at the mode asked for
 internal/export/        secret key → environment variable mapping and the dotenv/json/yaml/ini/shell writers
@@ -28,6 +28,19 @@ hk init --server https://hearthkey.example    # first run: prints a link to the 
 hk login                        # prints a link and a code; approve this terminal in the web UI, the token is stored
 hk whoami                       # who the stored token belongs to and when it expires
 hk logout                       # revoke the stored session and forget it
+
+hk projects create "Billing service" --env dev --env prod=Production --use   # dev, staging, prod by default
+hk projects                                   # table of your projects, roles, environments (--all: every project)
+hk projects use homelab --env prod            # the default project (and environment), by slug or id
+hk projects update homelab --enforce-mfa      # rename, re-slug, describe, or require two-step verification
+hk projects rm homelab --confirm homelab      # soft delete; --confirm must repeat the slug, -y alone is not enough
+hk envs create qa --name QA --position 2      # a project's environments, in position order
+hk envs move qa --before prod                 # or --after ENV, or --position N
+hk folders create /jellyfin/db                # makes missing parents, like mkdir -p
+hk folders list --tree                        # the whole hierarchy from one recursive call
+hk folders mv /jellyfin/db /media/jellyfin/db # renames when only the last segment differs, moves otherwise
+hk folders rm /jellyfin -r                    # refuses a folder with anything in it unless -r
+
 hk secrets set jellyfin/DB_PASSWORD           # masked prompt; or pass VALUE, --from-file, or pipe stdin
 hk secrets set jellyfin/db/PASSWORD --create-folders   # makes the folders in the address on the way
 hk secrets get jellyfin/DB_PASSWORD           # the value and nothing else, for $(...)
@@ -67,8 +80,10 @@ Secrets live in folders, inside one environment of one project, so every `secret
 1. `-p, --project` and `-e, --env`, registered on the commands that use them and not on the root.
 2. `HEARTHKEY_PROJECT` and `HEARTHKEY_ENVIRONMENT`, the way a container is told.
 3. `project` and `environment` in the nearest `.hearthkey.json`, found by walking up from the working directory. The file keeps the project's id beside its slug, so a project someone renames still resolves.
-4. The same keys in the user config (`hk config set project homelab`).
+4. The same keys in the user config, which also keeps the id beside the slug (`hk projects use homelab`, or `hk config set project homelab` for a plain slug with no id).
 5. With nothing naming a project and exactly one membership, that project.
+
+`hk projects use PROJECT [--env ENV] [--local]` is the everyday way to set layer 3 or 4: it looks the project up, so a slug or an id both work, and `--local` writes `.hearthkey.json` instead of the user config. `hk projects create --use` does the same right after creating one.
 
 Nothing guesses an environment: a command that needs one and finds none fails with the project's environments listed. A caller who belongs to no project at all is told to create one. `hk whoami` prints the instance role, how the session signed in, and the project and environment that would be used.
 
