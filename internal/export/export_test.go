@@ -8,40 +8,64 @@ import (
 )
 
 func TestName(t *testing.T) {
-	cases := []struct {
-		key      string
-		prefixes []string
-		want     string
-	}{
-		{"jellyfin/DB_PASSWORD", []string{"jellyfin/"}, "DB_PASSWORD"},
-		{"jellyfin/DB_PASSWORD", nil, "jellyfin_DB_PASSWORD"},
-		{"shared/TZ", []string{"jellyfin/", "shared/"}, "TZ"},
-		{"a/b/c.d-e", []string{"a/"}, "b_c_d_e"},
-		{"a/b/c", []string{"a/", "a/b/"}, "c"},
-		{"jellyfin/1ST", []string{"jellyfin/"}, "_1ST"},
-		{"jellyfin", []string{"jellyfin"}, ""},
-		{"other/X", []string{"jellyfin/"}, "other_X"},
+	cases := map[string]string{
+		"DB_PASSWORD": "DB_PASSWORD",
+		"c.d-e":       "c_d_e",
+		"1ST":         "_1ST",
+		"":            "",
+		// A key is never a path, but a server that sends one anyway does not
+		// get to smuggle a separator into a variable name.
+		"a/b": "a_b",
 	}
-	for _, tc := range cases {
-		if got := Name(tc.key, tc.prefixes); got != tc.want {
-			t.Errorf("Name(%q, %v) = %q, want %q", tc.key, tc.prefixes, got, tc.want)
+	for key, want := range cases {
+		if got := Name(key); got != want {
+			t.Errorf("Name(%q) = %q, want %q", key, got, want)
 		}
+	}
+	// The folder is not part of the name: Map passes the key alone, so the
+	// same key is the same variable wherever it was read from.
+	if Name("TZ") != "TZ" {
+		t.Errorf("TZ = %q", Name("TZ"))
 	}
 }
 
 func TestMap(t *testing.T) {
-	vars, dropped, err := Map([]Secret{{"shared/TZ", "UTC"}, {"jellyfin/DB_PASSWORD", "x"}, {"jellyfin/API_KEY", "y"}}, []string{"jellyfin/", "shared/"})
+	paths := []string{"/jellyfin", "/shared"}
+	vars, dropped, shadowed, err := Map([]Secret{
+		{"/shared", "TZ", "UTC"},
+		{"/jellyfin", "DB_PASSWORD", "x"},
+		{"/jellyfin", "API_KEY", "y"},
+	}, paths)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(vars) != 3 || vars[0].Name != "API_KEY" || vars[1].Name != "DB_PASSWORD" || vars[2].Name != "TZ" || vars[2].Key != "shared/TZ" || len(dropped) != 0 {
-		t.Fatalf("vars %+v dropped %+v", vars, dropped)
+	if len(vars) != 3 || vars[0].Name != "API_KEY" || vars[1].Name != "DB_PASSWORD" || vars[2].Name != "TZ" || vars[2].Key != "TZ" || vars[2].Path != "/shared" || len(dropped) != 0 || len(shadowed) != 0 {
+		t.Fatalf("vars %+v dropped %+v shadowed %+v", vars, dropped, shadowed)
 	}
-	_, _, err = Map([]Secret{{"jellyfin/TZ", "a"}, {"shared/TZ", "b"}}, []string{"jellyfin/", "shared/"})
-	if err == nil || !strings.Contains(err.Error(), "jellyfin/TZ and shared/TZ both become TZ") {
-		t.Fatalf("collision: %v", err)
+
+	// Two --path values that supply the same name: the later one wins and
+	// the loser is reported.
+	vars, _, shadowed, err = Map([]Secret{{"/jellyfin", "TZ", "a"}, {"/shared", "TZ", "b"}}, paths)
+	if err != nil || len(vars) != 1 || vars[0].Value != "b" || vars[0].Path != "/shared" {
+		t.Fatalf("later path: %+v %v", vars, err)
 	}
-	_, _, err = Map([]Secret{{"jellyfin", "a"}}, []string{"jellyfin"})
+	if len(shadowed) != 1 || shadowed[0].Var.Address() != "/jellyfin/TZ" || shadowed[0].By.Address() != "/shared/TZ" {
+		t.Fatalf("shadowed %+v", shadowed)
+	}
+	// The order of the --path values decides it, not the order the server
+	// happened to answer in.
+	vars, _, _, err = Map([]Secret{{"/shared", "TZ", "b"}, {"/jellyfin", "TZ", "a"}}, []string{"/shared", "/jellyfin"})
+	if err != nil || len(vars) != 1 || vars[0].Value != "a" {
+		t.Fatalf("reversed paths: %+v %v", vars, err)
+	}
+
+	// Two folders under one --path have no later path to break the tie, so
+	// it stays an error rather than a coin toss.
+	_, _, _, err = Map([]Secret{{"/jellyfin", "TZ", "a"}, {"/jellyfin/db", "TZ", "b"}}, []string{"/jellyfin"})
+	if err == nil || !strings.Contains(err.Error(), "/jellyfin/TZ and /jellyfin/db/TZ both become TZ") {
+		t.Fatalf("collision under one path: %v", err)
+	}
+	_, _, _, err = Map([]Secret{{"/jellyfin", "", "a"}}, paths)
 	if err == nil || !strings.Contains(err.Error(), "no variable name") {
 		t.Fatalf("empty name: %v", err)
 	}
@@ -56,44 +80,38 @@ func TestMapRefusesLoaderAndInvalidNames(t *testing.T) {
 		"PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "BASH_ENV", "ENV", "IFS",
 		"PROMPT_COMMAND", "PERL5OPT", "PYTHONPATH", "NODE_OPTIONS", "GCONV_PATH", "JAVA_TOOL_OPTIONS",
 	} {
-		vars, dropped, err := Map([]Secret{{"OK", "1"}, {key, "x"}}, nil)
-		if err == nil || !strings.Contains(err.Error(), "cannot map secrets") || vars != nil || dropped != nil {
-			t.Errorf("Map(%q) = %v, %v, %v; want an error", key, vars, dropped, err)
+		vars, dropped, shadowed, err := Map([]Secret{{"/", "OK", "1"}, {"/jellyfin", key, "x"}}, nil)
+		if err == nil || !strings.Contains(err.Error(), "cannot map secrets") || vars != nil || dropped != nil || shadowed != nil {
+			t.Errorf("Map(%q) = %v, %v, %v, %v; want an error", key, vars, dropped, shadowed, err)
 		}
 	}
-	// The prefix is stripped before the check, so a planted key under a
-	// pulled prefix is caught, and a legitimately named one is not.
-	if _, _, err := Map([]Secret{{"jellyfin/LD_PRELOAD", "x"}}, []string{"jellyfin/"}); err == nil || !strings.Contains(err.Error(), "jellyfin/LD_PRELOAD becomes LD_PRELOAD") {
-		t.Errorf("planted under prefix: %v", err)
+	// The folder no longer hides such a key behind a longer name: it is the
+	// key alone that is checked, wherever it was planted.
+	if _, _, _, err := Map([]Secret{{"/jellyfin", "LD_PRELOAD", "x"}}, []string{"/jellyfin"}); err == nil || !strings.Contains(err.Error(), "/jellyfin/LD_PRELOAD becomes LD_PRELOAD") {
+		t.Errorf("planted in a folder: %v", err)
 	}
-	if _, _, err := Map([]Secret{{"jellyfin/LD_PRELOAD", "x"}}, nil); err != nil {
-		t.Errorf("jellyfin_LD_PRELOAD is an ordinary name: %v", err)
-	}
-	if _, _, err := Map([]Secret{{"PATHS", "x"}, {"LDAP_URL", "y"}, {"MY_PATH", "z"}}, nil); err != nil {
+	if _, _, _, err := Map([]Secret{{"/", "PATHS", "x"}, {"/", "LDAP_URL", "y"}, {"/", "MY_PATH", "z"}}, nil); err != nil {
 		t.Errorf("near misses are ordinary names: %v", err)
 	}
 }
 
 // A session name is dropped and reported, and the rest still map.
 func TestMapDropsSessionNames(t *testing.T) {
-	vars, dropped, err := Map([]Secret{{"app/HOME", "/nowhere"}, {"app/DB", "x"}, {"app/XDG_CONFIG_HOME", "/y"}, {"app/LC_ALL", "C"}, {"app/TERM", "vt100"}}, []string{"app/"})
+	vars, dropped, _, err := Map([]Secret{
+		{"/app", "HOME", "/nowhere"}, {"/app", "DB", "x"},
+		{"/app", "XDG_CONFIG_HOME", "/y"}, {"/app", "LC_ALL", "C"}, {"/app", "TERM", "vt100"},
+	}, []string{"/app"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(vars) != 1 || vars[0].Name != "DB" {
 		t.Fatalf("vars %+v", vars)
 	}
-	if len(dropped) != 4 || dropped[0].Name != "HOME" || dropped[0].Key != "app/HOME" || dropped[1].Name != "LC_ALL" || dropped[2].Name != "TERM" || dropped[3].Name != "XDG_CONFIG_HOME" {
+	if len(dropped) != 4 || dropped[0].Name != "HOME" || dropped[0].Address() != "/app/HOME" || dropped[1].Name != "LC_ALL" || dropped[2].Name != "TERM" || dropped[3].Name != "XDG_CONFIG_HOME" {
 		t.Fatalf("dropped %+v", dropped)
 	}
-	// Without the prefix the same keys are ordinary names.
-	vars, dropped, err = Map([]Secret{{"app/HOME", "/nowhere"}}, nil)
-	if err != nil || len(vars) != 1 || vars[0].Name != "app_HOME" || len(dropped) != 0 {
-		t.Fatalf("unprefixed: %+v %+v %v", vars, dropped, err)
-	}
 	// A dropped name does not collide with a kept one of the same name.
-	_, _, err = Map([]Secret{{"a/HOME", "1"}, {"b/HOME", "2"}}, []string{"a/", "b/"})
-	if err != nil {
+	if _, _, _, err := Map([]Secret{{"/a", "HOME", "1"}, {"/b", "HOME", "2"}}, []string{"/a", "/b"}); err != nil {
 		t.Fatalf("two dropped: %v", err)
 	}
 }
@@ -102,6 +120,19 @@ func TestValidName(t *testing.T) {
 	for name, want := range map[string]bool{"A": true, "_": true, "a1_B": true, "": false, "1A": false, "A-B": false, "A B": false, "A=B": false, "É": false} {
 		if got := validName(name); got != want {
 			t.Errorf("validName(%q) = %v", name, got)
+		}
+	}
+}
+
+func TestAddress(t *testing.T) {
+	for _, tc := range []struct{ path, key, want string }{
+		{"/jellyfin", "TZ", "/jellyfin/TZ"},
+		{"/", "TZ", "/TZ"},
+		{"", "TZ", "/TZ"},
+		{"/jellyfin/db", "PASSWORD", "/jellyfin/db/PASSWORD"},
+	} {
+		if got := (Var{Path: tc.path, Key: tc.key}).Address(); got != tc.want {
+			t.Errorf("Address(%q, %q) = %q, want %q", tc.path, tc.key, got, tc.want)
 		}
 	}
 }

@@ -77,17 +77,32 @@ HEARTHKEY_SERVER or the user config, never one from .hearthkey.json.`,
 					token, tokenState = stored, "set"
 				}
 			}
+			// The project and environment are shown as the layers below the
+			// flags answer them; the single-membership fallback is not used
+			// here, since "config show" describes settings and makes no
+			// request of its own.
+			project, hasProject := g.localProject(nil)
+			environment, envSource := g.localEnvironment(nil)
 			if g.json() {
-				return ui.JSON(cmd.OutOrStdout(), map[string]any{
+				out := map[string]any{
 					"server": server, "serverSource": source,
 					"credentials": string(g.store.Backend()), "credentialsLocation": g.credentialsLocation(),
 					"loggedIn": token != "", "localFile": g.localPath, "hideValues": g.cfg.HideValues,
-					"requireTls": g.requireTLS || g.cfg.RequireTLS,
-				})
+					"requireTls":  g.requireTLS || g.cfg.RequireTLS,
+					"environment": environment, "environmentSource": envSource,
+				}
+				if hasProject {
+					out["project"], out["projectSource"] = project.label, project.source
+				} else {
+					out["project"], out["projectSource"] = "", ""
+				}
+				return ui.JSON(cmd.OutOrStdout(), out)
 			}
 			cmd.Print(ui.KeyValues([][2]string{
 				{"server", server + " (from " + source + ")"},
 				{"session", tokenState},
+				{"project", withSource(project.label, project.source)},
+				{"environment", withSource(environment, envSource)},
 				{"credentials", string(g.store.Backend()) + " (" + g.credentialsLocation() + ")"},
 				{"hide-values", strconv.FormatBool(g.cfg.HideValues)},
 				{"require-tls", strconv.FormatBool(g.requireTLS || g.cfg.RequireTLS)},
@@ -203,6 +218,15 @@ func (g *globals) saveLocal(cmd *cobra.Command, key string) error {
 	}
 	ui.Successf(cmd.OutOrStdout(), "%s set in %s", key, path)
 	return nil
+}
+
+// withSource renders a resolved value with the layer that answered, or a
+// muted placeholder when no layer did.
+func withSource(value, source string) string {
+	if value == "" {
+		return ui.Dim("not set")
+	}
+	return value + " (from " + source + ")"
 }
 
 // credentialsLocation describes where tokens live for the current backend.

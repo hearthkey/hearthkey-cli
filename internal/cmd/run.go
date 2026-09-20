@@ -16,38 +16,40 @@ import (
 var errNotLoggedIn = errors.New("not logged in; run \"hk login\", or set HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET for a machine identity")
 
 func newRunCmd(g *globals) *cobra.Command {
-	var prefixes []string
+	var ctxFlags contextFlags
+	var sel pathFlags
 	var passCredentials bool
 	cmd := &cobra.Command{
-		Use:   "run [--prefix P]... [--pass-credentials] -- COMMAND [ARGS...]",
+		Use:   "run [--path PATH]... [-r] [--pass-credentials] -- COMMAND [ARGS...]",
 		Short: "Start a command with secrets in its environment",
-		Long: `Fetches every readable secret under the --prefix values in one call, maps
-each key to a variable name, and replaces itself with COMMAND so signals and
-the exit code pass straight through. The process sees the secrets and
-nothing else from the store; the variables never touch a disk. hk's own
-credentials (HEARTHKEY_TOKEN, HEARTHKEY_CLIENT_ID, HEARTHKEY_CLIENT_SECRET)
-are removed from the command's environment unless --pass-credentials is set,
-for a command that needs to run hk itself.
+		Long: `Fetches every readable secret in the --path folders of one environment,
+maps each key to a variable name, and replaces itself with COMMAND so
+signals and the exit code pass straight through. The process sees the
+secrets and nothing else from the store; the variables never touch a disk.
+hk's own credentials (HEARTHKEY_TOKEN, HEARTHKEY_CLIENT_ID,
+HEARTHKEY_CLIENT_SECRET) are removed from the command's environment unless
+--pass-credentials is set, for a command that needs to run hk itself.
 
-A key becomes a variable by dropping the prefix that matched it and turning
-any remaining / . or - into _: with --prefix jellyfin/, jellyfin/DB_PASSWORD
-is DB_PASSWORD. Without a prefix it would be jellyfin_DB_PASSWORD. Two keys
-that would share a name are an error, not a coin toss. A name that would
-change how the command loads code (PATH, LD_*, DYLD_*, BASH_ENV, PYTHONPATH,
-NODE_OPTIONS and the like) is an error too, whatever server it came from; a
-name that belongs to the session (HOME, USER, TERM, SHELL, XDG_*, LC_*) is
-left out with a warning and the rest are injected.
+A variable is named by the key alone, whichever folder it came from, with
+any . or - turned into _: /jellyfin/db/PASSWORD is PASSWORD. --path selects
+one folder and -r everything beneath it; with several --path values the
+later one wins a name they both want and a warning names the key. A name
+that would change how the command loads code (PATH, LD_*, DYLD_*, BASH_ENV,
+PYTHONPATH, NODE_OPTIONS and the like) is an error, whatever server it came
+from; a name that belongs to the session (HOME, USER, TERM, SHELL, XDG_*,
+LC_*) is left out with a warning and the rest are injected.
 
-In a container, set HEARTHKEY_SERVER, HEARTHKEY_CLIENT_ID and
-HEARTHKEY_CLIENT_SECRET and make hk run the entrypoint:
+In a container, set HEARTHKEY_SERVER, HEARTHKEY_PROJECT,
+HEARTHKEY_ENVIRONMENT, HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET and
+make hk run the entrypoint:
 
-  ENTRYPOINT ["hk", "run", "--prefix", "jellyfin/", "--prefix", "shared/", "--", "/jellyfin/jellyfin"]
+  ENTRYPOINT ["hk", "run", "--path", "/jellyfin", "--path", "/shared", "--", "/jellyfin/jellyfin"]
 
 On a workstation it uses your session, so it can wrap anything that reads
-its environment: hk run --prefix jellyfin/ -- docker compose up -d jellyfin`,
+its environment: hk run --path /jellyfin -- docker compose up -d jellyfin`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			vars, err := g.fetchVars(cmd.Context(), prefixes)
+			vars, err := g.fetchVars(cmd.Context(), &ctxFlags, &sel)
 			if err != nil {
 				return err
 			}
@@ -68,7 +70,8 @@ its environment: hk run --prefix jellyfin/ -- docker compose up -d jellyfin`,
 	// The first positional argument ends hk's own flags, so a "--" is not
 	// required to pass flags to the command.
 	cmd.Flags().SetInterspersed(false)
-	cmd.Flags().StringArrayVar(&prefixes, "prefix", nil, "only keys under this prefix, which is stripped from the variable name (repeatable)")
+	ctxFlags.bind(cmd.Flags())
+	sel.bind(cmd.Flags())
 	cmd.Flags().BoolVar(&passCredentials, "pass-credentials", false, "keep hk's own HEARTHKEY_TOKEN, HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET in the command's environment")
 	return cmd
 }

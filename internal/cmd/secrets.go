@@ -9,41 +9,47 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/hearthkey/hearthkey-cli/internal/api"
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
 func newSecretsCmd(g *globals) *cobra.Command {
+	ctxFlags := &contextFlags{}
 	var flags listFlags
 	cmd := &cobra.Command{
 		Use:   "secrets",
 		Short: "Read and write secrets (lists them when run on its own)",
-		Long: `Secrets are a flat namespace of keys; "/" is a separator by convention
-(jellyfin/DB_PASSWORD). Every write is a new version and history is kept.
-Run without a subcommand, this lists them.`,
+		Long: `Secrets live in folders, in one environment of one project. An address is
+a folder path and a key, with or without the leading slash:
+jellyfin/DB_PASSWORD, /jellyfin/db/PASSWORD, or TZ for the root folder.
+Every write is a new version and history is kept. Run without a subcommand,
+this lists them.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return flags.run(cmd, g) },
 	}
-	flags.bind(cmd.Flags())
+	ctxFlags.bind(cmd.PersistentFlags())
+	flags.bind(ctxFlags, cmd.Flags())
 	cmd.AddCommand(
-		newSecretsListCmd(g),
-		newSecretsGetCmd(g),
-		newSecretsSetCmd(g),
-		newSecretsRmCmd(g),
-		newSecretsHistoryCmd(g),
+		newSecretsListCmd(g, ctxFlags),
+		newSecretsGetCmd(g, ctxFlags),
+		newSecretsSetCmd(g, ctxFlags),
+		newSecretsRmCmd(g, ctxFlags),
+		newSecretsHistoryCmd(g, ctxFlags),
 	)
 	return cmd
 }
 
 // listFlags are shared by "hk secrets" and "hk secrets list".
 type listFlags struct {
-	prefix     string
+	ctx        *contextFlags
+	sel        pathFlags
 	hideValues bool
 	flagSet    *pflag.FlagSet
 }
 
-func (f *listFlags) bind(fs *pflag.FlagSet) {
-	f.flagSet = fs
-	fs.StringVar(&f.prefix, "prefix", "", "only keys starting with this prefix")
+func (f *listFlags) bind(c *contextFlags, fs *pflag.FlagSet) {
+	f.ctx, f.flagSet = c, fs
+	f.sel.bind(fs)
 	fs.BoolVar(&f.hideValues, "hide-values", false, "leave values out (also: hk config set hide-values true)")
 }
 
@@ -56,65 +62,80 @@ func (f *listFlags) hide(g *globals) bool {
 	return g.cfg.HideValues
 }
 
-func newSecretsListCmd(g *globals) *cobra.Command {
+func newSecretsListCmd(g *globals, c *contextFlags) *cobra.Command {
 	var flags listFlags
 	cmd := &cobra.Command{
-		Use:     "list",
+		Use:     "list [--path PATH]... [-r]",
 		Aliases: []string{"ls"},
 		Short:   "List secrets with their version, comment and value",
-		Long: `Shows every readable secret. Values are included unless --hide-values is
-given or the config sets hide-values; then only keys, versions and comments
-are fetched and the server never sends a value.`,
+		Long: `Shows every readable secret in the --path folders, and with -r the folders
+beneath them; without --path, the root folder. Values are included unless
+--hide-values is given or the config sets hide-values; then only keys,
+versions and comments are fetched and the server never sends a value.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return flags.run(cmd, g) },
 	}
-	flags.bind(cmd.Flags())
+	flags.bind(c, cmd.Flags())
 	return cmd
 }
 
 // listRow is one table row; Value is unset when values are hidden.
 type listRow struct {
+	Path      string    `json:"path"`
 	Key       string    `json:"key"`
 	Version   int       `json:"version"`
 	Comment   string    `json:"comment"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	Hidden    bool      `json:"secretValueHidden"`
 	Value     *string   `json:"value,omitempty"`
 }
 
 func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
-	client, err := g.client(cmd.Context())
+	ctx := cmd.Context()
+	client, err := g.client(ctx)
+	if err != nil {
+		return err
+	}
+	paths, err := f.sel.selected()
+	if err != nil {
+		return err
+	}
+	wc, err := g.resolveContext(ctx, client, f.ctx)
 	if err != nil {
 		return err
 	}
 	hide := f.hide(g)
 
+	// The listing carries the version, comment and who touched it last; the
+	// export call carries the values. With --hide-values only the first is
+	// made, so no value crosses the wire.
 	var rows []listRow
-	var limit int
-	var truncated bool
-	if hide {
-		list, err := client.ListSecrets(cmd.Context(), f.prefix)
+	seen := map[api.Address]int{}
+	for _, path := range paths {
+		secrets, err := client.ListSecrets(ctx, wc.scope, path, f.sel.recursive)
 		if err != nil {
 			return err
 		}
-		limit, truncated = list.Limit, list.Truncated
-		for _, s := range list.Secrets {
-			rows = append(rows, listRow{Key: s.Key, Comment: s.Comment, Version: s.Version, UpdatedAt: s.UpdatedAt})
+		for _, s := range secrets {
+			if _, dup := seen[s.Address()]; dup {
+				continue // two --path values that overlap under -r
+			}
+			seen[s.Address()] = len(rows)
+			rows = append(rows, listRow{
+				Path: s.Path, Key: s.Key, Comment: s.Comment, Version: s.Version,
+				UpdatedAt: s.UpdatedAt, Hidden: s.SecretValueHidden,
+			})
 		}
-	} else {
-		// Values come from the export call, which returns everything the
-		// table needs in one round trip and applies the same read scope.
-		var prefixes []string
-		if f.prefix != "" {
-			prefixes = []string{f.prefix}
-		}
-		exp, err := client.ExportSecrets(cmd.Context(), prefixes)
+	}
+	if !hide {
+		values, err := client.ExportSecrets(ctx, wc.scope, paths, f.sel.recursive)
 		if err != nil {
 			return err
 		}
-		limit, truncated = exp.Limit, exp.Truncated
-		for _, s := range exp.Secrets {
-			v := s.Value
-			rows = append(rows, listRow{Key: s.Key, Value: &v, Comment: s.Comment, Version: s.CurrentVersion, UpdatedAt: s.UpdatedAt})
+		for _, s := range values {
+			if i, ok := seen[api.Address{Path: s.Path, Key: s.Key}]; ok {
+				rows[i].Value = &s.Value
+			}
 		}
 	}
 	if rows == nil {
@@ -122,29 +143,35 @@ func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
 	}
 
 	if g.json() {
-		return ui.JSON(cmd.OutOrStdout(), map[string]any{"secrets": rows, "limit": limit, "truncated": truncated})
+		return ui.JSON(cmd.OutOrStdout(), map[string]any{"secrets": rows})
 	}
 	out := cmd.OutOrStdout()
-	// Column order: the value sits next to the key when shown; the
-	// bookkeeping columns follow.
-	headers := []string{"KEY", "COMMENT", "VERSION", "UPDATED"}
+	// Column order: the address first, then the value beside it when shown,
+	// and the bookkeeping columns after.
+	headers := []string{"PATH", "KEY", "COMMENT", "VERSION", "UPDATED"}
 	if !hide {
-		headers = []string{"KEY", "VALUE", "COMMENT", "VERSION", "UPDATED"}
+		headers = []string{"PATH", "KEY", "VALUE", "COMMENT", "VERSION", "UPDATED"}
 	}
 	table := make([][]string, 0, len(rows))
 	for _, r := range rows {
-		row := []string{r.Key}
+		row := []string{r.Path, r.Key}
 		if !hide {
-			row = append(row, displayValue(*r.Value))
+			row = append(row, listValue(r))
 		}
 		row = append(row, r.Comment, strconv.Itoa(r.Version), relativeTime(r.UpdatedAt))
 		table = append(table, row)
 	}
 	_, _ = fmt.Fprintln(out, ui.Table(headers, table))
-	if truncated {
-		_, _ = fmt.Fprintln(out, ui.Muted.Render(fmt.Sprintf("showing the first %d; narrow with --prefix", limit)))
-	}
 	return nil
+}
+
+// listValue is the value cell: what the export returned, or a note that the
+// caller may see the secret but not read it.
+func listValue(r listRow) string {
+	if r.Value == nil {
+		return ui.Dim("(hidden)")
+	}
+	return displayValue(*r.Value)
 }
 
 // maxValueWidth keeps the value column readable; "hk secrets get" prints it whole.

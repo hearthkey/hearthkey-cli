@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -112,14 +111,20 @@ type Session struct {
 
 // Me describes the principal behind the client's token.
 type Me struct {
-	Type           string    `json:"type"`
-	ID             string    `json:"id"`
-	Name           string    `json:"name"`
-	Email          string    `json:"email,omitempty"`
-	DisplayName    string    `json:"displayName,omitempty"`
-	ClientID       string    `json:"clientId,omitempty"`
-	AllowPatterns  []string  `json:"allowPatterns,omitempty"`
-	TokenExpiresAt time.Time `json:"tokenExpiresAt"`
+	Type        string `json:"type"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Email       string `json:"email,omitempty"`
+	DisplayName string `json:"displayName,omitempty"`
+	ClientID    string `json:"clientId,omitempty"`
+	// InstanceRole is "admin" or "member"; identities have none.
+	InstanceRole string `json:"instanceRole,omitempty"`
+	// AuthMethods is how this session proved who it is, in the order it did.
+	AuthMethods       []string  `json:"authMethods,omitempty"`
+	PhotoURL          string    `json:"photoUrl,omitempty"`
+	Locale            string    `json:"locale,omitempty"`
+	CanCreateProjects bool      `json:"canCreateProjects"`
+	TokenExpiresAt    time.Time `json:"tokenExpiresAt"`
 }
 
 // SetupRequest creates the admin user.
@@ -189,144 +194,6 @@ func (c *Client) PollCLILogin(ctx context.Context, id, secret string) (CLILoginP
 	var p CLILoginPoll
 	err := c.do(ctx, http.MethodPost, "/api/v1/auth/cli/"+url.PathEscape(id)+"/poll", map[string]string{"secret": secret}, &p)
 	return p, err
-}
-
-// Secret is a secret without its value.
-type Secret struct {
-	Key       string    `json:"key"`
-	Comment   string    `json:"comment"`
-	Version   int       `json:"version"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	// Warnings are the key checks that fired at warn level under the
-	// server's key policy when the secret was written; only a PUT returns them.
-	Warnings []Warning `json:"warnings,omitempty"`
-}
-
-// Warning is a check the server applied and reported rather than refused,
-// in the shape of an error body.
-type Warning struct {
-	Code    string         `json:"code"`
-	Message string         `json:"message"`
-	Params  map[string]any `json:"params,omitempty"`
-}
-
-// SecretList is the server's GET /secrets response.
-type SecretList struct {
-	Secrets   []Secret `json:"secrets"`
-	Limit     int      `json:"limit"`
-	Truncated bool     `json:"truncated"`
-}
-
-// Principal names who did something.
-type Principal struct {
-	Type string `json:"type"`
-	ID   string `json:"id"`
-}
-
-// SecretValue is a secret with the value of one version.
-type SecretValue struct {
-	Key            string    `json:"key"`
-	Value          string    `json:"value"`
-	Comment        string    `json:"comment"`
-	Version        int       `json:"version"`
-	CurrentVersion int       `json:"currentVersion"`
-	CreatedBy      Principal `json:"createdBy"`
-	CreatedAt      time.Time `json:"createdAt"`
-	UpdatedAt      time.Time `json:"updatedAt"`
-	VersionAt      time.Time `json:"versionAt"`
-}
-
-// SecretVersion is one history entry.
-type SecretVersion struct {
-	Version       int       `json:"version"`
-	CreatedBy     Principal `json:"createdBy"`
-	CreatedByName string    `json:"createdByName"`
-	CreatedAt     time.Time `json:"createdAt"`
-}
-
-// SecretVersions is the server's GET /secrets/{key}/versions response.
-type SecretVersions struct {
-	Key            string          `json:"key"`
-	CurrentVersion int             `json:"currentVersion"`
-	Versions       []SecretVersion `json:"versions"`
-}
-
-// Export is the server's POST /secrets:export response.
-type Export struct {
-	Secrets   []SecretValue `json:"secrets"`
-	Limit     int           `json:"limit"`
-	Truncated bool          `json:"truncated"`
-}
-
-// secretPath builds /api/v1/secrets/{key} with the key percent-encoded, so
-// a key whose last segment is "versions" is never mistaken for the history
-// sub-resource.
-func secretPath(key string) string {
-	return "/api/v1/secrets/" + url.PathEscape(key)
-}
-
-// ListSecrets lists readable secrets under prefix, without values.
-func (c *Client) ListSecrets(ctx context.Context, prefix string) (SecretList, error) {
-	var list SecretList
-	path := "/api/v1/secrets"
-	if prefix != "" {
-		path += "?prefix=" + url.QueryEscape(prefix)
-	}
-	err := c.do(ctx, http.MethodGet, path, nil, &list)
-	return list, err
-}
-
-// GetSecret reads one secret; version 0 is the current one.
-func (c *Client) GetSecret(ctx context.Context, key string, version int) (SecretValue, error) {
-	var v SecretValue
-	path := secretPath(key)
-	if version > 0 {
-		path += "?version=" + strconv.Itoa(version)
-	}
-	err := c.do(ctx, http.MethodGet, path, nil, &v)
-	return v, err
-}
-
-// ErrAcknowledgementRequired is the code the server answers with when the
-// key fired checks set to warn and acknowledge was false.
-const ErrAcknowledgementRequired = "key_acknowledgement_required"
-
-// PutSecret creates or updates a secret. acknowledge accepts the warn-level
-// key checks a previous attempt reported.
-func (c *Client) PutSecret(ctx context.Context, key, value string, comment *string, acknowledge bool) (secret Secret, created bool, err error) {
-	body := map[string]any{"value": value}
-	if comment != nil {
-		body["comment"] = *comment
-	}
-	if acknowledge {
-		body["acknowledgeWarnings"] = true
-	}
-	status, err := c.doStatus(ctx, http.MethodPut, secretPath(key), body, &secret)
-	return secret, status == http.StatusCreated, err
-}
-
-// DeleteSecret soft-deletes a secret.
-func (c *Client) DeleteSecret(ctx context.Context, key string) error {
-	return c.do(ctx, http.MethodDelete, secretPath(key), nil, nil)
-}
-
-// SecretVersions lists a secret's history, newest first.
-func (c *Client) SecretVersions(ctx context.Context, key string) (SecretVersions, error) {
-	var v SecretVersions
-	err := c.do(ctx, http.MethodGet, secretPath(key)+"/versions", nil, &v)
-	return v, err
-}
-
-// ExportSecrets fetches current values under the prefixes in one call; no
-// prefixes means everything the caller may read.
-func (c *Client) ExportSecrets(ctx context.Context, prefixes []string) (Export, error) {
-	var e Export
-	if prefixes == nil {
-		prefixes = []string{}
-	}
-	err := c.do(ctx, http.MethodPost, "/api/v1/secrets:export", map[string][]string{"prefixes": prefixes}, &e)
-	return e, err
 }
 
 // do sends one JSON request. in is encoded as the body when non-nil; out is

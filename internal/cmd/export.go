@@ -11,14 +11,15 @@ import (
 )
 
 func newExportCmd(g *globals) *cobra.Command {
-	var prefixes []string
+	var ctxFlags contextFlags
+	var sel pathFlags
 	var format, output string
 	cmd := &cobra.Command{
-		Use:   "export [--prefix P]... [--format F] [--output FILE]",
+		Use:   "export [--path PATH]... [-r] [--format F] [--output FILE]",
 		Short: "Write secrets as a dotenv, json, yaml, ini or shell file",
 		Long: `The same fetch and variable naming as "hk run", written out for tools that
-read a file instead of their environment. Keys become variable names the
-same way: the matching --prefix is dropped and / . - become _.
+read a file instead of their environment. A variable is named by the key
+alone, whichever folder it came from, with any . or - turned into _.
 
 Formats: dotenv (compose env_file and most frameworks), shell (for
 eval "$(hk export --format shell)"), json, yaml, and ini (bare NAME = value
@@ -27,8 +28,8 @@ is created with mode 0600 and replaced atomically, so a service never reads
 a half-written one. Keep such files on tmpfs and rewrite them at every start.
 
 Here --output names the file; the format comes from --format.`,
-		Example: `  hk export --prefix jellyfin/ --prefix shared/ --output /run/hearthkey/jellyfin.env
-  eval "$(hk export --prefix dev/ --format shell)"`,
+		Example: `  hk export --path /jellyfin --path /shared --output /run/hearthkey/jellyfin.env
+  eval "$(hk export --path /dev -r --format shell)"`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			format = strings.ToLower(format)
@@ -37,7 +38,7 @@ Here --output names the file; the format comes from --format.`,
 				return err // an unknown format fails before any fetch
 			}
 			buf.Reset()
-			vars, err := g.fetchVars(cmd.Context(), prefixes)
+			vars, err := g.fetchVars(cmd.Context(), &ctxFlags, &sel)
 			if err != nil {
 				return err
 			}
@@ -51,7 +52,8 @@ Here --output names the file; the format comes from --format.`,
 			return atomicfile.Write(output, buf.Bytes(), 0o600)
 		},
 	}
-	cmd.Flags().StringArrayVar(&prefixes, "prefix", nil, "only keys under this prefix, which is stripped from the variable name (repeatable)")
+	ctxFlags.bind(cmd.Flags())
+	sel.bind(cmd.Flags())
 	cmd.Flags().StringVar(&format, "format", "dotenv", "output format: "+strings.Join(export.Formats, ", "))
 	// Shadows the global --output/-o (text|json) on purpose: for export,
 	// the output is a file and --format picks the format.

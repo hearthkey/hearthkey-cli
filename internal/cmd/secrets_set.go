@@ -14,36 +14,49 @@ import (
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
-func newSecretsSetCmd(g *globals) *cobra.Command {
+func newSecretsSetCmd(g *globals, c *contextFlags) *cobra.Command {
 	var fromFile, comment string
-	var acknowledge bool
+	var acknowledge, createFolders bool
 	cmd := &cobra.Command{
-		Use:   "set KEY [VALUE] [--acknowledge-warnings]",
+		Use:   "set ADDRESS [VALUE] [--acknowledge-warnings] [--create-folders]",
 		Short: "Create or update a secret",
 		Long: `The value comes from the argument, from --from-file, from standard input
 when it is not a terminal, or from a masked prompt. Setting the current value
 again is a no-op; otherwise a new version is written. --comment sets the
 comment; without it the existing comment is kept.
 
+The address is written into a folder that exists. A missing folder fails
+with folder_not_found and names the first level that is missing, because a
+missing folder is more often a typo than an intention; --create-folders
+makes the levels on the way instead, which needs create on secret-folders
+for each of them.
+
 A key the server's policy flags rather than refuses (a check set to warn)
 is not written on the first try: the findings are printed and the command
 fails. Run it again with --acknowledge-warnings to save the key anyway.`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			key := args[0]
+			addr, err := parseAddress(args[0])
+			if err != nil {
+				return err
+			}
 			value, err := readValue(cmd, args, fromFile)
 			if err != nil {
 				return err
 			}
-			var commentPtr *string
+			req := api.PutSecretRequest{Value: value, AcknowledgeWarnings: acknowledge, CreateFolders: createFolders}
 			if cmd.Flags().Changed("comment") {
-				commentPtr = &comment
+				req.Comment = &comment
 			}
 			client, err := g.client(cmd.Context())
 			if err != nil {
 				return err
 			}
-			sec, created, err := client.PutSecret(cmd.Context(), key, value, commentPtr, acknowledge)
+			wc, err := g.resolveContext(cmd.Context(), client, c)
+			if err != nil {
+				return err
+			}
+			sec, created, err := client.PutSecret(cmd.Context(), wc.scope, addr, req)
 			var apiErr *api.Error
 			if errors.As(err, &apiErr) && apiErr.Code == api.ErrAcknowledgementRequired {
 				for _, w := range apiErr.Warnings() {
@@ -52,19 +65,26 @@ fails. Run it again with --acknowledge-warnings to save the key anyway.`,
 				return errors.New("not saved: the key was flagged by the server's key policy; run again with --acknowledge-warnings to save it anyway")
 			}
 			if err != nil {
-				return err
+				return missingFolderHint(err, addr)
 			}
 			if g.json() {
-				return ui.JSON(cmd.OutOrStdout(), map[string]any{"key": sec.Key, "version": sec.Version, "comment": sec.Comment, "created": created, "warnings": sec.Warnings})
+				return ui.JSON(cmd.OutOrStdout(), map[string]any{
+					"path": sec.Path, "key": sec.Key, "version": sec.Version, "comment": sec.Comment,
+					"created": created, "warnings": sec.Warnings, "createdFolders": sec.CreatedFolders,
+				})
 			}
 			for _, w := range sec.Warnings {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s (%s)\n", ui.Fail.Render("Warning:"), ui.Clean(w.Message), ui.Clean(w.Code))
 			}
-			switch {
-			case created:
-				ui.Successf(cmd.OutOrStdout(), "created %s (version %d)", sec.Key, sec.Version)
-			default:
-				ui.Successf(cmd.OutOrStdout(), "set %s (version %d)", sec.Key, sec.Version)
+			out := cmd.OutOrStdout()
+			for _, folder := range sec.CreatedFolders {
+				ui.Successf(out, "created folder %s", folder)
+			}
+			where := fmt.Sprintf("%s in %s:%s (version %d)", sec.Address(), wc.project.label, wc.scope.Environment, sec.Version)
+			if created {
+				ui.Successf(out, "created %s", where)
+			} else {
+				ui.Successf(out, "set %s", where)
 			}
 			return nil
 		},
@@ -72,7 +92,22 @@ fails. Run it again with --acknowledge-warnings to save the key anyway.`,
 	cmd.Flags().StringVar(&fromFile, "from-file", "", "read the value from this file (\"-\" for stdin)")
 	cmd.Flags().StringVar(&comment, "comment", "", "comment to store with the secret")
 	cmd.Flags().BoolVar(&acknowledge, "acknowledge-warnings", false, "save a key the server's policy flagged, after a first attempt printed the findings")
+	cmd.Flags().BoolVar(&createFolders, "create-folders", false, "create the folders in the address that do not exist yet")
 	return cmd
+}
+
+// missingFolderHint adds the two ways forward to the server's refusal: make
+// the folder first, or make it on the way.
+func missingFolderHint(err error, addr api.Address) error {
+	var apiErr *api.Error
+	if !errors.As(err, &apiErr) || apiErr.Code != api.ErrFolderNotFound {
+		return err
+	}
+	missing := addr.Path
+	if p, ok := apiErr.Params["path"].(string); ok && p != "" {
+		missing = ui.Clean(p)
+	}
+	return fmt.Errorf("%w\n  Create it with `hk folders create %s`, or repeat with --create-folders", err, missing)
 }
 
 // readValue resolves the value from, in order: the argument, --from-file,

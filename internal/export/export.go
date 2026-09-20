@@ -15,34 +15,42 @@ import (
 
 // Var is one environment variable derived from a secret.
 type Var struct {
-	// Key is the secret's key, kept for error messages.
+	// Path and Key are where the secret lives, kept for messages.
+	Path  string
 	Key   string
 	Name  string
 	Value string
 }
 
-// Name maps a secret key to an environment variable name: the longest of
-// prefixes that matches is stripped, then every remaining / . and - becomes
-// _, and a leading digit gets a _ in front. jellyfin/DB_PASSWORD with prefix
-// jellyfin/ is DB_PASSWORD; without a prefix it is jellyfin_DB_PASSWORD.
-func Name(key string, prefixes []string) string {
-	rest := key
-	best := ""
-	for _, p := range prefixes {
-		if p != "" && strings.HasPrefix(key, p) && len(p) > len(best) {
-			best = p
-		}
+// Address renders the secret's address the way a person types it.
+func (v Var) Address() string {
+	if v.Path == "" || v.Path == "/" {
+		return "/" + v.Key
 	}
-	rest = strings.TrimPrefix(rest, best)
-	name := strings.NewReplacer("/", "_", ".", "_", "-", "_").Replace(rest)
+	return v.Path + "/" + v.Key
+}
+
+// Shadowed is a secret left out because one under a later --path took its
+// variable name.
+type Shadowed struct {
+	Var Var
+	By  Var
+}
+
+// Name maps a secret key to an environment variable name: / . and - become
+// _, and a leading digit gets a _ in front. The folder is never part of the
+// name, so /jellyfin/db/PASSWORD is PASSWORD wherever it was read from.
+func Name(key string) string {
+	name := strings.NewReplacer("/", "_", ".", "_", "-", "_").Replace(key)
 	if name != "" && name[0] >= '0' && name[0] <= '9' {
 		name = "_" + name
 	}
 	return name
 }
 
-// Secret is the input to Map: a key and its current value.
+// Secret is the input to Map: where a secret lives and its current value.
 type Secret struct {
+	Path  string
 	Key   string
 	Value string
 }
@@ -53,52 +61,98 @@ type Secret struct {
 // A name that is not a valid variable name, or that would change how the
 // command loads code (PATH, LD_PRELOAD and the rest of loaderNames), is an
 // error: a server, or a future second writer, must not be able to plant one
-// under a prefix someone else pulls. A name that belongs to the session
-// (HOME, USER, TERM and the rest of sessionNames) is dropped instead and
-// returned in dropped for the caller to warn about, since it would only
-// break the process, not compromise it. Two keys that map to the same name
-// (jellyfin/TZ and shared/TZ under both prefixes) are an error rather than
-// a silent overwrite, as is a key that becomes empty.
-func Map(secrets []Secret, prefixes []string) (vars, dropped []Var, err error) {
-	vars = make([]Var, 0, len(secrets))
-	byName := make(map[string]string, len(secrets))
+// in a folder someone else pulls. A name that belongs to the session (HOME,
+// USER, TERM and the rest of sessionNames) is dropped instead and returned
+// in dropped for the caller to warn about, since it would only break the
+// process, not compromise it.
+//
+// paths are the --path values in the order they were given. When two
+// secrets want one name, the one under the later path wins and the other is
+// returned in shadowed for the caller to warn about; two under the same
+// path (two folders reached with -r) are an error rather than a coin toss,
+// as is a key that leaves no name at all.
+func Map(secrets []Secret, paths []string) (vars, dropped []Var, shadowed []Shadowed, err error) {
+	type claim struct {
+		v    Var
+		rank int
+	}
+	byName := make(map[string]claim, len(secrets))
 	var problems []string
 	for _, s := range secrets {
-		name := Name(s.Key, prefixes)
+		name := Name(s.Key)
+		v := Var{Path: s.Path, Key: s.Key, Name: name, Value: s.Value}
 		switch {
 		case name == "":
-			problems = append(problems, fmt.Sprintf("%s leaves no variable name after stripping its prefix", s.Key))
+			problems = append(problems, fmt.Sprintf("%s leaves no variable name", v.Address()))
 			continue
 		case !validName(name):
-			problems = append(problems, fmt.Sprintf("%s becomes %q, which is not a valid variable name", s.Key, name))
+			problems = append(problems, fmt.Sprintf("%s becomes %q, which is not a valid variable name", v.Address(), name))
 			continue
 		case isLoaderName(name):
-			problems = append(problems, fmt.Sprintf("%s becomes %s, which would change how the command loads code", s.Key, name))
+			problems = append(problems, fmt.Sprintf("%s becomes %s, which would change how the command loads code", v.Address(), name))
 			continue
 		case isSessionName(name):
-			dropped = append(dropped, Var{Key: s.Key, Name: name, Value: s.Value})
+			dropped = append(dropped, v)
 			continue
 		}
-		if other, dup := byName[name]; dup {
-			problems = append(problems, fmt.Sprintf("%s and %s both become %s", other, s.Key, name))
-			continue
+		rank := pathRank(paths, s.Path)
+		held, taken := byName[name]
+		switch {
+		case !taken:
+			byName[name] = claim{v: v, rank: rank}
+		case rank > held.rank:
+			shadowed = append(shadowed, Shadowed{Var: held.v, By: v})
+			byName[name] = claim{v: v, rank: rank}
+		case rank < held.rank:
+			shadowed = append(shadowed, Shadowed{Var: v, By: held.v})
+		default:
+			a, b := held.v.Address(), v.Address()
+			if b < a {
+				a, b = b, a
+			}
+			problems = append(problems, fmt.Sprintf("%s and %s both become %s", a, b, name))
 		}
-		byName[name] = s.Key
-		vars = append(vars, Var{Key: s.Key, Name: name, Value: s.Value})
 	}
 	if len(problems) > 0 {
-		return nil, nil, errors.New("cannot map secrets to environment variables: " + strings.Join(problems, "; ") + " (rename the secret, or choose prefixes that keep the names apart)")
+		sort.Strings(problems)
+		return nil, nil, nil, errors.New("cannot map secrets to environment variables: " + strings.Join(problems, "; ") + " (rename the secret, or choose paths that keep the names apart)")
+	}
+	vars = make([]Var, 0, len(byName))
+	for _, c := range byName {
+		vars = append(vars, c.v)
 	}
 	sort.Slice(vars, func(i, j int) bool { return vars[i].Name < vars[j].Name })
 	sort.Slice(dropped, func(i, j int) bool { return dropped[i].Name < dropped[j].Name })
-	return vars, dropped, nil
+	sort.Slice(shadowed, func(i, j int) bool { return shadowed[i].Var.Address() < shadowed[j].Var.Address() })
+	return vars, dropped, shadowed, nil
+}
+
+// pathRank is the position of the last --path that covers dir, or -1 when
+// none does. It is the tie-break for a name two secrets both want.
+func pathRank(paths []string, dir string) int {
+	rank := -1
+	for i, p := range paths {
+		if covers(p, dir) {
+			rank = i
+		}
+	}
+	return rank
+}
+
+// covers reports whether the folder p was asked for contains dir.
+func covers(p, dir string) bool {
+	if p == "" || p == "/" {
+		return true
+	}
+	p = strings.TrimSuffix(p, "/")
+	return dir == p || strings.HasPrefix(dir, p+"/")
 }
 
 // validName reports whether name is a portable variable name,
 // [A-Za-z_][A-Za-z0-9_]*, the only kind a shell can export and every file
 // format can carry unquoted. Name maps / . and - to _, so with the server's
 // default key policy this always holds; a relaxed policy or a hostile
-// server can send anything.
+// server can send anything, which is why the check is here and not there.
 func validName(name string) bool {
 	for i := 0; i < len(name); i++ {
 		c := name[i]

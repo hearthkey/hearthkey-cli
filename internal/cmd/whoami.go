@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -8,13 +9,14 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/hearthkey/hearthkey-cli/internal/api"
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
 func newWhoamiCmd(g *globals) *cobra.Command {
 	return &cobra.Command{
 		Use:   "whoami",
-		Short: "Show the principal behind the stored token",
+		Short: "Show the principal behind the stored token, and the project it works in",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := g.client(cmd.Context())
@@ -28,8 +30,15 @@ func newWhoamiCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			project, projectNote := g.defaultProject(cmd.Context(), client)
+			environment, envSource := g.localEnvironment(nil)
+
 			if g.json() {
-				return ui.JSON(cmd.OutOrStdout(), me)
+				return ui.JSON(cmd.OutOrStdout(), struct {
+					api.Me
+					Project     string `json:"project"`
+					Environment string `json:"environment"`
+				}{Me: me, Project: project.label, Environment: environment})
 			}
 			out := cmd.OutOrStdout()
 			_, _ = fmt.Fprintln(out, ui.Title.Render(ui.Clean(me.Name))+" "+ui.Muted.Render("at "+g.serverURL()))
@@ -40,12 +49,62 @@ func newWhoamiCmd(g *globals) *cobra.Command {
 			if me.ClientID != "" {
 				pairs = append(pairs, [2]string{"client id", me.ClientID})
 			}
-			if len(me.AllowPatterns) > 0 {
-				pairs = append(pairs, [2]string{"allow", strings.Join(me.AllowPatterns, ", ")})
+			if me.InstanceRole != "" {
+				pairs = append(pairs, [2]string{"instance role", me.InstanceRole})
 			}
-			pairs = append(pairs, [2]string{"token expires", me.TokenExpiresAt.Local().Format(time.RFC1123)})
+			if signedIn := signInMethods(me.AuthMethods); signedIn != "" {
+				pairs = append(pairs, [2]string{"signed in with", signedIn})
+			}
+			switch {
+			case projectNote != "":
+				pairs = append(pairs, [2]string{"project", ui.Dim(projectNote)})
+			case project.label != "":
+				pairs = append(pairs, [2]string{"project", withSource(project.label, project.source)})
+			}
+			pairs = append(pairs,
+				[2]string{"environment", withSource(environment, envSource)},
+				[2]string{"token expires", me.TokenExpiresAt.Local().Format(time.RFC1123)},
+			)
 			_, _ = fmt.Fprint(out, ui.KeyValues(pairs))
 			return nil
 		},
 	}
+}
+
+// defaultProject is the project commands here would act in. Whoami reports
+// what it found rather than failing on it: a note replaces the project when
+// there is none to name, and a server that cannot answer leaves both empty.
+func (g *globals) defaultProject(ctx context.Context, client *api.Client) (p projectRef, note string) {
+	p, err := g.resolveProject(ctx, client, nil)
+	var ambiguous *ambiguousProjectError
+	switch {
+	case err == nil:
+		return p, ""
+	case errors.Is(err, errNoProjects):
+		return projectRef{}, "none yet; create one with `hk projects create`"
+	case errors.As(err, &ambiguous):
+		return projectRef{}, "not chosen, from " + strings.Join(ambiguous.projects, ", ")
+	}
+	return projectRef{}, ""
+}
+
+// signInWords name the ways a session proves who it is. An unknown method
+// is shown as the server spelled it.
+var signInWords = map[string]string{
+	"pwd":      "password",
+	"otp":      "TOTP code",
+	"passkey":  "passkey",
+	"recovery": "recovery code",
+}
+
+func signInMethods(methods []string) string {
+	words := make([]string, 0, len(methods))
+	for _, m := range methods {
+		if w, ok := signInWords[m]; ok {
+			words = append(words, w)
+			continue
+		}
+		words = append(words, m)
+	}
+	return strings.Join(words, ", ")
 }

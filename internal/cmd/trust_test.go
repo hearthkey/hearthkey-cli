@@ -136,8 +136,11 @@ func TestForeignLocalFileIsIgnored(t *testing.T) {
 	if !strings.Contains(out, "https://user.example") || strings.Contains(out, "planted.example") {
 		t.Fatalf("planted server used:\n%s", out)
 	}
+	if !strings.Contains(out, "mine") || strings.Contains(out, "planted") {
+		t.Fatalf("planted project or environment used:\n%s", out)
+	}
 	config.CallerUID = orig
-	if out, _ := run(t, "", "config", "show"); !strings.Contains(out, "planted.example") || strings.Contains(out, "Warning") {
+	if out, _ := run(t, "", "config", "show"); !strings.Contains(out, "planted.example") || !strings.Contains(out, "planted-env") || strings.Contains(out, "Warning") {
 		t.Fatalf("own file not used:\n%s", out)
 	}
 }

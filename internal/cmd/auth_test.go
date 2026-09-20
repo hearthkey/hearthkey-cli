@@ -76,7 +76,16 @@ func fakeServer(t *testing.T) (*httptest.Server, *[]string) {
 		calls = append(calls, "me")
 		writeJSON(w, http.StatusOK, map[string]any{ //nolint:gosec // fixture, not a credential
 			"type": "user", "id": "u1", "name": "Admin", "email": "admin@example.com",
+			"instanceRole": "admin", "authMethods": []string{"pwd", "otp"},
 			"tokenExpiresAt": "2026-09-10T00:00:00.000Z",
+		})
+	}))
+	// Resolving the default project is not a call the tests count: it is
+	// how every command finds its project, not something whoami asked for.
+	mux.HandleFunc("GET /api/v1/projects", authed(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"projects":   []map[string]any{{"id": "p-homelab", "slug": "homelab", "name": "Homelab", "isMember": true}},
+			"nextCursor": nil,
 		})
 	}))
 	srv := httptest.NewServer(mux)
@@ -139,12 +148,19 @@ func TestSetupLoginWhoamiLogout(t *testing.T) {
 		t.Fatalf("whoami: %v\n%s", err, out)
 	}
 	var me map[string]any
-	if err := json.Unmarshal([]byte(out), &me); err != nil || me["email"] != "admin@example.com" {
+	if err := json.Unmarshal([]byte(out), &me); err != nil || me["email"] != "admin@example.com" || me["project"] != "homelab" {
 		t.Fatalf("whoami output %q (%v)", out, err)
 	}
+	// whoami says what the session is allowed to do, how it signed in, and
+	// which project and environment commands here would act in.
 	out, err = run(t, "", "whoami")
 	if err != nil || !strings.Contains(out, "Admin") || !strings.Contains(out, "admin@example.com") {
 		t.Fatalf("whoami text: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "instance role") || !strings.Contains(out, "admin") ||
+		!strings.Contains(out, "password, TOTP code") ||
+		!strings.Contains(out, "homelab (from your only project)") || !strings.Contains(out, "not set") {
+		t.Fatalf("whoami context:\n%s", out)
 	}
 
 	out, err = run(t, "", "logout")
