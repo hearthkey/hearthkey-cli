@@ -10,7 +10,7 @@
 
 ```
 main.go                 fang.Execute(root)
-internal/cmd/           cobra commands (init, login, logout, whoami, account, projects, envs, folders, secrets, identities, users, instance, run, export, status, config, version)
+internal/cmd/           cobra commands (init, login, logout, whoami, account, projects, envs, folders, secrets, identities, users, groups, instance, run, export, status, config, version)
 internal/cmd/context.go which project and environment a command acts in, and how an address is read
 internal/atomicfile/    replace a file's contents with a temp file and rename, at the mode asked for
 internal/export/        secret key → environment variable mapping and the dotenv/json/yaml/ini/shell writers
@@ -79,6 +79,14 @@ hk users disable dana@example.com --yes       # can no longer sign in; access an
 hk users reset-password dana@example.com --yes    # prints a new one-time link
 hk users reset-mfa dana@example.com --yes     # clears their authenticator, passkeys and recovery codes
 hk users rm dana@example.com --confirm dana@example.com   # anonymises permanently; disable is usually what you want
+
+hk groups create ops --role member            # an instance role everyone in the group holds
+hk groups                                     # table of names, slugs, instance roles and member counts
+hk groups show ops                            # members, and the projects the group reaches with its roles there
+hk groups add ops --user dana@example.com --identity jellyfin
+hk groups remove ops --identity jellyfin --yes     # takes members out; the group itself stays
+hk groups update ops --role none              # clears the instance role, keeping the group and its members
+hk groups rm ops --yes                        # lists the projects that will lose it, then deletes it
 
 hk instance show                              # instance id, mail, passkeys, require-mfa, hidden-roles, who may create projects
 hk instance set require-mfa everyone --yes
