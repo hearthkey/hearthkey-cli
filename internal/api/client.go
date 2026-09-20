@@ -161,6 +161,35 @@ func (c *Client) Me(ctx context.Context) (Me, error) {
 	return m, err
 }
 
+// ChangePassword replaces the caller's password, revoking every other
+// session; the route predates this design (D05) and is unchanged by it.
+func (c *Client) ChangePassword(ctx context.Context, currentPassword, newPassword string) error {
+	return c.do(ctx, http.MethodPut, "/api/v1/auth/password", map[string]string{
+		"currentPassword": currentPassword, "newPassword": newPassword,
+	}, nil)
+}
+
+// ErrStepUpRequired is the code a sensitive route answers with when the
+// session must reconfirm who it is before continuing.
+const ErrStepUpRequired = "step_up_required"
+
+// StepUpRequest answers a step_up_required challenge: a password, and a
+// code from an authenticator app when the challenge's params ask for one.
+type StepUpRequest struct {
+	Password string
+	Code     string
+}
+
+// StepUp satisfies a step-up challenge; the caller that hit 403
+// step_up_required retries its own request once afterward.
+func (c *Client) StepUp(ctx context.Context, req StepUpRequest) error {
+	body := map[string]string{"password": req.Password}
+	if req.Code != "" {
+		body["code"] = req.Code
+	}
+	return c.do(ctx, http.MethodPost, "/api/v1/auth/step-up", body, nil)
+}
+
 // CLILoginStart is the server's response to starting a browser login. The
 // secret proves ownership when polling; UserCode is printed for the person
 // to type into the approval page and is never put in the link.
