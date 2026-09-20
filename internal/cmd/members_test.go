@@ -18,7 +18,7 @@ func TestMembersList(t *testing.T) {
 		{"user", "Erik Steinke", "admin", "-", "direct"},
 		{"user", "Dana Okafor", "developer (until", "-", "direct"},
 		{"user", "Sam Whitfield", "viewer", "-", "group platform"},
-		{"group", "platform", "viewer", "-", "-"},
+		{"group", "platform", "viewer", "1", "-"},
 		{"identity", "jellyfin", "no-access", "2", "direct"},
 	} {
 		if !columnsInOrder(out, row...) {

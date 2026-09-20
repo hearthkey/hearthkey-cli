@@ -96,6 +96,20 @@ func ruleLine(r api.Rule) string {
 	return strings.Join(parts, "  ")
 }
 
+// rulePermission renders a rule without its effect, as a sentence: what it
+// covers and where.
+func rulePermission(r api.Rule) string {
+	out := r.Subject + ": " + strings.Join(r.Action, " ")
+	var where []string
+	for _, c := range conditionsInOrder(r) {
+		where = append(where, conditionPhrase(c.key, c.value))
+	}
+	if len(where) > 0 {
+		out += " where " + strings.Join(where, " and ")
+	}
+	return out
+}
+
 // condition is one condition of a rule, with its key kept for the label.
 type condition struct {
 	key   string
@@ -136,4 +150,26 @@ func conditionLabel(key string) string {
 		return "name"
 	}
 	return key
+}
+
+// conditionPhrase reads a condition as words: "name matches *_ROOT_*".
+func conditionPhrase(key string, v any) string {
+	label := conditionLabel(key)
+	if key == condEnvironment {
+		label = condEnvironment
+	}
+	if m, ok := v.(map[string]any); ok {
+		switch {
+		case m["$glob"] != nil:
+			return label + " matches " + conditionValue(m["$glob"])
+		case m["$in"] != nil:
+			return label + " in " + conditionValue(m["$in"])
+		case m["$neq"] != nil:
+			return label + " is not " + conditionValue(m["$neq"])
+		}
+	}
+	if s, ok := v.(string); ok && strings.Contains(s, "*") {
+		return label + " matches " + s
+	}
+	return label + " " + conditionValue(v)
 }

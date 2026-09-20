@@ -133,7 +133,7 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 			membership(memErik, "user", idErik, []map[string]any{assignment("admin", nil)}, 0, nil),
 			membership(memDana, "user", idDana, []map[string]any{assignment("member", &until)}, 0, nil),
 			membership(memSam, "user", idSam, nil, 0, []map[string]any{{"slug": "platform", "roles": []string{"viewer"}}}),
-			membership(memPlatform, "group", idPlatform, []map[string]any{assignment("viewer", nil)}, 0, nil),
+			membership(memPlatform, "group", idPlatform, []map[string]any{assignment("viewer", nil)}, 1, nil),
 			membership(memJellyfin, "identity", idJellyfin, []map[string]any{assignment("no-access", nil)}, 2, nil),
 		},
 		privileges: map[string][]map[string]any{},
@@ -143,6 +143,10 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 	state.members[2]["user"] = map[string]any{"id": idSam, "name": "Sam Whitfield", "status": "active"}
 	state.members[3]["group"] = map[string]any{"id": idPlatform, "slug": "platform", "name": "Platform", "memberCount": 3}
 	state.members[4]["identity"] = map[string]any{"id": idJellyfin, "name": "jellyfin"}
+	state.privileges[memPlatform] = []map[string]any{
+		{"id": "p-3", "slug": "platform-logs", "expired": false, "isTemporary": false,
+			"permissions": json.RawMessage(`[{"subject": "audit-logs", "action": ["read"]}]`)},
+	}
 	state.privileges[memJellyfin] = []map[string]any{
 		{"id": "p-1", "slug": "legacy-tz", "expired": false, "isTemporary": false,
 			"permissions": json.RawMessage(`[{"subject": "secrets", "action": ["describeSecret", "readValue"],
