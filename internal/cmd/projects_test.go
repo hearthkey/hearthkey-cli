@@ -34,6 +34,7 @@ type fakeProject struct {
 type pstore struct {
 	projects   []*fakeProject
 	denyCreate bool
+	denyAll    bool
 }
 
 func (s *pstore) find(ref string) *fakeProject {
@@ -103,6 +104,10 @@ func projectsServer(t *testing.T) (*httptest.Server, *pstore) {
 			return
 		}
 		all := r.URL.Query().Get("all") == "true"
+		if all && st.denyAll {
+			fail(w, http.StatusForbidden, "permission_denied", map[string]any{"subject": "project", "action": "list_all"})
+			return
+		}
 		list := []map[string]any{}
 		for _, p := range st.projects {
 			if !all && (!p.isMember || p.deleted) {
@@ -295,6 +300,12 @@ func TestProjectsCommands(t *testing.T) {
 		!columnsInOrder(out, "homelab *", "Homelab", "admin", "dev, prod", "2026-09-07") || !strings.Contains(out, "* default project") {
 		t.Fatalf("list: %v\n%s", err, out)
 	}
+	// --all is instance admins only.
+	st.denyAll = true
+	if _, err := run(t, "", "projects", "list", "--all"); err == nil || !strings.Contains(err.Error(), "permission_denied") {
+		t.Fatalf("list --all denied: %v", err)
+	}
+	st.denyAll = false
 
 	// create: environments in order, --use records it as the default, and
 	// the two notes about admin and default land on one line.

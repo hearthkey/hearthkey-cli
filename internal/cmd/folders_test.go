@@ -246,6 +246,9 @@ func TestFoldersCommands(t *testing.T) {
 	if err != nil || !columnsInOrder(out, "db", "0", "3") {
 		t.Fatalf("list jellyfin: %v\n%s", err, out)
 	}
+	if _, err := run(t, "", "folders", "list", "-e", "staging"); err == nil || !strings.Contains(err.Error(), "environment_not_found") {
+		t.Fatalf("list unknown environment: %v", err)
+	}
 
 	// list --tree: one recursive call draws the whole hierarchy.
 	out, err = run(t, "", "folders", "list", "--tree")
