@@ -92,17 +92,18 @@ func roleLabels(roles []api.RoleAssignment) string {
 	}
 	labels := make([]string, 0, len(roles))
 	for _, r := range roles {
-		labels = append(labels, roleLabel(r))
+		labels = append(labels, groupRoleLabel(r))
 	}
 	return strings.Join(labels, ", ")
 }
 
-// roleLabel is one role assignment as a person reads it: the custom role's
-// own slug in place of the generic "custom", and a note when it is temporary.
-func roleLabel(r api.RoleAssignment) string {
+// groupRoleLabel is one role assignment as a person reads it: the custom
+// role's own slug in place of the generic "custom", and a note when it is
+// temporary.
+func groupRoleLabel(r api.RoleAssignment) string {
 	name := r.Role
-	if r.CustomRoleSlug != nil && *r.CustomRoleSlug != "" {
-		name = *r.CustomRoleSlug
+	if r.CustomRoleSlug != "" {
+		name = r.CustomRoleSlug
 	}
 	if r.IsTemporary {
 		name += " (temporary)"

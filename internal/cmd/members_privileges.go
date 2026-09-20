@@ -50,12 +50,12 @@ removes it, because who had access last week is a question worth asking.`,
 					return err
 				}
 				if len(rules) == 0 {
-					rows = append(rows, append([]string{privilege.Slug, "", "", "", "", "", ""}, privilegeUntil(privilege)))
+					rows = append(rows, append([]string{privilege.Slug, "", "", "", "", "", ""}, memberPrivilegeUntil(privilege)))
 					continue
 				}
 				for i, r := range rules {
 					slug := privilege.Slug
-					until := privilegeUntil(privilege)
+					until := memberPrivilegeUntil(privilege)
 					if i > 0 {
 						// One privilege, several rules: the slug and the
 						// expiry belong to the first line of the group.
@@ -73,8 +73,8 @@ removes it, because who had access last week is a question worth asking.`,
 	return cmd
 }
 
-// privilegeUntil is when a privilege runs out, for the table.
-func privilegeUntil(p api.Privilege) string {
+// memberPrivilegeUntil is when a membership privilege runs out, for the table.
+func memberPrivilegeUntil(p api.Privilege) string {
 	switch {
 	case p.Expired:
 		return "expired"

@@ -50,15 +50,6 @@ func (c *Client) UpdateInstanceSettings(ctx context.Context, req UpdateInstanceS
 	return s, err
 }
 
-// Rule is one permission-document rule (D09): a subject, the actions
-// allowed or forbidden on it, and optional conditions.
-type Rule struct {
-	Subject    string         `json:"subject"`
-	Action     []string       `json:"action"`
-	Inverted   bool           `json:"inverted,omitempty"`
-	Conditions map[string]any `json:"conditions,omitempty"`
-}
-
 // ProjectCreatePermissions is the one permissions document instance
 // privileges accept today.
 func ProjectCreatePermissions() []Rule {

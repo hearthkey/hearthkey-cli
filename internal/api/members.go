@@ -16,26 +16,11 @@ const (
 	PrincipalGroup    = "group"
 )
 
-// PersonRef is how a user appears to anyone but an instance admin: never an
-// email except in the directory.
-type PersonRef struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	PhotoURL string `json:"photoUrl"`
-	Status   string `json:"status"`
-}
-
 // DirectoryUser is one match from the user directory, which is how an email
-// becomes the id a membership names.
+// becomes the id a membership names. PersonRef is the users area's.
 type DirectoryUser struct {
 	PersonRef
 	Email string `json:"email"`
-}
-
-// IdentityRef is an identity as a membership carries it.
-type IdentityRef struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
 }
 
 // GroupRef is a group as a membership carries it.

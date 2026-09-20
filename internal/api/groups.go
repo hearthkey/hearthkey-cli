@@ -25,22 +25,8 @@ type Group struct {
 	UpdatedAt         time.Time `json:"updatedAt"`
 }
 
-// RoleAssignment is one role a membership holds, temporary or not, as D09
-// and P2 §5 define it.
-type RoleAssignment struct {
-	ID                       string     `json:"id"`
-	Role                     string     `json:"role"`
-	CustomRoleID             *string    `json:"customRoleId"`
-	CustomRoleSlug           *string    `json:"customRoleSlug"`
-	IsTemporary              bool       `json:"isTemporary"`
-	TemporaryMode            string     `json:"temporaryMode,omitempty"`
-	TemporaryRange           string     `json:"temporaryRange,omitempty"`
-	TemporaryAccessStartTime *time.Time `json:"temporaryAccessStartTime,omitempty"`
-	TemporaryAccessEndTime   *time.Time `json:"temporaryAccessEndTime,omitempty"`
-	Expired                  bool       `json:"expired"`
-}
-
-// GroupProject is one project a group reaches, with the roles it holds there.
+// GroupProject is one project a group reaches, with the roles it holds
+// there; RoleAssignment is the members area's.
 type GroupProject struct {
 	ID    string           `json:"id"`
 	Slug  string           `json:"slug"`
