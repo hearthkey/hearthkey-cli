@@ -48,7 +48,9 @@ destination first with "hk folders create".`,
 				return fmt.Errorf("%s not found in %s:%s", addr, wc.project.label, wc.scope.Environment)
 			}
 			if g.json() {
-				return ui.JSON(cmd.OutOrStdout(), map[string]any{"from": addr.String(), "to": newAddr.String(), "moved": moved})
+				return ui.JSON(cmd.OutOrStdout(), map[string]any{
+					"path": addr.Path, "key": addr.Key, "toPath": newAddr.Path, "moved": moved,
+				})
 			}
 			ui.Successf(cmd.OutOrStdout(), "moved %s to %s in %s:%s", addr, newAddr, wc.project.label, wc.scope.Environment)
 			return nil

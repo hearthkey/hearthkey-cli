@@ -62,7 +62,8 @@ func TestSecretsMv(t *testing.T) {
 	// -o json.
 	st.put(at("prod", "/jellyfin", "TZ"), "UTC")
 	out, err = run(t, "", "secrets", "mv", "jellyfin/TZ", "shared/TZ", "-o", "json")
-	if err != nil || !strings.Contains(out, `"from": "/jellyfin/TZ"`) || !strings.Contains(out, `"to": "/shared/TZ"`) || !strings.Contains(out, `"moved": 1`) {
+	if err != nil || !strings.Contains(out, `"path": "/jellyfin"`) || !strings.Contains(out, `"key": "TZ"`) ||
+		!strings.Contains(out, `"toPath": "/shared"`) || !strings.Contains(out, `"moved": 1`) {
 		t.Fatalf("mv json: %v %q", err, out)
 	}
 }
