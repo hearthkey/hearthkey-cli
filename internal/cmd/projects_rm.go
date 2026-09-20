@@ -11,7 +11,7 @@ func newProjectsRmCmd(g *globals) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "rm PROJECT --confirm SLUG",
 		Aliases: []string{"delete", "remove"},
-		Short:   "Soft-delete a project; its secrets stay readable until purged",
+		Short:   "Delete a project (a soft delete; its secrets stay readable until purged)",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, err := g.client(cmd.Context())
