@@ -1,0 +1,86 @@
+package cmd
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+
+	"github.com/hearthkey/hearthkey-cli/internal/api"
+)
+
+// The condition keys a rule can carry, in the order they are shown.
+const (
+	condEnvironment = "environment"
+	condPath        = "secretPath"
+	condName        = "secretName"
+)
+
+// conditionDimensions are the conditions each subject understands (D09).
+// They decide whether an empty cell means "anything" or "not a question you
+// can ask of this subject".
+var conditionDimensions = map[string][]string{
+	"secrets":        {condEnvironment, condPath, condName},
+	"secret-folders": {condEnvironment, condPath},
+}
+
+// ruleHeaders are the columns a rule fills, after whatever names it.
+var ruleHeaders = []string{"EFFECT", "SUBJECT", "ACTIONS", "ENVIRONMENT", "PATH", "NAME"}
+
+// ruleCells renders one rule as the cells under ruleHeaders.
+func ruleCells(r api.Rule) []string {
+	return []string{
+		ruleEffect(r), r.Subject, strings.Join(r.Action, " "),
+		conditionCell(r, condEnvironment), conditionCell(r, condPath), conditionCell(r, condName),
+	}
+}
+
+// ruleEffect is what the rule does when it matches.
+func ruleEffect(r api.Rule) string {
+	if r.Inverted {
+		return "forbid"
+	}
+	return "allow"
+}
+
+// conditionCell is one condition of a rule: its value, "*" where the subject
+// understands the condition and the rule does not narrow it, and nothing
+// where the subject has no such condition.
+func conditionCell(r api.Rule, key string) string {
+	if v, ok := r.Conditions[key]; ok {
+		return conditionValue(v)
+	}
+	if slices.Contains(conditionDimensions[r.Subject], key) {
+		return "*"
+	}
+	return ""
+}
+
+// conditionValue renders a condition: a bare value is itself, an operator
+// object is its operand, and anything unknown is shown as the JSON it is,
+// so a document the CLI does not understand is still readable.
+func conditionValue(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case []any:
+		parts := make([]string, 0, len(t))
+		for _, item := range t {
+			parts = append(parts, conditionValue(item))
+		}
+		return strings.Join(parts, ", ")
+	case map[string]any:
+		for _, op := range []string{"$eq", "$glob", "$in"} {
+			if operand, ok := t[op]; ok {
+				return conditionValue(operand)
+			}
+		}
+		if operand, ok := t["$neq"]; ok {
+			return "not " + conditionValue(operand)
+		}
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
+}

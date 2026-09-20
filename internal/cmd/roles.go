@@ -1,0 +1,129 @@
+package cmd
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+
+	"github.com/spf13/cobra"
+
+	"github.com/hearthkey/hearthkey-cli/internal/api"
+	"github.com/hearthkey/hearthkey-cli/internal/ui"
+)
+
+func newRolesCmd(g *globals) *cobra.Command {
+	c := &contextFlags{}
+	cmd := &cobra.Command{
+		Use:     "roles",
+		Aliases: []string{"role"},
+		Short:   "Manage a project's roles (lists them when run on its own)",
+		Long: `A role is a named list of rules: on a subject (secrets, secret-folders,
+environments, member, identity, groups, role, project), these actions are
+allowed, or forbidden, wherever the conditions hold. Forbid wins, whichever
+role a rule came from.
+
+Every project has the four built-in roles admin, member (shown as
+developer), viewer and no-access. They cannot be edited, only hidden, so
+that a project offers its own roles instead. A custom role is a JSON
+document, written with --file, taken from another role with --from, or
+edited in $EDITOR with --edit.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return listRoles(cmd, g, c) },
+	}
+	bindProjectOnly(c, cmd.PersistentFlags())
+	cmd.AddCommand(
+		newRolesListCmd(g, c),
+		newRolesShowCmd(g, c),
+		newRolesCreateCmd(g, c),
+		newRolesUpdateCmd(g, c),
+		newRolesRmCmd(g, c),
+		newRolesHideCmd(g, c, true),
+		newRolesHideCmd(g, c, false),
+	)
+	return cmd
+}
+
+func newRolesListCmd(g *globals, c *contextFlags) *cobra.Command {
+	return &cobra.Command{
+		Use:     "list",
+		Aliases: []string{"ls"},
+		Short:   "List the project's roles, built-in ones first",
+		Args:    cobra.NoArgs,
+		RunE:    func(cmd *cobra.Command, _ []string) error { return listRoles(cmd, g, c) },
+	}
+}
+
+func listRoles(cmd *cobra.Command, g *globals, c *contextFlags) error {
+	ctx := cmd.Context()
+	client, p, err := g.projectFor(ctx, c)
+	if err != nil {
+		return err
+	}
+	roles, err := client.ListRoles(ctx, p.ref)
+	if err != nil {
+		return err
+	}
+	if roles == nil {
+		roles = []api.Role{}
+	}
+	if g.json() {
+		return ui.JSON(cmd.OutOrStdout(), map[string]any{"roles": roles})
+	}
+	rows := make([][]string, 0, len(roles))
+	for _, r := range roles {
+		rows = append(rows, []string{r.Slug, r.Name, roleKind(r), ruleCount(r), assignedCount(r), hiddenCell(r)})
+	}
+	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"SLUG", "NAME", "KIND", "RULES", "ASSIGNED", "HIDDEN"}, rows))
+	return nil
+}
+
+func roleKind(r api.Role) string {
+	if r.BuiltIn {
+		return "built-in"
+	}
+	return "custom"
+}
+
+// ruleCount is how many rules a role holds, or a mark when its document is
+// not one the CLI can read.
+func ruleCount(r api.Role) string {
+	rules, err := r.Rules()
+	if err != nil {
+		return ui.Dim("?")
+	}
+	return strconv.Itoa(len(rules))
+}
+
+func assignedCount(r api.Role) string {
+	if r.AssignedCount == 0 {
+		return ui.Dim("-")
+	}
+	return strconv.Itoa(r.AssignedCount)
+}
+
+// hiddenCell says whether a role is offered in this project, and who
+// decided: a role the instance hides cannot be shown again here.
+func hiddenCell(r api.Role) string {
+	switch {
+	case !r.Hidden:
+		return ui.Dim("-")
+	case r.HiddenBy == "instance":
+		return "hidden (instance)"
+	}
+	return "hidden"
+}
+
+// findRole finds one of a project's roles by slug, built-ins included, which
+// is how show and --from reach them.
+func findRole(ctx context.Context, client *api.Client, project, slug string) (api.Role, error) {
+	roles, err := client.ListRoles(ctx, project)
+	if err != nil {
+		return api.Role{}, err
+	}
+	for _, r := range roles {
+		if r.Slug == slug {
+			return r, nil
+		}
+	}
+	return api.Role{}, fmt.Errorf("no role %q in this project; `hk roles` lists them", slug)
+}
