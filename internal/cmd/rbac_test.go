@@ -144,9 +144,11 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 	state.members[3]["group"] = map[string]any{"id": idPlatform, "slug": "platform", "name": "Platform", "memberCount": 3}
 	state.members[4]["identity"] = map[string]any{"id": idJellyfin, "name": "jellyfin"}
 	state.privileges[memJellyfin] = []map[string]any{
-		{"id": "p-1", "slug": "shared-tz", "expired": false, "isTemporary": false,
+		{"id": "p-1", "slug": "legacy-tz", "expired": false, "isTemporary": false,
 			"permissions": json.RawMessage(`[{"subject": "secrets", "action": ["describeSecret", "readValue"],
 				"conditions": {"environment": "prod", "secretPath": "/shared", "secretName": "TZ"}}]`)},
+		{"id": "p-2", "slug": "legacy-db", "expired": true, "isTemporary": true,
+			"permissions": json.RawMessage(`[{"subject": "secret-folders", "action": ["read"]}]`)},
 	}
 
 	writeJSON := func(w http.ResponseWriter, status int, v any) {

@@ -84,3 +84,56 @@ func conditionValue(v any) string {
 	}
 	return string(raw)
 }
+
+// ruleLine renders a rule on one line, the way "hk members grant" echoes
+// what it granted. Conditions the table has no column for are kept, so
+// nothing a rule says is dropped.
+func ruleLine(r api.Rule) string {
+	parts := []string{ruleEffect(r), r.Subject, strings.Join(r.Action, " ")}
+	for _, c := range conditionsInOrder(r) {
+		parts = append(parts, conditionLabel(c.key)+" "+conditionValue(c.value))
+	}
+	return strings.Join(parts, "  ")
+}
+
+// condition is one condition of a rule, with its key kept for the label.
+type condition struct {
+	key   string
+	value any
+}
+
+// conditionsInOrder lists a rule's conditions, the three the tables know
+// first and anything else after, in a stable order.
+func conditionsInOrder(r api.Rule) []condition {
+	var out []condition
+	known := []string{condEnvironment, condPath, condName}
+	for _, key := range known {
+		if v, ok := r.Conditions[key]; ok {
+			out = append(out, condition{key, v})
+		}
+	}
+	rest := make([]string, 0, len(r.Conditions))
+	for key := range r.Conditions {
+		if !slices.Contains(known, key) {
+			rest = append(rest, key)
+		}
+	}
+	slices.Sort(rest)
+	for _, key := range rest {
+		out = append(out, condition{key, r.Conditions[key]})
+	}
+	return out
+}
+
+// conditionLabel is the short word a line uses for a condition.
+func conditionLabel(key string) string {
+	switch key {
+	case condEnvironment:
+		return "env"
+	case condPath:
+		return "path"
+	case condName:
+		return "name"
+	}
+	return key
+}
