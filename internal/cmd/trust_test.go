@@ -8,16 +8,18 @@ import (
 	"github.com/hearthkey/hearthkey-cli/internal/config"
 )
 
-// projectPointingAt writes a .hearthkey.json naming server in a fresh
-// directory and changes into it.
-func projectPointingAt(t *testing.T, server string) string {
+// localFilePointingAt writes a .hearthkey.json naming server, and the
+// project and environment beside it, in a fresh directory, and changes into
+// it.
+func localFilePointingAt(t *testing.T, server string) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := config.SaveProject(filepath.Join(dir, config.ProjectFile), config.Project{Server: server}); err != nil {
+	local := config.Local{Server: server, Project: "planted", ProjectID: "p-planted", Environment: "planted-env"}
+	if err := config.SaveLocal(filepath.Join(dir, config.LocalFile), local); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(dir)
-	return filepath.Join(dir, config.ProjectFile)
+	return filepath.Join(dir, config.LocalFile)
 }
 
 // A credential from the environment is never sent to a server that a
@@ -27,7 +29,7 @@ func projectPointingAt(t *testing.T, server string) string {
 func TestEnvironmentCredentialsNeedExplicitServer(t *testing.T) {
 	srv, calls := fakeServer(t)
 	isolate(t)
-	path := projectPointingAt(t, srv.URL)
+	path := localFilePointingAt(t, srv.URL)
 
 	t.Setenv("HEARTHKEY_TOKEN", "tok-1")
 	out, err := run(t, "", "whoami")
@@ -76,7 +78,7 @@ func TestEnvironmentCredentialsNeedExplicitServer(t *testing.T) {
 func TestPasswordNeedsExplicitServer(t *testing.T) {
 	srv, calls := fakeServer(t)
 	isolate(t)
-	path := projectPointingAt(t, srv.URL)
+	path := localFilePointingAt(t, srv.URL)
 
 	out, err := run(t, "password1\n", "login", "--email", "admin@example.com", "--password-stdin")
 	if err == nil || !strings.Contains(err.Error(), "a password is being sent") || !strings.Contains(err.Error(), path) {
@@ -95,14 +97,14 @@ func TestPasswordNeedsExplicitServer(t *testing.T) {
 	}
 }
 
-// A stored session is keyed by server, so the project file may pick it: a
+// A stored session is keyed by server, so the local file may pick it: a
 // token for one server can never reach another.
-func TestStoredSessionFollowsProjectFile(t *testing.T) {
+func TestStoredSessionFollowsLocalFile(t *testing.T) {
 	srv, calls := fakeServer(t)
 	isolate(t)
 	loginAs(t, "https://elsewhere.example", "tok-elsewhere")
 	loginAs(t, srv.URL, "tok-1")
-	projectPointingAt(t, srv.URL)
+	localFilePointingAt(t, srv.URL)
 	if out, err := run(t, "", "whoami"); err != nil || !strings.Contains(out, "admin@example.com") {
 		t.Fatalf("whoami: %v\n%s", err, out)
 	}
@@ -111,14 +113,15 @@ func TestStoredSessionFollowsProjectFile(t *testing.T) {
 	}
 }
 
-// A project file owned by another user is ignored with a warning, so a
-// file planted in /tmp or a shared parent directory chooses nothing.
-func TestForeignProjectFileIsIgnored(t *testing.T) {
+// A local file owned by another user is ignored with a warning, so a file
+// planted in /tmp or a shared parent directory chooses nothing: not the
+// server, and not the project or environment either.
+func TestForeignLocalFileIsIgnored(t *testing.T) {
 	isolate(t)
-	if err := config.Save(config.Config{Server: "https://user.example"}); err != nil {
+	if err := config.Save(config.Config{Server: "https://user.example", Project: "mine", Environment: "dev"}); err != nil {
 		t.Fatal(err)
 	}
-	path := projectPointingAt(t, "https://planted.example")
+	path := localFilePointingAt(t, "https://planted.example")
 	orig := config.CallerUID
 	config.CallerUID = func() int { return orig() + 1 }
 	t.Cleanup(func() { config.CallerUID = orig })

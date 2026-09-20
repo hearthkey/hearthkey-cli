@@ -43,14 +43,14 @@ func TestStatusJSON(t *testing.T) {
 
 // .hearthkey.json is found upwards from the working directory and beats the
 // user config, but not the environment or the flag.
-func TestProjectConfig(t *testing.T) {
+func TestLocalConfig(t *testing.T) {
 	isolate(t)
 	root := t.TempDir()
 	child := filepath.Join(root, "services", "jellyfin")
 	if err := os.MkdirAll(child, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := config.SaveProject(filepath.Join(root, config.ProjectFile), config.Project{Server: "https://project.example"}); err != nil {
+	if err := config.SaveLocal(filepath.Join(root, config.LocalFile), config.Local{Server: "https://project.example"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := config.Save(config.Config{Server: "https://user.example"}); err != nil {
@@ -71,8 +71,8 @@ func TestProjectConfig(t *testing.T) {
 		return got
 	}
 	got := show()
-	if got["server"] != "https://project.example" || got["serverSource"] != filepath.Join(root, config.ProjectFile) {
-		t.Fatalf("project: %v", got)
+	if got["server"] != "https://project.example" || got["serverSource"] != filepath.Join(root, config.LocalFile) {
+		t.Fatalf("local file: %v", got)
 	}
 	t.Setenv("HEARTHKEY_SERVER", "https://env.example")
 	if got := show(); got["server"] != "https://env.example" || got["serverSource"] != "HEARTHKEY_SERVER" {
@@ -95,17 +95,28 @@ func TestProjectConfig(t *testing.T) {
 		t.Fatalf("outside project: %v", got)
 	}
 
-	// --project writes .hearthkey.json in the working directory when none is found.
-	out, err := run(t, "", "config", "set", "server", "https://new.example", "--project")
-	if err != nil || !strings.Contains(out, config.ProjectFile) {
-		t.Fatalf("set --project: %v %q", err, out)
+	// --local writes .hearthkey.json in the working directory when none is
+	// found, for the server and for the project and environment beside it.
+	out, err := run(t, "", "config", "set", "server", "https://new.example", "--local")
+	if err != nil || !strings.Contains(out, config.LocalFile) {
+		t.Fatalf("set --local: %v %q", err, out)
 	}
-	proj, path, err := config.FindProject(".")
-	if err != nil || proj.Server != "https://new.example" || filepath.Base(path) != config.ProjectFile {
-		t.Fatalf("project file: %+v %s %v", proj, path, err)
+	if _, err := run(t, "", "config", "set", "project", "homelab", "--local"); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := run(t, "", "config", "set", "credentials", "file", "--project"); err == nil {
-		t.Fatal("credentials accepted in the project file")
+	if _, err := run(t, "", "config", "set", "environment", "prod", "--local"); err != nil {
+		t.Fatal(err)
+	}
+	local, path, err := config.FindLocal(".")
+	if err != nil || local.Server != "https://new.example" || local.Project != "homelab" || local.Environment != "prod" || filepath.Base(path) != config.LocalFile {
+		t.Fatalf("local file: %+v %s %v", local, path, err)
+	}
+	// The old spelling is gone, not kept as an alias.
+	if _, err := run(t, "", "config", "set", "server", "https://old.example", "--project"); err == nil || !strings.Contains(err.Error(), "unknown flag") {
+		t.Fatalf("--project: %v", err)
+	}
+	if _, err := run(t, "", "config", "set", "credentials", "file", "--local"); err == nil {
+		t.Fatal("credentials accepted in the local file")
 	}
 	if cfg, _ := config.Load(); cfg.Server != "https://user.example" {
 		t.Fatalf("user config changed: %+v", cfg)

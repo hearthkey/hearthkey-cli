@@ -21,6 +21,8 @@ func isolate(t *testing.T) {
 	t.Setenv("HEARTHKEY_CONFIG", t.TempDir()+"/config.json")
 	t.Setenv("HEARTHKEY_SERVER", "")
 	t.Setenv("HEARTHKEY_TOKEN", "")
+	t.Setenv("HEARTHKEY_PROJECT", "")
+	t.Setenv("HEARTHKEY_ENVIRONMENT", "")
 	t.Setenv("HOME", t.TempDir())
 	t.Chdir(t.TempDir())
 	keyring.MockInit()

@@ -28,10 +28,10 @@ type globals struct {
 	noColor    bool
 	requireTLS bool
 
-	cfg         config.Config
-	project     config.Project
-	projectPath string
-	store       *creds.Store
+	cfg       config.Config
+	local     config.Local
+	localPath string
+	store     *creds.Store
 	// errOut is the command's stderr, for warnings raised below the
 	// command layer.
 	errOut io.Writer
@@ -165,14 +165,15 @@ func (g *globals) load(cmd *cobra.Command) error {
 	}
 	// A working directory that cannot be read (deleted under the shell, say)
 	// means .hearthkey.json cannot be looked for; say so rather than quietly
-	// falling through to the user config. A project file owned by someone
-	// else is not read either: it would choose the server, and anyone with
-	// an account on the machine can plant one in /tmp or a shared parent.
+	// falling through to the user config. A local file owned by someone else
+	// is not read either: it would choose the server, the project and the
+	// environment, and anyone with an account on the machine can plant one
+	// in /tmp or a shared parent.
 	var notOwned *config.NotOwnedError
 	if wd, err := os.Getwd(); err != nil {
 		_, _ = fmt.Fprintln(g.errOut, ui.Fail.Render("Warning:")+" cannot read the working directory ("+err.Error()+"); skipping .hearthkey.json")
-	} else if g.project, g.projectPath, err = config.FindProject(wd); errors.As(err, &notOwned) {
-		_, _ = fmt.Fprintln(g.errOut, ui.Fail.Render("Warning:")+" ignoring "+notOwned.Path+": it is owned by another user (uid "+strconv.Itoa(notOwned.UID)+"). Set --server or HEARTHKEY_SERVER to use its server.")
+	} else if g.local, g.localPath, err = config.FindLocal(wd); errors.As(err, &notOwned) {
+		_, _ = fmt.Fprintln(g.errOut, ui.Fail.Render("Warning:")+" ignoring "+notOwned.Path+": it is owned by another user (uid "+strconv.Itoa(notOwned.UID)+"). Set --server, HEARTHKEY_SERVER, --project or HEARTHKEY_PROJECT to use its settings.")
 	} else if err != nil {
 		return err
 	}
@@ -201,7 +202,7 @@ func (g *globals) load(cmd *cobra.Command) error {
 }
 
 // serverURL resolves the server in precedence order: flag, environment,
-// project file, user config, default.
+// local file, user config, default.
 func (g *globals) serverURL() string {
 	url, _ := g.serverSource()
 	return url
@@ -214,15 +215,15 @@ func (g *globals) serverSource() (string, string) {
 }
 
 // serverOrigin is serverSource plus which layer answered.
-func (g *globals) serverOrigin() (url, source string, fromProject bool) {
+func (g *globals) serverOrigin() (url, source string, fromLocalFile bool) {
 	if g.server != "" {
 		return g.server, "--server", false
 	}
 	if s := os.Getenv("HEARTHKEY_SERVER"); s != "" {
 		return s, "HEARTHKEY_SERVER", false
 	}
-	if g.project.Server != "" {
-		return g.project.Server, g.projectPath, true
+	if g.local.Server != "" {
+		return g.local.Server, g.localPath, true
 	}
 	if g.cfg.Server != "" {
 		p, _ := config.Path()
@@ -236,7 +237,7 @@ func (g *globals) serverOrigin() (url, source string, fromProject bool) {
 //
 // A credential that did not come out of the credential store (HEARTHKEY_TOKEN,
 // a machine identity, a password) is sent only to a server named by the
-// flag, the environment or the user config, never one from a project file:
+// flag, the environment or the user config, never one from a local file:
 // the file ships with the code, so a pull request or a cloned repository
 // could otherwise point it at a server that collects whatever CI or a
 // developer has exported. Stored sessions need no such rule, since the
@@ -244,8 +245,8 @@ func (g *globals) serverOrigin() (url, source string, fromProject bool) {
 // another. what names the credential, as the subject of a clause, for the
 // error.
 func (g *globals) allowCredential(what string) error {
-	url, source, fromProject := g.serverOrigin()
-	if fromProject {
+	url, source, fromLocalFile := g.serverOrigin()
+	if fromLocalFile {
 		return fmt.Errorf("%s, but the server %s comes from %s. A credential from outside the credential store is only sent to a server named by --server, HEARTHKEY_SERVER or the user config (hk config set server URL)", what, url, source)
 	}
 	return g.checkTransport(url)

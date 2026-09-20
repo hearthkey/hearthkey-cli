@@ -36,18 +36,18 @@ HEARTHKEY_SERVER or the user config, never one from .hearthkey.json.`,
 			if err != nil {
 				return err
 			}
-			project := g.projectPath
-			if project == "" {
-				project = ui.Dim("none found")
+			local := g.localPath
+			if local == "" {
+				local = ui.Dim("none found")
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), map[string]string{
-					"config": p, "project": g.projectPath, "credentials": g.credentialsLocation(),
+					"config": p, "localFile": g.localPath, "credentials": g.credentialsLocation(),
 				})
 			}
 			cmd.Print(ui.KeyValues([][2]string{
 				{"config", p},
-				{"project", project},
+				{"local file", local},
 				{"credentials", g.credentialsLocation()},
 			}))
 			return nil
@@ -81,7 +81,7 @@ HEARTHKEY_SERVER or the user config, never one from .hearthkey.json.`,
 				return ui.JSON(cmd.OutOrStdout(), map[string]any{
 					"server": server, "serverSource": source,
 					"credentials": string(g.store.Backend()), "credentialsLocation": g.credentialsLocation(),
-					"loggedIn": token != "", "project": g.projectPath, "hideValues": g.cfg.HideValues,
+					"loggedIn": token != "", "localFile": g.localPath, "hideValues": g.cfg.HideValues,
 					"requireTls": g.requireTLS || g.cfg.RequireTLS,
 				})
 			}
@@ -96,42 +96,57 @@ HEARTHKEY_SERVER or the user config, never one from .hearthkey.json.`,
 		},
 	})
 
-	var project bool
+	var local bool
 	set := &cobra.Command{
 		Use:   "set <key> <value>",
-		Short: "Set a value (keys: server, credentials, hide-values, require-tls)",
+		Short: "Set a value (keys: server, project, environment, credentials, hide-values, require-tls)",
 		Long: `Keys:
-  server       the server URL. With --project it is written to .hearthkey.json
-               in the current directory (or the one already found above it).
+  server       the server URL.
+  project      the project commands act in, a slug or an id.
+  environment  the environment slug commands act in.
   credentials  where session tokens are kept: auto, keyring or file.
   hide-values  true or false: leave values out of "hk secrets" listings.
   require-tls  true or false: refuse, rather than warn, to send credentials
-               over plain HTTP to anything but loopback.`,
+               over plain HTTP to anything but loopback.
+
+server, project and environment take --local, which writes them to
+.hearthkey.json in the current directory (or the one already found above it)
+so they travel with the code; the rest are personal and always go in the
+user config.`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key, value := args[0], args[1]
+			personal := func() error {
+				if local {
+					return fmt.Errorf("%s is a personal setting; it cannot go in %s", key, config.LocalFile)
+				}
+				return nil
+			}
 			switch key {
 			case "server":
-				if project {
-					path := g.projectPath
-					if path == "" {
-						wd, err := os.Getwd()
-						if err != nil {
-							return err
-						}
-						path = filepath.Join(wd, config.ProjectFile)
-					}
-					g.project.Server = value
-					if err := config.SaveProject(path, g.project); err != nil {
-						return err
-					}
-					ui.Successf(cmd.OutOrStdout(), "server set in %s", path)
-					return nil
+				if local {
+					g.local.Server = value
+					return g.saveLocal(cmd, key)
 				}
 				g.cfg.Server = value
+			case "project":
+				if local {
+					// The id is the file's way of surviving a rename; it
+					// belongs to whichever project the slug named, so a new
+					// slug clears it.
+					g.local.Project, g.local.ProjectID = value, ""
+					return g.saveLocal(cmd, key)
+				}
+				g.cfg.Project = value
+			case "environment":
+				if local {
+					g.local.Environment = value
+					return g.saveLocal(cmd, key)
+				}
+				g.cfg.Environment = value
 			case "credentials":
-				if project {
-					return fmt.Errorf("credentials is a personal setting; it cannot go in %s", config.ProjectFile)
+				if err := personal(); err != nil {
+					return err
 				}
 				backend, err := creds.ParseBackend(value)
 				if err != nil {
@@ -139,8 +154,8 @@ HEARTHKEY_SERVER or the user config, never one from .hearthkey.json.`,
 				}
 				g.cfg.Credentials = string(backend)
 			case "hide-values":
-				if project {
-					return fmt.Errorf("hide-values is a personal setting; it cannot go in %s", config.ProjectFile)
+				if err := personal(); err != nil {
+					return err
 				}
 				hide, err := strconv.ParseBool(value)
 				if err != nil {
@@ -148,8 +163,8 @@ HEARTHKEY_SERVER or the user config, never one from .hearthkey.json.`,
 				}
 				g.cfg.HideValues = hide
 			case "require-tls":
-				if project {
-					return fmt.Errorf("require-tls is a personal setting; it cannot go in %s", config.ProjectFile)
+				if err := personal(); err != nil {
+					return err
 				}
 				require, err := strconv.ParseBool(value)
 				if err != nil {
@@ -157,7 +172,7 @@ HEARTHKEY_SERVER or the user config, never one from .hearthkey.json.`,
 				}
 				g.cfg.RequireTLS = require
 			default:
-				return fmt.Errorf("unknown key %q (expected server, credentials, hide-values or require-tls)", key)
+				return fmt.Errorf("unknown key %q (expected server, project, environment, credentials, hide-values or require-tls)", key)
 			}
 			if err := config.Save(g.cfg); err != nil {
 				return err
@@ -166,10 +181,28 @@ HEARTHKEY_SERVER or the user config, never one from .hearthkey.json.`,
 			return nil
 		},
 	}
-	set.Flags().BoolVar(&project, "project", false, "write to .hearthkey.json instead of the user config")
+	set.Flags().BoolVar(&local, "local", false, "write to .hearthkey.json instead of the user config")
 	cfgCmd.AddCommand(set)
 
 	return cfgCmd
+}
+
+// saveLocal writes .hearthkey.json, creating it in the working directory
+// when the search upwards found none.
+func (g *globals) saveLocal(cmd *cobra.Command, key string) error {
+	path := g.localPath
+	if path == "" {
+		wd, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		path = filepath.Join(wd, config.LocalFile)
+	}
+	if err := config.SaveLocal(path, g.local); err != nil {
+		return err
+	}
+	ui.Successf(cmd.OutOrStdout(), "%s set in %s", key, path)
+	return nil
 }
 
 // credentialsLocation describes where tokens live for the current backend.
