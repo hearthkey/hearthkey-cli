@@ -30,14 +30,15 @@ someone who may come back, use "hk users disable" instead.`,
 			}
 			if !g.json() {
 				out := cmd.OutOrStdout()
-				_, _ = fmt.Fprintln(out, "Deleting "+u.Email+" anonymises the account, removes its memberships and photo, and keeps its history as \"Deleted user\". This cannot be undone.")
-				_, _ = fmt.Fprintln(out, "For off-boarding someone who may come back, use `hk users disable "+u.Email+"` instead.")
+				email := ui.Clean(u.Email)
+				_, _ = fmt.Fprintln(out, "Deleting "+email+" anonymises the account, removes its memberships and photo, and keeps its history as \"Deleted user\". This cannot be undone.")
+				_, _ = fmt.Fprintln(out, "For off-boarding someone who may come back, use `hk users disable "+email+"` instead.")
 			}
 			switch {
 			case confirmEmail == "":
 				return errors.New("give --confirm EMAIL, matching the user's email exactly")
 			case confirmEmail != u.Email:
-				return fmt.Errorf("--confirm %q does not match %s", confirmEmail, u.Email)
+				return fmt.Errorf("--confirm %q does not match %s", confirmEmail, ui.Clean(u.Email))
 			}
 			if err := client.DeleteUser(cmd.Context(), u.ID, confirmEmail); err != nil {
 				return err

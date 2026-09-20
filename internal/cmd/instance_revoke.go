@@ -47,7 +47,7 @@ func newInstanceRevokeCmd(g *globals) *cobra.Command {
 				return err
 			}
 			if len(held) == 0 {
-				return fmt.Errorf("%s holds no project-create grant", subjectName)
+				return fmt.Errorf("%s holds no project-create grant", ui.Clean(subjectName))
 			}
 			if err := confirm(yes, "Revoke project-create from "+subjectName+"?", "Removes "+pluralizeCount(len(held), "grant")+"."); err != nil {
 				return err

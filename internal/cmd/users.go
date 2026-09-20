@@ -208,7 +208,7 @@ func printOneTimeLink(cmd *cobra.Command, g *globals, lead, link, resendHint str
 	_, _ = fmt.Fprintln(out, ui.Clean(g.resolveLink(link)))
 	errOut := cmd.ErrOrStderr()
 	_, _ = fmt.Fprintln(errOut)
-	_, _ = fmt.Fprintf(errOut, "This link will not be shown again. %s\n", resendHint)
+	_, _ = fmt.Fprintf(errOut, "This link will not be shown again. %s\n", ui.Clean(resendHint))
 }
 
 // printLinkResult is printOneTimeLink for the three commands that hand back
