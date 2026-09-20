@@ -310,7 +310,6 @@ func TestAccountUpdate(t *testing.T) {
 	if len(st.lastPatchBody) != 2 || st.lastPatchBody["firstName"] != "Erika" || st.lastPatchBody["locale"] != "de" {
 		t.Fatalf("patch body: %v", st.lastPatchBody)
 	}
-	_ = out
 }
 
 func TestAccountPassword(t *testing.T) {
