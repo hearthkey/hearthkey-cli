@@ -39,6 +39,9 @@ type Config struct {
 	// Project is the Hearthkey project commands act in by default, a slug or
 	// an id.
 	Project string `json:"project,omitempty"`
+	// ProjectID is the same project's id, written beside the slug (by "hk
+	// projects use") so a renamed project still resolves.
+	ProjectID string `json:"projectId,omitempty"`
 	// Environment is the environment slug commands act in by default.
 	Environment string `json:"environment,omitempty"`
 	// Token is the pre-credential-store field. It is moved into the store on

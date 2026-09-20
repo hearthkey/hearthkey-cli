@@ -191,6 +191,40 @@ func TestLocalFileResolvesARenamedProjectById(t *testing.T) {
 	}
 }
 
+// The id "hk projects use" (or "hk config set project") writes beside the
+// slug is what a request uses, so a project renamed after the fact still
+// resolves from the user config too, exactly as it does from
+// .hearthkey.json.
+func TestUserConfigResolvesARenamedProjectById(t *testing.T) {
+	srv, st := secretsServer(t)
+	isolate(t)
+	st.put(at("prod", "/", "TZ"), "UTC")
+	loginAs(t, srv.URL, "tok-1")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Project, cfg.ProjectID, cfg.Environment = "was-called-this", "p-homelab", "prod"
+	if err := config.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run(t, "", "secrets", "get", "TZ"); err != nil || out != "UTC" {
+		t.Fatalf("by id: %v %q", err, out)
+	}
+	// A plain "config set project" clears any id an earlier "projects use"
+	// left behind, so a stale id from another project cannot win.
+	if _, err := run(t, "", "config", "set", "project", "homelab"); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ProjectID != "" {
+		t.Fatalf("stale project id kept: %+v", cfg)
+	}
+}
+
 func TestParseAddress(t *testing.T) {
 	good := map[string]api.Address{
 		"TZ":                    {Path: "/", Key: "TZ"},

@@ -152,7 +152,10 @@ user config.`,
 					g.local.Project, g.local.ProjectID = value, ""
 					return g.saveLocal(cmd, key)
 				}
-				g.cfg.Project = value
+				// A plain slug entered by hand does not carry an id; a stale
+				// one from an earlier "hk projects use" would otherwise win
+				// resolution (localProject prefers an id when one is set).
+				g.cfg.Project, g.cfg.ProjectID = value, ""
 			case "environment":
 				if local {
 					g.local.Environment = value
@@ -202,16 +205,25 @@ user config.`,
 	return cfgCmd
 }
 
+// localFilePath is where .hearthkey.json belongs: the one already found
+// above the working directory, or a new one in the working directory itself.
+func (g *globals) localFilePath() (string, error) {
+	if g.localPath != "" {
+		return g.localPath, nil
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(wd, config.LocalFile), nil
+}
+
 // saveLocal writes .hearthkey.json, creating it in the working directory
 // when the search upwards found none.
 func (g *globals) saveLocal(cmd *cobra.Command, key string) error {
-	path := g.localPath
-	if path == "" {
-		wd, err := os.Getwd()
-		if err != nil {
-			return err
-		}
-		path = filepath.Join(wd, config.LocalFile)
+	path, err := g.localFilePath()
+	if err != nil {
+		return err
 	}
 	if err := config.SaveLocal(path, g.local); err != nil {
 		return err

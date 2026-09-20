@@ -29,7 +29,18 @@ type contextFlags struct {
 }
 
 func (c *contextFlags) bind(fs *pflag.FlagSet) {
+	c.bindProject(fs)
+	c.bindEnv(fs)
+}
+
+// bindProject binds -p/--project alone, for a command group (such as "hk
+// envs") that is scoped to a project but names its environment another way.
+func (c *contextFlags) bindProject(fs *pflag.FlagSet) {
 	fs.StringVarP(&c.project, "project", "p", "", "project to act on (overrides "+envProject+", .hearthkey.json and the config file)")
+}
+
+// bindEnv binds -e/--env alone.
+func (c *contextFlags) bindEnv(fs *pflag.FlagSet) {
 	fs.StringVarP(&c.env, "env", "e", "", "environment to act on (overrides "+envEnvironment+", .hearthkey.json and the config file)")
 }
 
@@ -102,9 +113,16 @@ func (g *globals) localProject(c *contextFlags) (projectRef, bool) {
 		}
 		return p, true
 	}
-	if g.cfg.Project != "" {
+	if g.cfg.Project != "" || g.cfg.ProjectID != "" {
 		path, _ := config.Path()
-		return projectRef{ref: g.cfg.Project, label: g.cfg.Project, source: path}, true
+		p := projectRef{ref: g.cfg.Project, label: g.cfg.Project, source: path}
+		if g.cfg.ProjectID != "" {
+			p.ref = g.cfg.ProjectID
+			if p.label == "" {
+				p.label = g.cfg.ProjectID
+			}
+		}
+		return p, true
 	}
 	return projectRef{}, false
 }
