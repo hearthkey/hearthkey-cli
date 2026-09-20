@@ -81,6 +81,13 @@ type Status struct {
 	WebURL         string `json:"webUrl,omitempty"`
 	SetupRequired  bool   `json:"setupRequired"`
 	DataKeyVersion int    `json:"dataKeyVersion"`
+	// PublicURL is the base a bare link from the server resolves against; empty
+	// until HEARTHKEY_PUBLIC_URL is set.
+	PublicURL string `json:"publicUrl"`
+	// MailConfigured is whether the server has an SMTP host to send through.
+	MailConfigured bool `json:"mailConfigured"`
+	// PasskeysAvailable is whether the server can register passkeys.
+	PasskeysAvailable bool `json:"passkeysAvailable"`
 }
 
 // Status fetches the server status.
