@@ -47,6 +47,16 @@ type IdentityRef struct {
 	Name string `json:"name"`
 }
 
+// GroupRef is enough of a group to carry it in a membership or an instance
+// privilege, and to resolve a slug someone typed to the id a request needs,
+// for the areas that address a group without owning the groups area.
+type GroupRef struct {
+	ID          string `json:"id"`
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	MemberCount int    `json:"memberCount"`
+}
+
 // GroupMember is one row of a group's membership: exactly one of User and
 // Identity is set.
 type GroupMember struct {
@@ -63,6 +73,19 @@ func (c *Client) ListGroups(ctx context.Context) ([]Group, error) {
 		var page struct {
 			Groups     []Group `json:"groups"`
 			NextCursor string  `json:"nextCursor"`
+		}
+		err := c.do(ctx, http.MethodGet, "/api/v1/groups?"+listQuery(cursor).Encode(), nil, &page)
+		return page.Groups, page.NextCursor, err
+	})
+}
+
+// ListGroupRefs returns every group as a reference, for turning a slug into
+// the id a request names without reading the whole group.
+func (c *Client) ListGroupRefs(ctx context.Context) ([]GroupRef, error) {
+	return pages(func(cursor string) ([]GroupRef, string, error) {
+		var page struct {
+			Groups     []GroupRef `json:"groups"`
+			NextCursor string     `json:"nextCursor"`
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/groups?"+listQuery(cursor).Encode(), nil, &page)
 		return page.Groups, page.NextCursor, err

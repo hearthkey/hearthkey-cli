@@ -59,19 +59,19 @@ func ProjectCreatePermissions() []Rule {
 // InstancePrivilege is one grant of an instance permission to a user or
 // group, besides what instance admins always have.
 type InstancePrivilege struct {
-	ID                       string        `json:"id"`
-	Subject                  Principal     `json:"subject"`
-	User                     *PersonRef    `json:"user"`
-	Group                    *GroupSummary `json:"group"`
-	Permissions              []Rule        `json:"permissions"`
-	IsTemporary              bool          `json:"isTemporary"`
-	TemporaryMode            string        `json:"temporaryMode"`
-	TemporaryRange           string        `json:"temporaryRange"`
-	TemporaryAccessStartTime *time.Time    `json:"temporaryAccessStartTime"`
-	TemporaryAccessEndTime   *time.Time    `json:"temporaryAccessEndTime"`
-	Expired                  bool          `json:"expired"`
-	CreatedBy                PersonRef     `json:"createdBy"`
-	CreatedAt                time.Time     `json:"createdAt"`
+	ID                       string     `json:"id"`
+	Subject                  Principal  `json:"subject"`
+	User                     *PersonRef `json:"user"`
+	Group                    *GroupRef  `json:"group"`
+	Permissions              []Rule     `json:"permissions"`
+	IsTemporary              bool       `json:"isTemporary"`
+	TemporaryMode            string     `json:"temporaryMode"`
+	TemporaryRange           string     `json:"temporaryRange"`
+	TemporaryAccessStartTime *time.Time `json:"temporaryAccessStartTime"`
+	TemporaryAccessEndTime   *time.Time `json:"temporaryAccessEndTime"`
+	Expired                  bool       `json:"expired"`
+	CreatedBy                PersonRef  `json:"createdBy"`
+	CreatedAt                time.Time  `json:"createdAt"`
 }
 
 // ListInstancePrivileges lists every grant, optionally narrowed to one

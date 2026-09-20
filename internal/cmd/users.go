@@ -173,17 +173,17 @@ func resolveUser(ctx context.Context, client *api.Client, ref string) (api.Admin
 
 // resolveGroupSlug turns a group slug into the group, for a command that
 // addresses a group as a subject without owning "hk groups" itself.
-func resolveGroupSlug(ctx context.Context, client *api.Client, slug string) (api.GroupSummary, error) {
-	groups, err := client.ListGroupSummaries(ctx)
+func resolveGroupSlug(ctx context.Context, client *api.Client, slug string) (api.GroupRef, error) {
+	groups, err := client.ListGroupRefs(ctx)
 	if err != nil {
-		return api.GroupSummary{}, err
+		return api.GroupRef{}, err
 	}
 	for _, gr := range groups {
 		if gr.Slug == slug {
 			return gr, nil
 		}
 	}
-	return api.GroupSummary{}, fmt.Errorf("no group with slug %q; \"hk groups\" lists them", slug)
+	return api.GroupRef{}, fmt.Errorf("no group with slug %q; \"hk groups\" lists them", slug)
 }
 
 // resolveLink makes a link the server may have returned as a bare path

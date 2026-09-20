@@ -23,14 +23,6 @@ type DirectoryUser struct {
 	Email string `json:"email"`
 }
 
-// GroupRef is a group as a membership carries it.
-type GroupRef struct {
-	ID          string `json:"id"`
-	Slug        string `json:"slug"`
-	Name        string `json:"name"`
-	MemberCount int    `json:"memberCount"`
-}
-
 // RoleAssignment is one role a membership holds. Role is a built-in slug or
 // "custom", and a custom role names itself in CustomRoleSlug.
 type RoleAssignment struct {
@@ -226,17 +218,4 @@ func (c *Client) SearchDirectory(ctx context.Context, query string) ([]Directory
 	q := url.Values{"query": {query}}
 	err := c.do(ctx, http.MethodGet, "/api/v1/directory/users?"+q.Encode(), nil, &res)
 	return res.Users, err
-}
-
-// ListGroupRefs returns the instance's groups, for turning a group slug into
-// the id a membership names.
-func (c *Client) ListGroupRefs(ctx context.Context) ([]GroupRef, error) {
-	return pages(func(cursor string) ([]GroupRef, string, error) {
-		var page struct {
-			Groups     []GroupRef `json:"groups"`
-			NextCursor string     `json:"nextCursor"`
-		}
-		err := c.do(ctx, http.MethodGet, "/api/v1/groups?"+listQuery(cursor).Encode(), nil, &page)
-		return page.Groups, page.NextCursor, err
-	})
 }
