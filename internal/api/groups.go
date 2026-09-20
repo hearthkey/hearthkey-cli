@@ -55,15 +55,6 @@ type GroupDetail struct {
 	Projects []GroupProject `json:"projects"`
 }
 
-// PersonRef is how a user appears to non-admins: member lists, history, the
-// directory.
-type PersonRef struct {
-	ID       string  `json:"id"`
-	Name     string  `json:"name"`
-	PhotoURL *string `json:"photoUrl"`
-	Status   string  `json:"status"`
-}
-
 // IdentityRef names a machine identity in a member list.
 type IdentityRef struct {
 	ID   string `json:"id"`
