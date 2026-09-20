@@ -235,19 +235,33 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 // doStatus is do, also returning the HTTP status of a successful response.
 func (c *Client) doStatus(ctx context.Context, method, path string, in, out any) (int, error) {
 	var body io.Reader
+	contentType := ""
 	if in != nil {
 		buf, err := json.Marshal(in)
 		if err != nil {
 			return 0, err
 		}
 		body = bytes.NewReader(buf)
+		contentType = "application/json"
 	}
+	return c.send(ctx, method, path, contentType, body, out)
+}
+
+// doBytes sends a request whose body is already-encoded bytes, such as an
+// image upload, rather than JSON built from a Go value.
+func (c *Client) doBytes(ctx context.Context, method, path, contentType string, body io.Reader, out any) (int, error) {
+	return c.send(ctx, method, path, contentType, body, out)
+}
+
+// send is the one place a request leaves this client, shared by the JSON
+// path (doStatus) and the raw-body path (doBytes).
+func (c *Client) send(ctx context.Context, method, path, contentType string, body io.Reader, out any) (int, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, body)
 	if err != nil {
 		return 0, err
 	}
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "hearthkey-cli/"+version.Version)
