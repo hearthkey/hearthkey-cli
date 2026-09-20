@@ -10,7 +10,7 @@
 
 ```
 main.go                 fang.Execute(root)
-internal/cmd/           cobra commands (init, login, logout, whoami, account, projects, envs, folders, secrets, identities, run, export, status, config, version)
+internal/cmd/           cobra commands (init, login, logout, whoami, account, projects, envs, folders, secrets, identities, users, instance, run, export, status, config, version)
 internal/cmd/context.go which project and environment a command acts in, and how an address is read
 internal/atomicfile/    replace a file's contents with a temp file and rename, at the mode asked for
 internal/export/        secret key → environment variable mapping and the dotenv/json/yaml/ini/shell writers
@@ -70,6 +70,20 @@ hk members add --identity jellyfin --role no-access -p homelab  # then grant a p
 hk identities rename jellyfin media
 hk identities rotate media --yes              # new client secret; the old one stops working
 hk identities rm media --yes                  # also revokes its tokens
+
+hk users invite dana@example.com --group platform --grant billing-service=developer   # prints the invite link once
+hk users                                      # table of names, emails, roles, status, second factor, last login
+hk users show dana@example.com
+hk users update dana@example.com --role admin
+hk users disable dana@example.com --yes       # can no longer sign in; access and history are kept
+hk users reset-password dana@example.com --yes    # prints a new one-time link
+hk users reset-mfa dana@example.com --yes     # clears their authenticator, passkeys and recovery codes
+hk users rm dana@example.com --confirm dana@example.com   # anonymises permanently; disable is usually what you want
+
+hk instance show                              # instance id, mail, passkeys, require-mfa, hidden-roles, who may create projects
+hk instance set require-mfa everyone --yes
+hk instance grant --user dana@example.com project-create --for 7d
+hk instance privileges
 
 hk run --path /jellyfin --path /shared -- /jellyfin/jellyfin    # exec with DB_PASSWORD, API_KEY, TZ in the environment
 hk run --path /jellyfin -r -- docker compose up -d jellyfin     # or wrap whatever reads the environment

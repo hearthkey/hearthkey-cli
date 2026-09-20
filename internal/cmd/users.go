@@ -1,0 +1,228 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
+	"github.com/hearthkey/hearthkey-cli/internal/api"
+	"github.com/hearthkey/hearthkey-cli/internal/ui"
+)
+
+func newUsersCmd(g *globals) *cobra.Command {
+	var flags listUsersFlags
+	cmd := &cobra.Command{
+		Use:     "users",
+		Aliases: []string{"user"},
+		Short:   "Manage instance users (lists them when run on its own)",
+		Long: `USER is an email or id everywhere below. An instance admin invites
+someone by email; the account starts "invited" until they accept the link.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return flags.run(cmd, g) },
+	}
+	flags.bind(cmd.Flags())
+	cmd.AddCommand(
+		newUsersListCmd(g),
+		newUsersShowCmd(g),
+		newUsersInviteCmd(g),
+		newUsersResendInviteCmd(g),
+		newUsersUpdateCmd(g),
+		newUsersDisableCmd(g),
+		newUsersEnableCmd(g),
+		newUsersResetPasswordCmd(g),
+		newUsersResetMFACmd(g),
+		newUsersRemovePhotoCmd(g),
+		newUsersRmCmd(g),
+	)
+	return cmd
+}
+
+// listUsersFlags are shared by "hk users" and "hk users list".
+type listUsersFlags struct {
+	status, role, search string
+}
+
+func (f *listUsersFlags) bind(fs *pflag.FlagSet) {
+	fs.StringVar(&f.status, "status", "", "filter by status: invited, active or disabled")
+	fs.StringVar(&f.role, "role", "", "filter by instance role: admin or member")
+	fs.StringVar(&f.search, "search", "", "filter by name or email")
+}
+
+func newUsersListCmd(g *globals) *cobra.Command {
+	var flags listUsersFlags
+	cmd := &cobra.Command{
+		Use:     "list [--status invited|active|disabled] [--role admin|member] [--search TEXT]",
+		Aliases: []string{"ls"},
+		Short:   "List users with their role, status, second factor and last login",
+		Args:    cobra.NoArgs,
+		RunE:    func(cmd *cobra.Command, _ []string) error { return flags.run(cmd, g) },
+	}
+	flags.bind(cmd.Flags())
+	return cmd
+}
+
+func (f *listUsersFlags) run(cmd *cobra.Command, g *globals) error {
+	client, err := g.client(cmd.Context())
+	if err != nil {
+		return err
+	}
+	list, err := client.ListUsers(cmd.Context(), api.ListUsersFilter{Status: f.status, Role: f.role, Search: f.search})
+	if err != nil {
+		return err
+	}
+	if list == nil {
+		list = []api.AdminUser{}
+	}
+	if g.json() {
+		return ui.JSON(cmd.OutOrStdout(), map[string]any{"users": list})
+	}
+	rows := make([][]string, 0, len(list))
+	for _, u := range list {
+		rows = append(rows, []string{u.Name, u.Email, u.InstanceRole, u.Status, mfaColumn(u.MFA), lastLoginColumn(u.LastLoginAt)})
+	}
+	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"NAME", "EMAIL", "ROLE", "STATUS", "2-STEP", "LAST LOGIN"}, rows))
+	return nil
+}
+
+// mfaColumn shows which second factors a user has, passkey before app since
+// that is the order "hk users reset-mfa" removes them in.
+func mfaColumn(m api.UserMFA) string {
+	var parts []string
+	if m.Passkeys > 0 {
+		parts = append(parts, "passkey")
+	}
+	if m.Totp {
+		parts = append(parts, "app")
+	}
+	if len(parts) == 0 {
+		return ui.Dim("-")
+	}
+	return strings.Join(parts, ", ")
+}
+
+// lastLoginColumn is an absolute local timestamp, or "-": a table of many
+// users is a place to scan for who has not signed in, not a place for ages.
+func lastLoginColumn(t *time.Time) string {
+	if t == nil {
+		return ui.Dim("-")
+	}
+	return t.Local().Format("2006-01-02 15:04")
+}
+
+// yesNo renders a bool the way "hk users show" and "hk instance show" do.
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}
+
+// normalizeRoleSlug maps the CLI's accepted alias for the built-in "member"
+// project role to its slug: the web UI calls it "Developer" (C13).
+func normalizeRoleSlug(role string) string {
+	if role == "developer" {
+		return "member"
+	}
+	return role
+}
+
+// firstNameOr is the name to greet a user by: their first name, falling
+// back to their full name and then their email when neither is set.
+func firstNameOr(u api.AdminUser) string {
+	switch {
+	case u.FirstName != "":
+		return u.FirstName
+	case u.Name != "":
+		return u.Name
+	default:
+		return u.Email
+	}
+}
+
+// resolveUser finds a user by id or by email (case-insensitive, since that
+// is how sign-in treats it).
+func resolveUser(ctx context.Context, client *api.Client, ref string) (api.AdminUser, error) {
+	if _, err := uuid.Parse(ref); err == nil {
+		u, err := client.GetUser(ctx, ref)
+		var apiErr *api.Error
+		switch {
+		case err == nil:
+			return u, nil
+		case !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound:
+			return api.AdminUser{}, err
+		}
+	}
+	list, err := client.ListUsers(ctx, api.ListUsersFilter{Search: ref})
+	if err != nil {
+		return api.AdminUser{}, err
+	}
+	for _, u := range list {
+		if strings.EqualFold(u.Email, ref) {
+			return u, nil
+		}
+	}
+	return api.AdminUser{}, fmt.Errorf("no user with email or id %q; \"hk users list\" shows them", ref)
+}
+
+// resolveGroupSlug turns a group slug into the group, for a command that
+// addresses a group as a subject without owning "hk groups" itself.
+func resolveGroupSlug(ctx context.Context, client *api.Client, slug string) (api.GroupSummary, error) {
+	groups, err := client.ListGroupSummaries(ctx)
+	if err != nil {
+		return api.GroupSummary{}, err
+	}
+	for _, gr := range groups {
+		if gr.Slug == slug {
+			return gr, nil
+		}
+	}
+	return api.GroupSummary{}, fmt.Errorf("no group with slug %q; \"hk groups\" lists them", slug)
+}
+
+// resolveLink makes a link the server may have returned as a bare path
+// absolute, against the configured server (P2 §3): a client resolves such a
+// path against where it is already talking, never against anything else
+// the server sent.
+func (g *globals) resolveLink(link string) string {
+	if strings.HasPrefix(link, "http://") || strings.HasPrefix(link, "https://") {
+		return link
+	}
+	return strings.TrimRight(g.serverURL(), "/") + link
+}
+
+// printOneTimeLink prints a link the server returns once: to standard
+// output, with the reminder that it will not be shown again on standard
+// error (C01). A link may come back as a bare path; it is resolved against
+// the configured server, never against anything else the server sent.
+func printOneTimeLink(cmd *cobra.Command, g *globals, lead, link, resendHint string) {
+	out := cmd.OutOrStdout()
+	_, _ = fmt.Fprintln(out, ui.Clean(lead))
+	_, _ = fmt.Fprintln(out)
+	_, _ = fmt.Fprintln(out, ui.Clean(g.resolveLink(link)))
+	errOut := cmd.ErrOrStderr()
+	_, _ = fmt.Fprintln(errOut)
+	_, _ = fmt.Fprintf(errOut, "This link will not be shown again. %s\n", resendHint)
+}
+
+// printLinkResult is printOneTimeLink for the three commands that hand back
+// an invite or password-reset link, wording the lead sentence by whether
+// mail actually went out ("mailSent" is never an error: the link is the
+// fallback either way, P2 §3).
+func printLinkResult(cmd *cobra.Command, g *globals, kind, name, email, link string, expiresAt time.Time, mailSent bool, resendHint string) {
+	if name == "" {
+		name = email
+	}
+	when := expiresAt.Local().Format("2006-01-02 15:04")
+	lead := fmt.Sprintf("No mail transport is configured, so nothing was sent. Give %s this %s link; it works once and expires %s:", name, kind, when)
+	if mailSent {
+		lead = fmt.Sprintf("Mailed the %s link to %s. It also works once here, in case the mail does not arrive; it expires %s:", kind, email, when)
+	}
+	printOneTimeLink(cmd, g, lead, link, resendHint)
+}
