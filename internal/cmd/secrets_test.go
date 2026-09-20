@@ -28,6 +28,14 @@ type store struct {
 	folders  map[string]bool // "project env /path"
 	values   map[address][]string
 	comments map[address]string
+	// hidden marks an address whose value GET answers with
+	// secretValueHidden instead of a value, as if the caller could describe
+	// it but not read it.
+	hidden map[address]bool
+	// noAccess marks an address secrets:overview reports as unreadable
+	// (present: null) in that one environment, regardless of whether it
+	// exists.
+	noAccess map[address]bool
 }
 
 func (s *store) folderKey(in address, path string) string {
@@ -117,6 +125,8 @@ func secretsServer(t *testing.T) (*httptest.Server, *store) {
 		folders:  map[string]bool{},
 		values:   map[address][]string{},
 		comments: map[address]string{},
+		hidden:   map[address]bool{},
+		noAccess: map[address]bool{},
 	}
 	mux := http.NewServeMux()
 	writeJSON := func(w http.ResponseWriter, status int, v any) {
@@ -272,6 +282,71 @@ func secretsServer(t *testing.T) (*httptest.Server, *store) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"moved": moved})
 	})
+	mux.HandleFunc("GET /api/v1/projects/{project}/secrets:overview", func(w http.ResponseWriter, r *http.Request) {
+		if !authed(w, r) {
+			return
+		}
+		named := r.PathValue("project")
+		slug := ""
+		for _, p := range st.projects {
+			if named == p["slug"] || named == p["id"] {
+				slug, _ = p["slug"].(string)
+			}
+		}
+		if slug == "" {
+			fail(w, http.StatusNotFound, "project_not_found", nil)
+			return
+		}
+		path := r.URL.Query().Get("path")
+		if path == "" {
+			path = "/"
+		}
+		envs := make([]map[string]any, 0, len(st.envs))
+		for _, e := range st.envs {
+			envs = append(envs, map[string]any{"slug": e, "name": e, "access": true})
+		}
+		keyEnvs := map[string]map[string]bool{} // key -> env -> exists
+		folderNames := map[string]bool{}
+		prefix := strings.TrimSuffix(path, "/") + "/"
+		for a := range st.values {
+			if a.project != slug {
+				continue
+			}
+			if a.path == path {
+				if keyEnvs[a.key] == nil {
+					keyEnvs[a.key] = map[string]bool{}
+				}
+				keyEnvs[a.key][a.env] = true
+				continue
+			}
+			if strings.HasPrefix(a.path+"/", prefix) {
+				rel := strings.TrimPrefix(a.path, prefix)
+				child, _, _ := strings.Cut(rel, "/")
+				folderNames[child] = true
+			}
+		}
+		keys := make([]map[string]any, 0, len(keyEnvs))
+		for k, byEnv := range keyEnvs {
+			present := map[string]any{}
+			for _, e := range st.envs {
+				a := address{project: slug, env: e, path: path, key: k}
+				switch {
+				case st.noAccess[a]:
+					present[e] = nil
+				default:
+					present[e] = byEnv[e]
+				}
+			}
+			keys = append(keys, map[string]any{"key": k, "present": present})
+		}
+		slices.SortFunc(keys, func(x, y map[string]any) int { return strings.Compare(x["key"].(string), y["key"].(string)) })
+		folders := make([]map[string]any, 0, len(folderNames))
+		for f := range folderNames {
+			folders = append(folders, map[string]any{"name": f, "counts": map[string]any{}})
+		}
+		slices.SortFunc(folders, func(x, y map[string]any) int { return strings.Compare(x["name"].(string), y["name"].(string)) })
+		writeJSON(w, http.StatusOK, map[string]any{"path": path, "environments": envs, "folders": folders, "keys": keys})
+	})
 	mux.HandleFunc("/api/v1/projects/{project}/environments/{env}/secrets/", func(w http.ResponseWriter, r *http.Request) {
 		if !authed(w, r) {
 			return
@@ -312,7 +387,12 @@ func secretsServer(t *testing.T) (*httptest.Server, *store) {
 				}
 			}
 			row := st.row(a)
-			row["value"], row["version"], row["currentVersion"] = vs[n-1], n, len(vs)
+			row["version"], row["currentVersion"] = n, len(vs)
+			if st.hidden[a] {
+				row["secretValueHidden"] = true
+			} else {
+				row["value"] = vs[n-1]
+			}
 			writeJSON(w, http.StatusOK, row)
 		case r.Method == http.MethodPut:
 			var body map[string]any

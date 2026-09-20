@@ -37,6 +37,7 @@ this lists them.`,
 		newSecretsRmCmd(g, ctxFlags),
 		newSecretsHistoryCmd(g, ctxFlags),
 		newSecretsMvCmd(g, ctxFlags),
+		newSecretsDiffCmd(g, ctxFlags),
 	)
 	return cmd
 }

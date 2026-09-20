@@ -252,3 +252,54 @@ func (c *Client) MoveSecrets(ctx context.Context, s Scope, from, to string, keys
 	err = c.do(ctx, http.MethodPost, s.path("/secrets:move"), body, &res)
 	return res.Moved, err
 }
+
+// OverviewEnvironment is one environment column of a secrets overview:
+// whether the caller may see anything in it at all.
+type OverviewEnvironment struct {
+	Slug   string `json:"slug"`
+	Name   string `json:"name"`
+	Access bool   `json:"access"`
+}
+
+// OverviewFolder is one subfolder immediately under an overview's path.
+// Counts are keyed by environment slug; a missing or nil entry means the
+// caller may not describe that environment's folder.
+type OverviewFolder struct {
+	Name   string          `json:"name"`
+	Counts map[string]*int `json:"counts"`
+}
+
+// OverviewKey is one key immediately under an overview's path, without its
+// value. Present is keyed by environment slug: true or false when the
+// caller may describe the key there, nil when they may not.
+type OverviewKey struct {
+	Key     string           `json:"key"`
+	Present map[string]*bool `json:"present"`
+}
+
+// Overview is one folder's secrets:overview, across every environment of
+// the project, without fetching a value.
+type Overview struct {
+	Path         string                `json:"path"`
+	Environments []OverviewEnvironment `json:"environments"`
+	Folders      []OverviewFolder      `json:"folders"`
+	Keys         []OverviewKey         `json:"keys"`
+}
+
+// SecretsOverview lists path's keys and immediate subfolders, across every
+// environment of project, without fetching a value. Unlike other folder and
+// secret calls it spans the whole project, not one environment, so it takes
+// a project rather than a Scope.
+func (c *Client) SecretsOverview(ctx context.Context, project, path string) (Overview, error) {
+	q := url.Values{}
+	if path != "" {
+		q.Set("path", path)
+	}
+	p := "/api/v1/projects/" + url.PathEscape(project) + "/secrets:overview"
+	if len(q) > 0 {
+		p += "?" + q.Encode()
+	}
+	var ov Overview
+	err := c.do(ctx, http.MethodGet, p, nil, &ov)
+	return ov, err
+}
