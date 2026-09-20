@@ -16,13 +16,6 @@ const (
 	PrincipalGroup    = "group"
 )
 
-// DirectoryUser is one match from the user directory, which is how an email
-// becomes the id a membership names. PersonRef is the users area's.
-type DirectoryUser struct {
-	PersonRef
-	Email string `json:"email"`
-}
-
 // RoleAssignment is one role a membership holds. Role is a built-in slug or
 // "custom", and a custom role names itself in CustomRoleSlug.
 type RoleAssignment struct {
@@ -207,15 +200,4 @@ func (c *Client) CreatePrivilege(ctx context.Context, project, membership string
 func (c *Client) DeletePrivilege(ctx context.Context, project, membership, slug string) error {
 	path := projectRoute(project, "/memberships/"+url.PathEscape(membership)+"/privileges/"+url.PathEscape(slug))
 	return c.do(ctx, http.MethodDelete, path, nil, nil)
-}
-
-// SearchDirectory finds users by name or email, at most ten. It is how the
-// CLI turns the email a person types into the id a membership names.
-func (c *Client) SearchDirectory(ctx context.Context, query string) ([]DirectoryUser, error) {
-	var res struct {
-		Users []DirectoryUser `json:"users"`
-	}
-	q := url.Values{"query": {query}}
-	err := c.do(ctx, http.MethodGet, "/api/v1/directory/users?"+q.Encode(), nil, &res)
-	return res.Users, err
 }

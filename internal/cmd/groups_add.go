@@ -85,5 +85,12 @@ func resolveUserID(ctx context.Context, client *api.Client, ref string) (string,
 	if !strings.Contains(ref, "@") {
 		return "", fmt.Errorf("--user must be an email or id, got %q", ref)
 	}
-	return client.FindUserByEmail(ctx, ref)
+	u, found, err := client.SearchUsersByEmail(ctx, ref)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", fmt.Errorf("no user with email %q", ref)
+	}
+	return u.ID, nil
 }

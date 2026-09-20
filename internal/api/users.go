@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -14,6 +15,14 @@ type PersonRef struct {
 	Name     string `json:"name"`
 	PhotoURL string `json:"photoUrl"`
 	Status   string `json:"status"`
+}
+
+// DirectoryUser is one match from the user directory: a person plus the
+// email, which is how a caller who administers no user turns the email
+// someone typed into an id.
+type DirectoryUser struct {
+	PersonRef
+	Email string `json:"email"`
 }
 
 // UserGroupRef is one entry of the admin User shape's group list.
@@ -161,6 +170,37 @@ func (c *Client) ListUsers(ctx context.Context, f ListUsersFilter) ([]AdminUser,
 		err := c.do(ctx, http.MethodGet, "/api/v1/users?"+q.Encode(), nil, &page)
 		return page.Users, page.NextCursor, err
 	})
+}
+
+// SearchUsersByEmail asks the admin user list about one email and returns
+// the exact match, for a command that only needs the id behind an address.
+// It is one request, unpaged: the server answers a full address with the
+// account that has it.
+func (c *Client) SearchUsersByEmail(ctx context.Context, email string) (AdminUser, bool, error) {
+	var res struct {
+		Users []AdminUser `json:"users"`
+	}
+	q := url.Values{"search": {email}}
+	if err := c.do(ctx, http.MethodGet, "/api/v1/users?"+q.Encode(), nil, &res); err != nil {
+		return AdminUser{}, false, err
+	}
+	for _, u := range res.Users {
+		if strings.EqualFold(u.Email, email) {
+			return u, true, nil
+		}
+	}
+	return AdminUser{}, false, nil
+}
+
+// SearchDirectory finds users by name or email, at most ten, through the
+// directory route: what a project admin who administers no user can ask.
+func (c *Client) SearchDirectory(ctx context.Context, query string) ([]DirectoryUser, error) {
+	var res struct {
+		Users []DirectoryUser `json:"users"`
+	}
+	q := url.Values{"query": {query}}
+	err := c.do(ctx, http.MethodGet, "/api/v1/directory/users?"+q.Encode(), nil, &res)
+	return res.Users, err
 }
 
 // GetUser fetches one user by id.

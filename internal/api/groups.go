@@ -2,10 +2,8 @@ package api
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 )
 
@@ -172,31 +170,4 @@ func (c *Client) AddGroupMember(ctx context.Context, id string, subject Principa
 // RemoveGroupMember removes one member row from a group.
 func (c *Client) RemoveGroupMember(ctx context.Context, groupID, memberID string) error {
 	return c.do(ctx, http.MethodDelete, "/api/v1/groups/"+url.PathEscape(groupID)+"/members/"+url.PathEscape(memberID), nil, nil)
-}
-
-// userSearchResult is the minimal shape "hk groups add/remove" needs from the
-// admin user search; the full User shape belongs to the users area (TC-03),
-// not to groups.
-type userSearchResult struct {
-	ID    string `json:"id"`
-	Email string `json:"email"`
-}
-
-// FindUserByEmail resolves an email to a user id through the admin user
-// search, so a group's --user flag can take an email before the users
-// commands exist to look one up any other way.
-func (c *Client) FindUserByEmail(ctx context.Context, email string) (string, error) {
-	var res struct {
-		Users []userSearchResult `json:"users"`
-	}
-	q := url.Values{"search": {email}}
-	if err := c.do(ctx, http.MethodGet, "/api/v1/users?"+q.Encode(), nil, &res); err != nil {
-		return "", err
-	}
-	for _, u := range res.Users {
-		if strings.EqualFold(u.Email, email) {
-			return u.ID, nil
-		}
-	}
-	return "", fmt.Errorf("no user with email %q", email)
 }
