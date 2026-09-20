@@ -239,6 +239,39 @@ func secretsServer(t *testing.T) (*httptest.Server, *store) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"secrets": list, "nextCursor": nil})
 	})
+	mux.HandleFunc("POST /api/v1/projects/{project}/environments/{env}/secrets:move", func(w http.ResponseWriter, r *http.Request) {
+		if !authed(w, r) {
+			return
+		}
+		in, ok := scope(w, r)
+		if !ok {
+			return
+		}
+		var body struct {
+			From string   `json:"from"`
+			To   string   `json:"to"`
+			Keys []string `json:"keys"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		moved := 0
+		for _, k := range body.Keys {
+			from := address{project: in.project, env: in.env, path: body.From, key: k}
+			to := address{project: in.project, env: in.env, path: body.To, key: k}
+			vs, exists := st.values[from]
+			if !exists {
+				continue
+			}
+			delete(st.values, from)
+			st.values[to] = vs
+			if c, ok := st.comments[from]; ok {
+				delete(st.comments, from)
+				st.comments[to] = c
+			}
+			st.makeFolders(to)
+			moved++
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"moved": moved})
+	})
 	mux.HandleFunc("/api/v1/projects/{project}/environments/{env}/secrets/", func(w http.ResponseWriter, r *http.Request) {
 		if !authed(w, r) {
 			return

@@ -240,3 +240,15 @@ func (c *Client) ExportSecrets(ctx context.Context, s Scope, paths []string, rec
 		return page.Secrets, page.NextCursor, err
 	})
 }
+
+// MoveSecrets moves the named keys from one folder to another, within the
+// scope's environment, keeping their names; it never creates the
+// destination folder.
+func (c *Client) MoveSecrets(ctx context.Context, s Scope, from, to string, keys []string) (moved int, err error) {
+	var res struct {
+		Moved int `json:"moved"`
+	}
+	body := map[string]any{"from": from, "to": to, "keys": keys}
+	err = c.do(ctx, http.MethodPost, s.path("/secrets:move"), body, &res)
+	return res.Moved, err
+}

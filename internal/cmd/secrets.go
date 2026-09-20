@@ -17,8 +17,9 @@ func newSecretsCmd(g *globals) *cobra.Command {
 	ctxFlags := &contextFlags{}
 	var flags listFlags
 	cmd := &cobra.Command{
-		Use:   "secrets",
-		Short: "Read and write secrets (lists them when run on its own)",
+		Use:     "secrets",
+		Aliases: []string{"secret"},
+		Short:   "Read and write secrets (lists them when run on its own)",
 		Long: `Secrets live in folders, in one environment of one project. An address is
 a folder path and a key, with or without the leading slash:
 jellyfin/DB_PASSWORD, /jellyfin/db/PASSWORD, or TZ for the root folder.
@@ -35,6 +36,7 @@ this lists them.`,
 		newSecretsSetCmd(g, ctxFlags),
 		newSecretsRmCmd(g, ctxFlags),
 		newSecretsHistoryCmd(g, ctxFlags),
+		newSecretsMvCmd(g, ctxFlags),
 	)
 	return cmd
 }
