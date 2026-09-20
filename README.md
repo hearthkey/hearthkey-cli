@@ -10,7 +10,7 @@
 
 ```
 main.go                 fang.Execute(root)
-internal/cmd/           cobra commands (init, login, logout, whoami, projects, envs, folders, secrets, identities, run, export, status, config, version)
+internal/cmd/           cobra commands (init, login, logout, whoami, account, projects, envs, folders, secrets, identities, run, export, status, config, version)
 internal/cmd/context.go which project and environment a command acts in, and how an address is read
 internal/atomicfile/    replace a file's contents with a temp file and rename, at the mode asked for
 internal/export/        secret key → environment variable mapping and the dotenv/json/yaml/ini/shell writers
@@ -28,6 +28,17 @@ hk init --server https://hearthkey.example    # first run: prints a link to the 
 hk login                        # prints a link and a code; approve this terminal in the web UI, the token is stored
 hk whoami                       # who the stored token belongs to and when it expires
 hk logout                       # revoke the stored session and forget it
+
+hk account show                           # profile, 2-step status, groups and project access
+hk account update --display-name "E. K."  # empty string clears it
+hk account password                       # masked prompts; --stdin reads two lines instead
+hk account email erik@newdomain.example   # the confirmation link goes to the new address, not this one
+hk account email --cancel                 # withdraw a pending change
+hk account photo set avatar.jpg           # JPEG, PNG or WebP up to 5 MiB; "-" reads standard input
+hk account photo rm
+hk account sessions                       # marks the session this command is using
+hk account sessions revoke a41c9e2f       # any unambiguous prefix of the id
+hk account sessions revoke --others -y
 
 hk projects create "Billing service" --env dev --env prod=Production --use   # dev, staging, prod by default
 hk projects                                   # table of your projects, roles, environments (--all: every project)
