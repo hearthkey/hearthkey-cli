@@ -43,12 +43,11 @@ type projectRef struct {
 	source string
 }
 
-// workingContext is the project and environment one command acts in.
+// workingContext is the project and environment one command acts in: the
+// scope a request carries, and the project as a person names it.
 type workingContext struct {
 	scope   api.Scope
 	project projectRef
-	// envSource is the layer the environment came from.
-	envSource string
 }
 
 // errNoProjects is the caller having no project at all rather than not
@@ -165,11 +164,11 @@ func (g *globals) resolveContext(ctx context.Context, client *api.Client, c *con
 	if err != nil {
 		return workingContext{}, err
 	}
-	env, source := g.localEnvironment(c)
+	env, _ := g.localEnvironment(c)
 	if env == "" {
 		return workingContext{}, g.noEnvironment(ctx, client, p)
 	}
-	return workingContext{scope: api.Scope{Project: p.ref, Environment: env}, project: p, envSource: source}, nil
+	return workingContext{scope: api.Scope{Project: p.ref, Environment: env}, project: p}, nil
 }
 
 // noEnvironment builds the refusal that lists what the project does have.
