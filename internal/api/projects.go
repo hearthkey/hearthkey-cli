@@ -55,6 +55,60 @@ func (c *Client) ListProjects(ctx context.Context, all bool) ([]Project, error) 
 	})
 }
 
+// CreateEnvironment adds an environment to project; position is nil to
+// append it.
+func (c *Client) CreateEnvironment(ctx context.Context, project, slug, name string, position *int) (Environment, error) {
+	body := map[string]any{"slug": slug}
+	if name != "" {
+		body["name"] = name
+	}
+	if position != nil {
+		body["position"] = *position
+	}
+	var e Environment
+	err := c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(project)+"/environments", body, &e)
+	return e, err
+}
+
+// EnvironmentPatch is an environment update: a nil field leaves it alone.
+// RewriteRules only has an effect alongside Slug.
+type EnvironmentPatch struct {
+	Name         *string
+	Slug         *string
+	Position     *int
+	RewriteRules bool
+}
+
+func (p EnvironmentPatch) body() map[string]any {
+	body := map[string]any{}
+	if p.Name != nil {
+		body["name"] = *p.Name
+	}
+	if p.Slug != nil {
+		body["slug"] = *p.Slug
+		if p.RewriteRules {
+			body["rewriteRules"] = true
+		}
+	}
+	if p.Position != nil {
+		body["position"] = *p.Position
+	}
+	return body
+}
+
+// UpdateEnvironment changes any of an environment's name, slug or position.
+func (c *Client) UpdateEnvironment(ctx context.Context, project, env string, patch EnvironmentPatch) (Environment, error) {
+	var e Environment
+	err := c.do(ctx, http.MethodPatch, "/api/v1/projects/"+url.PathEscape(project)+"/environments/"+url.PathEscape(env), patch.body(), &e)
+	return e, err
+}
+
+// DeleteEnvironment soft-deletes an environment; confirm must equal its slug.
+func (c *Client) DeleteEnvironment(ctx context.Context, project, env, confirm string) error {
+	path := "/api/v1/projects/" + url.PathEscape(project) + "/environments/" + url.PathEscape(env) + "?confirm=" + url.QueryEscape(confirm)
+	return c.do(ctx, http.MethodDelete, path, nil, nil)
+}
+
 // ProjectCreate is what POST /projects accepts. Slug is optional: the server
 // derives it from Name when it is empty. Environments and EnvironmentsFrom
 // are mutually exclusive; with neither, the server's own defaults apply.
