@@ -260,6 +260,16 @@ func TestFoldersCommands(t *testing.T) {
 		t.Fatalf("tree =\n%q\nwant\n%q", out, want)
 	}
 
+	// A folder name from the server cannot carry terminal control sequences
+	// into the tree: the --tree renderer builds its own lines rather than
+	// going through ui.Table, so it has to clean them by hand.
+	st.folders = append(st.folders, &ffolder{id: "f-evil", name: "\x1b[2Kshared", path: "/shared", parent: "/"})
+	out, err = run(t, "", "folders", "list", "--tree")
+	if err != nil || strings.Contains(out, "\x1b") || !strings.Contains(out, "[2Kshared") {
+		t.Fatalf("hostile folder name: %v\n%q", err, out)
+	}
+	st.folders = st.folders[:len(st.folders)-1]
+
 	// create makes missing parents, like mkdir -p, and is silent when a
 	// level already exists.
 	out, err = run(t, "", "folders", "create", "/media/movies", "--description", "films")

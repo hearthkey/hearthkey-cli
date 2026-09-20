@@ -107,7 +107,9 @@ func renderFolderChildren(b *strings.Builder, prefix string, folders []api.Folde
 		if last {
 			connector, nextPrefix = "└── ", prefix+"    "
 		}
-		fmt.Fprintf(b, "%s%s%s  %s\n", prefix, connector, f.Name, pluralize(f.SecretCount, "secret"))
+		// This builds the line itself rather than going through ui.Table, so
+		// the folder name (server data) is cleaned by hand.
+		fmt.Fprintf(b, "%s%s%s  %s\n", prefix, connector, ui.Clean(f.Name), pluralize(f.SecretCount, "secret"))
 		renderFolderChildren(b, nextPrefix, childrenOf[f.Path], childrenOf)
 	}
 }
