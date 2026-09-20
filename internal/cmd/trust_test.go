@@ -204,8 +204,8 @@ func TestPlainHTTPWarnsOrRefuses(t *testing.T) {
 	if out, _ := run(t, "", "config", "show"); !strings.Contains(out, "require-tls  true") {
 		t.Fatalf("show:\n%s", out)
 	}
-	if _, err := run(t, "", "config", "set", "require-tls", "true", "--project"); err == nil {
-		t.Fatal("require-tls accepted in the project file")
+	if _, err := run(t, "", "config", "set", "require-tls", "true", "--local"); err == nil {
+		t.Fatal("require-tls accepted in the local file")
 	}
 	// Anything without a credential is untouched.
 	if out, err := run(t, "", "status"); err != nil || strings.Contains(out, "TLS") {

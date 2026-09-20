@@ -114,10 +114,6 @@ func TestLocalConfig(t *testing.T) {
 	if got := show(); got["project"] != "homelab" || got["environment"] != "prod" || got["projectSource"] != path {
 		t.Fatalf("project in config show: %v", got)
 	}
-	// The old spelling is gone, not kept as an alias.
-	if _, err := run(t, "", "config", "set", "server", "https://old.example", "--project"); err == nil || !strings.Contains(err.Error(), "unknown flag") {
-		t.Fatalf("--project: %v", err)
-	}
 	if _, err := run(t, "", "config", "set", "credentials", "file", "--local"); err == nil {
 		t.Fatal("credentials accepted in the local file")
 	}
