@@ -27,6 +27,9 @@ role in, shown by "hk groups show". Run without a subcommand, this lists them.`,
 		newGroupsShowCmd(g),
 		newGroupsCreateCmd(g),
 		newGroupsUpdateCmd(g),
+		newGroupsAddCmd(g),
+		newGroupsRemoveCmd(g),
+		newGroupsRmCmd(g),
 	)
 	return cmd
 }

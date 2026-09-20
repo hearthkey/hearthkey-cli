@@ -11,7 +11,8 @@ import (
 	"github.com/hearthkey/hearthkey-cli/internal/config"
 )
 
-// groupsServer is an in-memory groups API with the real routes.
+// groupsServer is an in-memory groups API with the real routes, plus the
+// slice of identities and users that group membership resolves against.
 func groupsServer(t *testing.T) *httptest.Server {
 	t.Helper()
 
@@ -34,7 +35,9 @@ func groupsServer(t *testing.T) *httptest.Server {
 			"roles": []map[string]any{{"id": "ra-1", "role": "admin", "isTemporary": false, "expired": false}},
 		}},
 	}}
-	groupN := 1
+	users := []map[string]string{{"id": "u-1", "email": "dana@example.com", "name": "Dana Okafor"}}
+	identities := []map[string]string{{"id": "i-1", "name": "jellyfin"}}
+	groupN, memberN := 1, 1
 
 	writeJSON := func(w http.ResponseWriter, status int, v any) {
 		w.Header().Set("Content-Type", "application/json")
@@ -153,6 +156,16 @@ func groupsServer(t *testing.T) *httptest.Server {
 		}
 		writeJSON(w, http.StatusOK, groupJSON(g))
 	}))
+	mux.HandleFunc("DELETE /api/v1/groups/{id}", authed(func(w http.ResponseWriter, r *http.Request) {
+		for k, g := range groups {
+			if g.id == r.PathValue("id") {
+				groups = append(groups[:k], groups[k+1:]...)
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		fail(w, http.StatusNotFound, "group_not_found")
+	}))
 	mux.HandleFunc("GET /api/v1/groups/{id}/members", authed(func(w http.ResponseWriter, r *http.Request) {
 		g := findGroup(r.PathValue("id"))
 		if g == nil {
@@ -164,6 +177,79 @@ func groupsServer(t *testing.T) *httptest.Server {
 			list = append(list, memberJSON(m))
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"members": list, "nextCursor": nil})
+	}))
+	mux.HandleFunc("POST /api/v1/groups/{id}/members", authed(func(w http.ResponseWriter, r *http.Request) {
+		g := findGroup(r.PathValue("id"))
+		if g == nil {
+			fail(w, http.StatusNotFound, "group_not_found")
+			return
+		}
+		var body struct {
+			Subject struct{ Type, ID string } `json:"subject"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		m := &member{kind: body.Subject.Type, createdAt: "2026-09-11T00:00:00.000Z"}
+		switch body.Subject.Type {
+		case "user":
+			var found bool
+			for _, u := range users {
+				if u["id"] == body.Subject.ID {
+					m.refID, m.refName, found = u["id"], u["name"], true
+				}
+			}
+			if !found {
+				fail(w, http.StatusNotFound, "user_not_found")
+				return
+			}
+		case "identity":
+			var found bool
+			for _, i := range identities {
+				if i["id"] == body.Subject.ID {
+					m.refID, m.refName, found = i["id"], i["name"], true
+				}
+			}
+			if !found {
+				fail(w, http.StatusNotFound, "identity_not_found")
+				return
+			}
+		}
+		memberN++
+		m.id = fmt.Sprintf("m-%d", memberN)
+		g.members = append(g.members, m)
+		writeJSON(w, http.StatusCreated, memberJSON(m))
+	}))
+	mux.HandleFunc("DELETE /api/v1/groups/{id}/members/{memberId}", authed(func(w http.ResponseWriter, r *http.Request) {
+		g := findGroup(r.PathValue("id"))
+		if g == nil {
+			fail(w, http.StatusNotFound, "group_not_found")
+			return
+		}
+		for k, m := range g.members {
+			if m.id == r.PathValue("memberId") {
+				g.members = append(g.members[:k], g.members[k+1:]...)
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		fail(w, http.StatusNotFound, "membership_not_found")
+	}))
+	mux.HandleFunc("GET /api/v1/identities", authed(func(w http.ResponseWriter, _ *http.Request) {
+		list := make([]map[string]any, 0, len(identities))
+		for _, i := range identities {
+			list = append(list, map[string]any{"id": i["id"], "name": i["name"], "clientId": "c-" + i["id"],
+				"allowPatterns": []string{}, "lastLoginAt": nil, "createdAt": "2026-09-01T00:00:00.000Z", "updatedAt": "2026-09-01T00:00:00.000Z"})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"identities": list})
+	}))
+	mux.HandleFunc("GET /api/v1/users", authed(func(w http.ResponseWriter, r *http.Request) {
+		search := r.URL.Query().Get("search")
+		list := []map[string]any{}
+		for _, u := range users {
+			if strings.EqualFold(u["email"], search) {
+				list = append(list, map[string]any{"id": u["id"], "email": u["email"]})
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"users": list, "nextCursor": nil})
 	}))
 
 	srv := httptest.NewServer(mux)
@@ -267,5 +353,69 @@ func TestGroupsCreateAndUpdate(t *testing.T) {
 	}
 	if _, err := run(t, "", "groups", "update", "ops", "--role", "boss"); err == nil || !strings.Contains(err.Error(), "--role must be admin, member or none") {
 		t.Fatalf("bad role on update: %v", err)
+	}
+}
+
+func TestGroupsAddAndRemove(t *testing.T) {
+	srv := groupsServer(t)
+	isolate(t)
+	if err := config.Save(config.Config{Server: srv.URL, Token: "tok-1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := run(t, "", "groups", "add", "platform"); err == nil || !strings.Contains(err.Error(), "give at least one --user or --identity") {
+		t.Fatalf("add with nothing: %v", err)
+	}
+	out, err := run(t, "", "groups", "add", "platform", "--user", "dana@example.com", "--identity", "jellyfin")
+	if err != nil || !strings.Contains(out, "added dana@example.com, jellyfin to platform") {
+		t.Fatalf("add: %v %q", err, out)
+	}
+	if _, err := run(t, "", "groups", "add", "platform", "--user", "ghost@example.com"); err == nil || !strings.Contains(err.Error(), `no user with email "ghost@example.com"`) {
+		t.Fatalf("unknown user: %v", err)
+	}
+	if _, err := run(t, "", "groups", "add", "platform", "--user", "not-an-email"); err == nil || !strings.Contains(err.Error(), "--user must be an email or id") {
+		t.Fatalf("bad user ref: %v", err)
+	}
+
+	out, err = run(t, "", "groups", "show", "platform", "-o", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	if members, _ := got["members"].([]any); len(members) != 3 {
+		t.Fatalf("expected 3 members after add: %v", got["members"])
+	}
+
+	if _, err := run(t, "", "groups", "remove", "platform", "--identity", "jellyfin"); err == nil || !strings.Contains(err.Error(), "--yes") {
+		t.Fatalf("remove without confirmation: %v", err)
+	}
+	out, err = run(t, "", "groups", "remove", "platform", "--identity", "jellyfin", "--yes")
+	if err != nil || !strings.Contains(out, "removed jellyfin from platform") {
+		t.Fatalf("remove: %v %q", err, out)
+	}
+	if _, err := run(t, "", "groups", "remove", "platform", "--identity", "jellyfin", "-y"); err == nil || !strings.Contains(err.Error(), "is not a member of platform") {
+		t.Fatalf("remove non-member: %v", err)
+	}
+}
+
+func TestGroupsRm(t *testing.T) {
+	srv := groupsServer(t)
+	isolate(t)
+	if err := config.Save(config.Config{Server: srv.URL, Token: "tok-1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := run(t, "", "groups", "rm", "platform"); err == nil || !strings.Contains(err.Error(), "--yes") {
+		t.Fatalf("rm without confirmation: %v", err)
+	}
+	out, err := run(t, "", "groups", "rm", "platform", "--yes")
+	if err != nil || !strings.Contains(out, "This removes platform's access from:") || !strings.Contains(out, "homelab") || !strings.Contains(out, "deleted platform") {
+		t.Fatalf("rm: %v\n%s", err, out)
+	}
+	if _, err := run(t, "", "groups", "show", "platform"); err == nil || !strings.Contains(err.Error(), `no group "platform"`) {
+		t.Fatalf("group still exists: %v", err)
 	}
 }
