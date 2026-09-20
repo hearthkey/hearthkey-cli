@@ -1,0 +1,57 @@
+package cmd
+
+import (
+	"fmt"
+
+	"github.com/spf13/cobra"
+
+	"github.com/hearthkey/hearthkey-cli/internal/api"
+	"github.com/hearthkey/hearthkey-cli/internal/ui"
+)
+
+func newInstanceShowCmd(g *globals) *cobra.Command {
+	return &cobra.Command{
+		Use:   "show",
+		Short: "Show instance-wide settings and counts",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			client, err := g.client(cmd.Context())
+			if err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			st, err := client.Status(ctx)
+			if err != nil {
+				return err
+			}
+			settings, err := client.InstanceSettings(ctx)
+			if err != nil {
+				return err
+			}
+			privileges, err := client.ListInstancePrivileges(ctx, "", "")
+			if err != nil {
+				return err
+			}
+			users, err := client.ListUsers(ctx, api.ListUsersFilter{})
+			if err != nil {
+				return err
+			}
+			if g.json() {
+				return ui.JSON(cmd.OutOrStdout(), map[string]any{
+					"status": st, "settings": settings, "privileges": privileges,
+				})
+			}
+			_, _ = fmt.Fprint(cmd.OutOrStdout(), ui.KeyValues([][2]string{
+				{"instance id", settings.ID},
+				{"public url", publicURLColumn(st)},
+				{"mail", mailColumn(st)},
+				{"passkeys", passkeysColumn(st)},
+				{"require-mfa", settings.RequireMfa},
+				{"hidden-roles", hiddenRolesColumn(settings.HiddenBuiltInRoles)},
+				{"may create projects", mayCreateProjectsColumn(privileges)},
+				{"users", userCountsColumn(users)},
+			}))
+			return nil
+		},
+	}
+}
