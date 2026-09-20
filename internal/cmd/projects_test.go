@@ -1,0 +1,425 @@
+package cmd
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/hearthkey/hearthkey-cli/internal/config"
+)
+
+// fakeEnv is one environment of a fakeProject.
+type fakeEnv struct {
+	id, slug, name string
+	position       int
+}
+
+// fakeProject is one project in projectsServer's in-memory catalog.
+type fakeProject struct {
+	id, slug, name, description string
+	enforceMfa                  bool
+	envs                        []fakeEnv
+	roles                       []string
+	viaGroups                   []string
+	isMember                    bool
+	deleted                     bool
+	createdAt                   string
+}
+
+// pstore is projectsServer's contents: every project on the instance, and
+// whether the next create is refused.
+type pstore struct {
+	projects   []*fakeProject
+	denyCreate bool
+}
+
+func (s *pstore) find(ref string) *fakeProject {
+	for _, p := range s.projects {
+		if p.slug == ref || p.id == ref {
+			return p
+		}
+	}
+	return nil
+}
+
+func (p *fakeProject) row(all bool) map[string]any {
+	envs := make([]map[string]any, len(p.envs))
+	for i, e := range p.envs {
+		envs[i] = map[string]any{"id": e.id, "name": e.name, "slug": e.slug, "position": e.position,
+			"createdAt": p.createdAt, "updatedAt": p.createdAt}
+	}
+	roles := p.roles
+	if all && !p.isMember {
+		roles = []string{}
+	}
+	var deletedAt any
+	if p.deleted {
+		deletedAt = "2026-09-19T12:00:00.000Z"
+	}
+	return map[string]any{
+		"id": p.id, "name": p.name, "slug": p.slug, "description": p.description,
+		"enforceMfa": p.enforceMfa, "environments": envs, "roles": roles, "viaGroups": p.viaGroups,
+		"isMember": p.isMember, "deletedAt": deletedAt, "createdAt": p.createdAt, "updatedAt": p.createdAt,
+	}
+}
+
+// projectsServer is a small in-memory projects API: one project, homelab,
+// with dev and prod, that the caller belongs to as admin.
+func projectsServer(t *testing.T) (*httptest.Server, *pstore) {
+	t.Helper()
+	st := &pstore{projects: []*fakeProject{{
+		id: "p-homelab", slug: "homelab", name: "Homelab", description: "",
+		envs:      []fakeEnv{{"e-dev", "dev", "Development", 1}, {"e-prod", "prod", "Production", 2}},
+		roles:     []string{"admin"},
+		isMember:  true,
+		createdAt: "2026-09-07T12:00:00.000Z",
+	}}}
+	n := 0
+	writeJSON := func(w http.ResponseWriter, status int, v any) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(v)
+	}
+	fail := func(w http.ResponseWriter, status int, code string, params map[string]any) {
+		body := map[string]any{"code": code, "message": code}
+		if params != nil {
+			body["params"] = params
+		}
+		writeJSON(w, status, map[string]any{"error": body})
+	}
+	authed := func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Header.Get("Authorization") != "Bearer tok-1" {
+			fail(w, http.StatusUnauthorized, "unauthorized", nil)
+			return false
+		}
+		return true
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/projects", func(w http.ResponseWriter, r *http.Request) {
+		if !authed(w, r) {
+			return
+		}
+		all := r.URL.Query().Get("all") == "true"
+		list := []map[string]any{}
+		for _, p := range st.projects {
+			if !all && (!p.isMember || p.deleted) {
+				continue
+			}
+			list = append(list, p.row(all))
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"projects": list, "nextCursor": nil})
+	})
+	mux.HandleFunc("POST /api/v1/projects", func(w http.ResponseWriter, r *http.Request) {
+		if !authed(w, r) {
+			return
+		}
+		if st.denyCreate {
+			fail(w, http.StatusForbidden, "permission_denied", map[string]any{"subject": "project", "action": "create"})
+			return
+		}
+		var body struct {
+			Name             string `json:"name"`
+			Slug             string `json:"slug"`
+			Description      string `json:"description"`
+			Environments     []struct{ Name, Slug string }
+			EnvironmentsFrom string `json:"environmentsFrom"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		slug := body.Slug
+		if slug == "" {
+			slug = strings.ToLower(strings.ReplaceAll(body.Name, " ", "-"))
+		}
+		for _, p := range st.projects {
+			if p.slug == slug {
+				fail(w, http.StatusConflict, "project_slug_taken", nil)
+				return
+			}
+		}
+		n++
+		var envs []fakeEnv
+		switch {
+		case body.EnvironmentsFrom != "":
+			from := st.find(body.EnvironmentsFrom)
+			if from == nil {
+				fail(w, http.StatusNotFound, "project_not_found", nil)
+				return
+			}
+			envs = append(envs, from.envs...)
+		case len(body.Environments) > 0:
+			for i, e := range body.Environments {
+				envs = append(envs, fakeEnv{"e-" + e.Slug, e.Slug, e.Name, i + 1})
+			}
+		default:
+			envs = []fakeEnv{{"e-dev", "dev", "Development", 1}, {"e-staging", "staging", "Staging", 2}, {"e-prod", "prod", "Production", 3}}
+		}
+		p := &fakeProject{
+			id: "p-" + strconv.Itoa(n), slug: slug, name: body.Name, description: body.Description,
+			envs: envs, roles: []string{"admin"}, isMember: true, createdAt: "2026-09-20T12:00:00.000Z",
+		}
+		st.projects = append(st.projects, p)
+		writeJSON(w, http.StatusCreated, p.row(false))
+	})
+	mux.HandleFunc("GET /api/v1/projects/{project}", func(w http.ResponseWriter, r *http.Request) {
+		if !authed(w, r) {
+			return
+		}
+		p := st.find(r.PathValue("project"))
+		if p == nil || (!p.isMember && r.URL.Query().Get("all") != "true") {
+			fail(w, http.StatusNotFound, "project_not_found", nil)
+			return
+		}
+		writeJSON(w, http.StatusOK, p.row(false))
+	})
+	mux.HandleFunc("PATCH /api/v1/projects/{project}", func(w http.ResponseWriter, r *http.Request) {
+		if !authed(w, r) {
+			return
+		}
+		p := st.find(r.PathValue("project"))
+		if p == nil {
+			fail(w, http.StatusNotFound, "project_not_found", nil)
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if len(body) == 0 {
+			fail(w, http.StatusBadRequest, "nothing_to_change", nil)
+			return
+		}
+		if v, ok := body["name"].(string); ok {
+			p.name = v
+		}
+		if v, ok := body["slug"].(string); ok {
+			p.slug = v
+		}
+		if v, ok := body["description"].(string); ok {
+			p.description = v
+		}
+		if v, ok := body["enforceMfa"].(bool); ok {
+			p.enforceMfa = v
+		}
+		writeJSON(w, http.StatusOK, p.row(false))
+	})
+	mux.HandleFunc("DELETE /api/v1/projects/{project}", func(w http.ResponseWriter, r *http.Request) {
+		if !authed(w, r) {
+			return
+		}
+		p := st.find(r.PathValue("project"))
+		if p == nil {
+			fail(w, http.StatusNotFound, "project_not_found", nil)
+			return
+		}
+		if r.URL.Query().Get("confirm") != p.slug {
+			fail(w, http.StatusBadRequest, "confirmation_mismatch", nil)
+			return
+		}
+		p.deleted = true
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /api/v1/projects/{rest...}", func(w http.ResponseWriter, r *http.Request) {
+		if !authed(w, r) {
+			return
+		}
+		ref, action, ok := strings.Cut(r.PathValue("rest"), ":")
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		p := st.find(ref)
+		switch action {
+		case "join":
+			if p == nil {
+				fail(w, http.StatusNotFound, "project_not_found", nil)
+				return
+			}
+			p.isMember = true
+			p.roles = []string{"admin"}
+			w.WriteHeader(http.StatusNoContent)
+		case "leave":
+			if p == nil {
+				fail(w, http.StatusNotFound, "project_not_found", nil)
+				return
+			}
+			p.isMember = false
+			w.WriteHeader(http.StatusNoContent)
+		case "restore":
+			if p == nil || !p.deleted {
+				fail(w, http.StatusNotFound, "project_not_found", nil)
+				return
+			}
+			var body struct{ Slug string }
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body.Slug != "" {
+				p.slug = body.Slug
+			}
+			p.deleted = false
+			writeJSON(w, http.StatusOK, p.row(false))
+		case "purge":
+			if p == nil || !p.deleted {
+				fail(w, http.StatusNotFound, "project_not_found", nil)
+				return
+			}
+			if r.URL.Query().Get("confirm") != p.slug {
+				fail(w, http.StatusBadRequest, "confirmation_mismatch", nil)
+				return
+			}
+			for i, q := range st.projects {
+				if q == p {
+					st.projects = append(st.projects[:i], st.projects[i+1:]...)
+					break
+				}
+			}
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv, st
+}
+
+func TestProjectsCommands(t *testing.T) {
+	srv, st := projectsServer(t)
+	isolate(t)
+	loginAs(t, srv.URL, "tok-1")
+
+	// list: the default project (from the user config) is marked with "*".
+	if err := config.Save(config.Config{Server: srv.URL, Project: "homelab"}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := run(t, "", "projects")
+	if err != nil || !columnsInOrder(out, "SLUG", "NAME", "YOUR ROLES", "ENVIRONMENTS", "CREATED") ||
+		!columnsInOrder(out, "homelab *", "Homelab", "admin", "dev, prod", "2026-09-07") || !strings.Contains(out, "* default project") {
+		t.Fatalf("list: %v\n%s", err, out)
+	}
+
+	// create: environments in order, --use records it as the default, and
+	// the two notes about admin and default land on one line.
+	out, err = run(t, "", "projects", "create", "Billing service", "--env", "dev", "--env", "prod=Production", "--use")
+	if err != nil || !strings.Contains(out, "created project billing-service (Billing service) with environments dev, prod") ||
+		!strings.Contains(out, "You are its admin. It is now your default project.") {
+		t.Fatalf("create: %v\n%s", err, out)
+	}
+	cfg, err := config.Load()
+	if err != nil || cfg.Project != "billing-service" || cfg.ProjectID != "p-1" {
+		t.Fatalf("create --use: %+v %v", cfg, err)
+	}
+	if _, err := run(t, "", "projects", "create", "Billing service"); err == nil || !strings.Contains(err.Error(), "project_slug_taken") {
+		t.Fatalf("duplicate: %v", err)
+	}
+	if _, err := run(t, "", "projects", "create", "x", "--env", "dev", "--envs-from", "homelab"); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Fatalf("both env sources: %v", err)
+	}
+	out, err = run(t, "", "projects", "create", "Platform", "--envs-from", "homelab", "-o", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec map[string]any
+	if err := json.Unmarshal([]byte(out), &rec); err != nil || len(rec["environments"].([]any)) != 2 {
+		t.Fatalf("envs-from json: %v %q", err, out)
+	}
+	// A member without the instance permission is told who to ask.
+	st.denyCreate = true
+	if _, err := run(t, "", "projects", "create", "Nope"); err == nil || !strings.Contains(err.Error(), "Creating projects needs an instance admin") {
+		t.Fatalf("permission denied: %v", err)
+	}
+	st.denyCreate = false
+
+	// show: defaults to the resolved project when PROJECT is omitted.
+	out, err = run(t, "", "projects", "show", "homelab")
+	if err != nil || !strings.Contains(out, "dev, prod") || !strings.Contains(out, "admin") {
+		t.Fatalf("show: %v\n%s", err, out)
+	}
+	if _, err := run(t, "", "projects", "show", "nope"); err == nil || !strings.Contains(err.Error(), "project_not_found") {
+		t.Fatalf("show missing: %v", err)
+	}
+
+	// use: writes the id beside the slug, and refuses an unknown environment.
+	out, err = run(t, "", "projects", "use", "homelab", "--env", "prod")
+	if err != nil || !strings.Contains(out, "homelab is now the default project and prod the default environment") {
+		t.Fatalf("use: %v %q", err, out)
+	}
+	cfg, err = config.Load()
+	if err != nil || cfg.Project != "homelab" || cfg.ProjectID != "p-homelab" || cfg.Environment != "prod" {
+		t.Fatalf("use config: %+v %v", cfg, err)
+	}
+	if _, err := run(t, "", "projects", "use", "homelab", "--env", "nope"); err == nil || !strings.Contains(err.Error(), `no environment "nope"`) {
+		t.Fatalf("use bad env: %v", err)
+	}
+
+	// update: renaming the slug prints the .hearthkey.json reminder.
+	out, err = run(t, "", "projects", "update", "homelab", "--description", "Home lab services")
+	if err != nil || !strings.Contains(out, "updated homelab") || strings.Contains(out, "still resolve") {
+		t.Fatalf("update description: %v\n%s", err, out)
+	}
+	out, err = run(t, "", "projects", "update", "homelab", "--slug", "home")
+	if err != nil || !strings.Contains(out, "updated home") || !strings.Contains(out, "keep the project's id beside the slug") {
+		t.Fatalf("update slug: %v\n%s", err, out)
+	}
+	if _, err := run(t, "", "projects", "update", "home"); err == nil || !strings.Contains(err.Error(), "nothing to change") {
+		t.Fatalf("update nothing: %v", err)
+	}
+
+	// leave: asks first unless --yes.
+	if _, err := run(t, "", "projects", "leave", "billing-service"); err == nil || !strings.Contains(err.Error(), "--yes") {
+		t.Fatalf("leave without confirmation: %v", err)
+	}
+	out, err = run(t, "", "projects", "leave", "billing-service", "-y")
+	if err != nil || !strings.Contains(out, "left billing-service") {
+		t.Fatalf("leave: %v %q", err, out)
+	}
+
+	// rm needs --confirm, not just -y, and the slug must match.
+	if _, err := run(t, "", "projects", "rm", "home"); err == nil || !strings.Contains(err.Error(), "confirm") {
+		t.Fatalf("rm without confirm: %v", err)
+	}
+	if _, err := run(t, "", "projects", "rm", "home", "--confirm", "wrong"); err == nil || !strings.Contains(err.Error(), "confirmation_mismatch") {
+		t.Fatalf("rm wrong confirm: %v", err)
+	}
+	out, err = run(t, "", "projects", "rm", "home", "--confirm", "home")
+	if err != nil || !strings.Contains(out, "deleted home") {
+		t.Fatalf("rm: %v %q", err, out)
+	}
+
+	// --all lists deleted projects too, with a MEMBER column, and restore
+	// brings one back (optionally onto a new slug).
+	out, err = run(t, "", "projects", "list", "--all")
+	if err != nil || !columnsInOrder(out, "SLUG", "NAME", "YOUR ROLES", "ENVIRONMENTS", "MEMBER", "DELETED", "CREATED") ||
+		!columnsInOrder(out, "home", "yes", "2026-09-19") {
+		t.Fatalf("list --all: %v\n%s", err, out)
+	}
+	out, err = run(t, "", "projects", "restore", "home", "--slug", "homelab-2")
+	if err != nil || !strings.Contains(out, "restored homelab-2") {
+		t.Fatalf("restore: %v %q", err, out)
+	}
+	if _, err := run(t, "", "projects", "restore", "homelab-2"); err == nil || !strings.Contains(err.Error(), "project_not_found") {
+		t.Fatalf("restore not deleted: %v", err)
+	}
+
+	// purge only works on a deleted project and needs the matching slug.
+	if _, err := run(t, "", "projects", "purge", "homelab-2", "--confirm", "homelab-2"); err == nil || !strings.Contains(err.Error(), "project_not_found") {
+		t.Fatalf("purge live project: %v", err)
+	}
+	if _, err := run(t, "", "projects", "rm", "homelab-2", "--confirm", "homelab-2"); err != nil {
+		t.Fatal(err)
+	}
+	out, err = run(t, "", "projects", "purge", "homelab-2", "--confirm", "homelab-2")
+	if err != nil || !strings.Contains(out, "purged homelab-2") {
+		t.Fatalf("purge: %v %q", err, out)
+	}
+
+	// join: an instance admin joining a project explains itself before asking.
+	if _, err := run(t, "", "projects", "join", "platform"); err == nil || !strings.Contains(err.Error(), "--yes") {
+		t.Fatalf("join without confirmation: %v", err)
+	}
+	out, err = run(t, "", "projects", "join", "platform", "-y")
+	if err != nil || !strings.Contains(out, "joined platform as admin") {
+		t.Fatalf("join: %v %q", err, out)
+	}
+	if _, err := run(t, "", "projects", "join", "nope", "-y"); err == nil || !strings.Contains(err.Error(), "project_not_found") {
+		t.Fatalf("join missing: %v", err)
+	}
+}

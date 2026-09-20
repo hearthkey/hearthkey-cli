@@ -36,17 +36,141 @@ type Project struct {
 	UpdatedAt    time.Time     `json:"updatedAt"`
 }
 
-// ListProjects returns the projects the caller is a member of, following
-// the cursor until the server has no more pages.
-func (c *Client) ListProjects(ctx context.Context) ([]Project, error) {
+// ListProjects returns the caller's projects, following the cursor until
+// the server has no more pages. With all, every project on the instance is
+// returned instead, including deleted ones, and a project the caller does
+// not belong to comes back with no roles.
+func (c *Client) ListProjects(ctx context.Context, all bool) ([]Project, error) {
 	return pages(func(cursor string) ([]Project, string, error) {
+		q := listQuery(cursor)
+		if all {
+			q.Set("all", "true")
+		}
 		var page struct {
 			Projects   []Project `json:"projects"`
 			NextCursor string    `json:"nextCursor"`
 		}
-		err := c.do(ctx, http.MethodGet, "/api/v1/projects?"+listQuery(cursor).Encode(), nil, &page)
+		err := c.do(ctx, http.MethodGet, "/api/v1/projects?"+q.Encode(), nil, &page)
 		return page.Projects, page.NextCursor, err
 	})
+}
+
+// ProjectCreate is what POST /projects accepts. Slug is optional: the server
+// derives it from Name when it is empty. Environments and EnvironmentsFrom
+// are mutually exclusive; with neither, the server's own defaults apply.
+type ProjectCreate struct {
+	Name             string
+	Slug             string
+	Description      string
+	Environments     []EnvironmentCreate
+	EnvironmentsFrom string
+}
+
+// EnvironmentCreate is one environment named in a ProjectCreate.
+type EnvironmentCreate struct {
+	Name string
+	Slug string
+}
+
+func (r ProjectCreate) body() map[string]any {
+	body := map[string]any{"name": r.Name}
+	if r.Slug != "" {
+		body["slug"] = r.Slug
+	}
+	if r.Description != "" {
+		body["description"] = r.Description
+	}
+	switch {
+	case r.EnvironmentsFrom != "":
+		body["environmentsFrom"] = r.EnvironmentsFrom
+	case r.Environments != nil:
+		envs := make([]map[string]string, 0, len(r.Environments))
+		for _, e := range r.Environments {
+			envs = append(envs, map[string]string{"name": e.Name, "slug": e.Slug})
+		}
+		body["environments"] = envs
+	}
+	return body
+}
+
+// CreateProject creates a project, needing the instance permission to do so.
+func (c *Client) CreateProject(ctx context.Context, req ProjectCreate) (Project, error) {
+	var p Project
+	err := c.do(ctx, http.MethodPost, "/api/v1/projects", req.body(), &p)
+	return p, err
+}
+
+// GetProject returns one project, by id or slug.
+func (c *Client) GetProject(ctx context.Context, project string) (Project, error) {
+	var p Project
+	err := c.do(ctx, http.MethodGet, "/api/v1/projects/"+url.PathEscape(project), nil, &p)
+	return p, err
+}
+
+// ProjectPatch is a project update: a nil field leaves it alone.
+type ProjectPatch struct {
+	Name        *string
+	Slug        *string
+	Description *string
+	EnforceMfa  *bool
+}
+
+func (p ProjectPatch) body() map[string]any {
+	body := map[string]any{}
+	if p.Name != nil {
+		body["name"] = *p.Name
+	}
+	if p.Slug != nil {
+		body["slug"] = *p.Slug
+	}
+	if p.Description != nil {
+		body["description"] = *p.Description
+	}
+	if p.EnforceMfa != nil {
+		body["enforceMfa"] = *p.EnforceMfa
+	}
+	return body
+}
+
+// UpdateProject changes any of a project's name, slug, description or
+// enforceMfa.
+func (c *Client) UpdateProject(ctx context.Context, project string, patch ProjectPatch) (Project, error) {
+	var p Project
+	err := c.do(ctx, http.MethodPatch, "/api/v1/projects/"+url.PathEscape(project), patch.body(), &p)
+	return p, err
+}
+
+// DeleteProject soft-deletes a project; confirm must equal its slug.
+func (c *Client) DeleteProject(ctx context.Context, project, confirm string) error {
+	return c.do(ctx, http.MethodDelete, "/api/v1/projects/"+url.PathEscape(project)+"?confirm="+url.QueryEscape(confirm), nil, nil)
+}
+
+// PurgeProject destroys a deleted project's ciphertext; confirm must equal
+// its slug.
+func (c *Client) PurgeProject(ctx context.Context, project, confirm string) error {
+	return c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(project)+":purge?confirm="+url.QueryEscape(confirm), nil, nil)
+}
+
+// JoinProject makes the caller, an instance admin, an admin of project.
+func (c *Client) JoinProject(ctx context.Context, project string) error {
+	return c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(project)+":join", nil, nil)
+}
+
+// LeaveProject removes the caller's own membership.
+func (c *Client) LeaveProject(ctx context.Context, project string) error {
+	return c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(project)+":leave", nil, nil)
+}
+
+// RestoreProject undeletes a project, optionally onto a new slug when the
+// old one has been taken since.
+func (c *Client) RestoreProject(ctx context.Context, project, newSlug string) (Project, error) {
+	var in any
+	if newSlug != "" {
+		in = map[string]string{"slug": newSlug}
+	}
+	var p Project
+	err := c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(project)+":restore", in, &p)
+	return p, err
 }
 
 // ListEnvironments returns one project's environments in position order.

@@ -1,0 +1,107 @@
+package cmd
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/hearthkey/hearthkey-cli/internal/api"
+	"github.com/hearthkey/hearthkey-cli/internal/ui"
+)
+
+func newProjectsCreateCmd(g *globals) *cobra.Command {
+	var slug, description, envsFrom string
+	var envFlags []string
+	var use bool
+	cmd := &cobra.Command{
+		Use:   "create NAME [--slug SLUG] [--description TEXT] [--env SLUG[=NAME]]... [--envs-from PROJECT] [--use]",
+		Short: "Create a project",
+		Long: `Creates a project with the given environments, dev, staging and prod by
+default, or, with --envs-from, another project's environment slugs, names
+and order. Needs the instance permission to create projects: instance
+admins have it, and anyone an admin has granted it with "hk instance grant".`,
+		Example: `  hk projects create "Billing service" --env dev --env prod=Production --use`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(envFlags) > 0 && envsFrom != "" {
+				return errors.New("give --env or --envs-from, not both")
+			}
+			req := api.ProjectCreate{Name: args[0], Slug: slug, Description: description, EnvironmentsFrom: envsFrom}
+			for _, raw := range envFlags {
+				e, err := parseEnvFlag(raw)
+				if err != nil {
+					return err
+				}
+				req.Environments = append(req.Environments, e)
+			}
+			client, err := g.client(cmd.Context())
+			if err != nil {
+				return err
+			}
+			p, err := client.CreateProject(cmd.Context(), req)
+			if err != nil {
+				return projectCreatePermissionHint(err)
+			}
+			if use {
+				if err := g.useProject(p, "", false); err != nil {
+					return err
+				}
+			}
+			if g.json() {
+				return ui.JSON(cmd.OutOrStdout(), p)
+			}
+			out := cmd.OutOrStdout()
+			ui.Successf(out, "created project %s (%s) with environments %s", p.Slug, p.Name, strings.Join(envSlugs(p.Environments), ", "))
+			var notes []string
+			if slices.Contains(p.Roles, "admin") {
+				notes = append(notes, "You are its admin.")
+			}
+			if use {
+				notes = append(notes, "It is now your default project.")
+			}
+			if len(notes) > 0 {
+				_, _ = fmt.Fprintln(out, strings.Join(notes, " "))
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&slug, "slug", "", "URL-safe slug (defaults to the name, lowercased and hyphenated)")
+	cmd.Flags().StringVar(&description, "description", "", "description")
+	cmd.Flags().StringArrayVar(&envFlags, "env", nil, "environment to create, SLUG or SLUG=NAME (repeatable, in order; replaces the default dev, staging, prod)")
+	cmd.Flags().StringVar(&envsFrom, "envs-from", "", "copy another project's environment slugs, names and order, instead of --env")
+	cmd.Flags().BoolVar(&use, "use", false, "make the new project the default, as \"hk projects use\" would")
+	return cmd
+}
+
+// parseEnvFlag reads one --env value: SLUG or SLUG=NAME. The name defaults
+// to the slug.
+func parseEnvFlag(raw string) (api.EnvironmentCreate, error) {
+	slug, name, found := strings.Cut(raw, "=")
+	if slug == "" {
+		return api.EnvironmentCreate{}, fmt.Errorf("--env %q: give a slug, as in dev or dev=Development", raw)
+	}
+	if !found || name == "" {
+		name = slug
+	}
+	return api.EnvironmentCreate{Slug: slug, Name: name}, nil
+}
+
+// projectCreatePermissionHint adds who to ask to the server's refusal, so a
+// member without the instance permission to create projects is not left to
+// guess.
+func projectCreatePermissionHint(err error) error {
+	var apiErr *api.Error
+	if !errors.As(err, &apiErr) || apiErr.Code != "permission_denied" {
+		return err
+	}
+	if subj, _ := apiErr.Params["subject"].(string); subj != "project" {
+		return err
+	}
+	if act, _ := apiErr.Params["action"].(string); act != "create" {
+		return err
+	}
+	return fmt.Errorf("%w\n  Creating projects needs an instance admin, or the project-create privilege from one", err)
+}
