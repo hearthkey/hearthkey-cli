@@ -93,6 +93,18 @@ hk instance set require-mfa everyone --yes
 hk instance grant --user dana@example.com project-create --for 7d
 hk instance privileges
 
+hk roles                                      # the project's roles, built-in ones marked, hidden ones flagged
+hk roles show jellyfin-operator               # its rules as a table; --json prints the document alone
+hk roles create jellyfin-operator --edit      # write the rules in $EDITOR; --file and --from also start one
+hk roles hide viewer                          # stop offering a built-in role in this project
+hk members                                    # who is in the project, with roles, privileges and how they got them
+hk members add --user dana@example.com --role developer --for 4h
+hk members grant --identity jellyfin shared-tz --read /shared/TZ --env prod   # one rule of their own
+hk members privileges --identity jellyfin     # the rules granted to them alone
+hk members revoke --identity jellyfin shared-tz -y
+hk access check --user sam@example.com --action readValue prod:/jellyfin/DB_ROOT_PASSWORD  # exits 0, 1 or 2
+hk access list --user sam@example.com         # every rule they have, and where each one comes from
+
 hk run --path /jellyfin --path /shared -- /jellyfin/jellyfin    # exec with DB_PASSWORD, API_KEY, TZ in the environment
 hk run --path /jellyfin -r -- docker compose up -d jellyfin     # or wrap whatever reads the environment
 hk export --path /jellyfin -r --output /run/hearthkey/jellyfin.env  # dotenv file, mode 0600, replaced atomically
@@ -125,6 +137,14 @@ Nothing guesses an environment: a command that needs one and finds none fails wi
 An address is a folder path and a key joined by `/`, with or without the leading slash: `jellyfin/DB_PASSWORD`, `/jellyfin/db/PASSWORD`, or `TZ` for the root folder. `secrets set` writes into a folder that exists; a missing one fails with `folder_not_found` naming the first missing level, and `--create-folders` makes them on the way. `secrets mv` moves a secret into a different folder, keeping its key; a `NEW_ADDRESS` that also renames the key is refused, since that is a delete and a set, and `mv` never creates the destination folder. `--path` selects one folder, `-r` adds everything beneath it; `secrets list`, `run` and `export` take `--path` repeatably, `secrets diff` takes one.
 
 `login` goes through the browser like a device flow: it prints a link to the web UI and an eight-letter code, you open the link yourself (the CLI never launches a browser, so the code stays in front of you to copy), log in there, type the code to approve the terminal, and the CLI continues on its own. The code is never part of the link, so a link someone else sends you approves nothing; the page also shows where and when the request started. The CLI collects its session by polling the server; the browser never holds the token. `init` uses the same flow on a server with no users yet; the web UI shows the account form first. `init --email` and `login --email`, with `--password-stdin` (or `--password`, which shows in the process list), take a password directly for headless installs. Login remembers the server it used, so `--server` is only needed once.
+
+## Who may do what
+
+Access in a project is roles plus privileges. A role is a named list of rules — on a subject (`secrets`, `secret-folders`, `environments`, `member`, `identity`, `groups`, `role`, `project`) these actions are allowed, or forbidden, wherever the conditions hold — and forbid wins over allow whichever role a rule came from. Every project has the built-in `admin`, `member` (which the web UI calls developer, so `--role developer` is accepted for it), `viewer` and `no-access`. Built-in roles cannot be edited, only hidden: `hk roles hide viewer` stops offering it in this project, memberships that hold it keep it, and a role the instance hides shows as `hidden (instance)` and cannot be shown again from here. Custom roles are JSON documents: `hk roles create SLUG --file rules.json`, `--from` another role, or `--edit` to write them in `$EDITOR`, which reopens the document with the server's reason as a comment at the top when it refuses it. `hk roles show ROLE --json` prints the document alone, ready to pipe back into `--file -`.
+
+`hk members` gives a user, an identity or a group roles in the project, each optionally temporary with `--for 4h`. Beside their roles, a member can hold additional privileges of their own: `hk members grant --identity jellyfin shared-tz --read /shared/TZ --env prod` builds one rule on `secrets`, splitting the glob at its last slash into a folder glob and a key glob, so `/shared/TZ` is that one key and `/shared/**` is everything under `/shared`. `--read` grants `describeSecret` and `readValue`, `--write` adds `create`, `edit` and `delete`, and anything richer goes in with `--file`. Here `--env` is the rule's own condition, not an environment to work in: `hk members` and `hk roles` take `--project` only.
+
+`hk access check` answers one question about one member — may they do this, here — and prints the rules that decided it. It exits 0 when the action is allowed, 1 when it is denied and 2 when it could not ask at all, so a script can gate on it. `hk access list` prints every rule a member has, from their own roles, from the roles a group gives them and from the privileges of both, with where each one came from; a grant that has run out is left out, since it grants nothing, and `hk members privileges` still shows it.
 
 ## Getting secrets into a service
 
