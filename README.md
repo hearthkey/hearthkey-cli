@@ -49,11 +49,13 @@ hk secrets                                    # table of the root folder: paths,
 hk secrets list --path /jellyfin -r           # one folder and everything beneath it
 hk secrets list --path /jellyfin --hide-values     # or: hk config set hide-values true
 hk secrets history jellyfin/DB_PASSWORD       # who wrote each version and when
+hk secrets mv jellyfin/DB_PASSWORD shared/DB_PASSWORD  # a different folder, same key; mv never creates folders
+hk secrets diff staging prod --path /api      # which keys exist and whether their values differ; never prints one
 hk secrets rm jellyfin/DB_PASSWORD --yes
 
-hk identities create jellyfin --allow 'jellyfin/*' --allow shared/TZ   # prints the client id and secret once
-hk identities                                 # table of names, client ids, allow patterns and last logins
-hk identities allow jellyfin 'jellyfin/*' 'shared/*'   # replaces the pattern list
+hk identities create jellyfin                 # prints the client id and secret once; starts with no access
+hk identities                                 # table of names, client ids and last logins
+hk members add --identity jellyfin --role no-access -p homelab  # then grant a project role or a narrower rule
 hk identities rename jellyfin media
 hk identities rotate media --yes              # new client secret; the old one stops working
 hk identities rm media --yes                  # also revokes its tokens
@@ -87,7 +89,7 @@ Secrets live in folders, inside one environment of one project, so every `secret
 
 Nothing guesses an environment: a command that needs one and finds none fails with the project's environments listed. A caller who belongs to no project at all is told to create one. `hk whoami` prints the instance role, how the session signed in, and the project and environment that would be used.
 
-An address is a folder path and a key joined by `/`, with or without the leading slash: `jellyfin/DB_PASSWORD`, `/jellyfin/db/PASSWORD`, or `TZ` for the root folder. `secrets set` writes into a folder that exists; a missing one fails with `folder_not_found` naming the first missing level, and `--create-folders` makes them on the way. `--path` selects one folder, `-r` adds everything beneath it, and both `--path` and `-r` work on `secrets list`, `run` and `export`.
+An address is a folder path and a key joined by `/`, with or without the leading slash: `jellyfin/DB_PASSWORD`, `/jellyfin/db/PASSWORD`, or `TZ` for the root folder. `secrets set` writes into a folder that exists; a missing one fails with `folder_not_found` naming the first missing level, and `--create-folders` makes them on the way. `secrets mv` moves a secret into a different folder, keeping its key; a `NEW_ADDRESS` that also renames the key is refused, since that is a delete and a set, and `mv` never creates the destination folder. `--path` selects one folder, `-r` adds everything beneath it; `secrets list`, `run` and `export` take `--path` repeatably, `secrets diff` takes one.
 
 `login` goes through the browser like a device flow: it prints a link to the web UI and an eight-letter code, you open the link yourself (the CLI never launches a browser, so the code stays in front of you to copy), log in there, type the code to approve the terminal, and the CLI continues on its own. The code is never part of the link, so a link someone else sends you approves nothing; the page also shows where and when the request started. The CLI collects its session by polling the server; the browser never holds the token. `init` uses the same flow on a server with no users yet; the web UI shows the account form first. `init --email` and `login --email`, with `--password-stdin` (or `--password`, which shows in the process list), take a password directly for headless installs. Login remembers the server it used, so `--server` is only needed once.
 
