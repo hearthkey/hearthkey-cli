@@ -11,10 +11,11 @@
 ```
 main.go                 fang.Execute(root)
 internal/cmd/           cobra commands (init, login, logout, whoami, secrets, identities, run, export, status, config, version)
+internal/cmd/context.go which project and environment a command acts in, and how an address is read
 internal/atomicfile/    replace a file's contents with a temp file and rename, at the mode asked for
 internal/export/        secret key → environment variable mapping and the dotenv/json/yaml/ini/shell writers
 internal/api/           HTTP client for the server
-internal/config/        user config (~/.config/hearthkey/config.json) and project config (.hearthkey.json)
+internal/config/        user config (~/.config/hearthkey/config.json) and local config (.hearthkey.json)
 internal/creds/         session tokens: system keyring, else ~/.hearthkey/credentials
 internal/ui/            styles, tables, JSON output
 internal/version/       build info set via -ldflags
@@ -28,10 +29,12 @@ hk login                        # prints a link and a code; approve this termina
 hk whoami                       # who the stored token belongs to and when it expires
 hk logout                       # revoke the stored session and forget it
 hk secrets set jellyfin/DB_PASSWORD           # masked prompt; or pass VALUE, --from-file, or pipe stdin
+hk secrets set jellyfin/db/PASSWORD --create-folders   # makes the folders in the address on the way
 hk secrets get jellyfin/DB_PASSWORD           # the value and nothing else, for $(...)
 hk secrets get jellyfin/DB_PASSWORD --version 1
-hk secrets                                    # table of keys, versions, comments and values
-hk secrets list --prefix jellyfin/ --hide-values   # or: hk config set hide-values true
+hk secrets                                    # table of the root folder: paths, keys, versions, comments, values
+hk secrets list --path /jellyfin -r           # one folder and everything beneath it
+hk secrets list --path /jellyfin --hide-values     # or: hk config set hide-values true
 hk secrets history jellyfin/DB_PASSWORD       # who wrote each version and when
 hk secrets rm jellyfin/DB_PASSWORD --yes
 
@@ -42,26 +45,42 @@ hk identities rename jellyfin media
 hk identities rotate media --yes              # new client secret; the old one stops working
 hk identities rm media --yes                  # also revokes its tokens
 
-hk run --prefix jellyfin/ --prefix shared/ -- /jellyfin/jellyfin   # exec with DB_PASSWORD, API_KEY, TZ in the environment
-hk run --prefix jellyfin/ -- docker compose up -d jellyfin         # or wrap whatever reads the environment
-hk export --prefix jellyfin/ --output /run/hearthkey/jellyfin.env  # dotenv file, mode 0600, replaced atomically
-hk export --prefix dev/ --format shell | source /dev/stdin         # also json, yaml, ini
+hk run --path /jellyfin --path /shared -- /jellyfin/jellyfin    # exec with DB_PASSWORD, API_KEY, TZ in the environment
+hk run --path /jellyfin -r -- docker compose up -d jellyfin     # or wrap whatever reads the environment
+hk export --path /jellyfin -r --output /run/hearthkey/jellyfin.env  # dotenv file, mode 0600, replaced atomically
+hk export --path /dev --format shell | source /dev/stdin        # also json, yaml, ini
 hk status                       # server version, health, whether setup is still needed
 hk status -o json               # every command supports --output json
-hk config set server https://hearthkey.example            # your default server
-hk config set server https://hearthkey.example --project  # this project's server, in .hearthkey.json
+hk config set server https://hearthkey.example          # your default server
+hk config set server https://hearthkey.example --local  # this directory's server, in .hearthkey.json
+hk config set project homelab                           # the project commands act in
+hk config set environment prod --local                  # the environment, beside the code
 hk config show
 hk completion zsh               # shell completions (fang)
 hk man                          # man page (fang)
 ```
 
+## Which project and environment
+
+Secrets live in folders, inside one environment of one project, so every `secrets`, `run` and `export` command acts in a project and an environment. Both are resolved the same way, first match winning:
+
+1. `-p, --project` and `-e, --env`, registered on the commands that use them and not on the root.
+2. `HEARTHKEY_PROJECT` and `HEARTHKEY_ENVIRONMENT`, the way a container is told.
+3. `project` and `environment` in the nearest `.hearthkey.json`, found by walking up from the working directory. The file keeps the project's id beside its slug, so a project someone renames still resolves.
+4. The same keys in the user config (`hk config set project homelab`).
+5. With nothing naming a project and exactly one membership, that project.
+
+Nothing guesses an environment: a command that needs one and finds none fails with the project's environments listed. A caller who belongs to no project at all is told to create one. `hk whoami` prints the instance role, how the session signed in, and the project and environment that would be used.
+
+An address is a folder path and a key joined by `/`, with or without the leading slash: `jellyfin/DB_PASSWORD`, `/jellyfin/db/PASSWORD`, or `TZ` for the root folder. `secrets set` writes into a folder that exists; a missing one fails with `folder_not_found` naming the first missing level, and `--create-folders` makes them on the way. `--path` selects one folder, `-r` adds everything beneath it, and both `--path` and `-r` work on `secrets list`, `run` and `export`.
+
 `login` goes through the browser like a device flow: it prints a link to the web UI and an eight-letter code, you open the link yourself (the CLI never launches a browser, so the code stays in front of you to copy), log in there, type the code to approve the terminal, and the CLI continues on its own. The code is never part of the link, so a link someone else sends you approves nothing; the page also shows where and when the request started. The CLI collects its session by polling the server; the browser never holds the token. `init` uses the same flow on a server with no users yet; the web UI shows the account form first. `init --email` and `login --email`, with `--password-stdin` (or `--password`, which shows in the process list), take a password directly for headless installs. Login remembers the server it used, so `--server` is only needed once.
 
 ## Getting secrets into a service
 
-`hk run` and `hk export` fetch every readable secret under the `--prefix` values in one call and turn each key into an environment variable: the matching prefix is dropped and any remaining `/`, `.` or `-` becomes `_`, so with `--prefix jellyfin/` the key `jellyfin/DB_PASSWORD` is `DB_PASSWORD`. Two keys that would share a name are an error. So is a name that is not a valid variable name (the server's default key policy never produces one, but a relaxed policy or a hostile server can), and a name that would change how the command loads code or runs: `PATH`, `LD_*`, `DYLD_*`, `BASH_ENV`, `ENV`, `IFS`, `PROMPT_COMMAND`, `PYTHONPATH`, `NODE_OPTIONS`, `PERL5OPT`, `JAVA_TOOL_OPTIONS` and their kin. A key the server's own policy flags rather than refuses (a check the operator set to warn) is not saved by `hk secrets set` until it is run again with `--acknowledge-warnings`; the first run prints the findings. A name that belongs to the session rather than the service (`HOME`, `USER`, `LOGNAME`, `SHELL`, `TERM`, `PWD`, `EDITOR`, `MAIL`, `DISPLAY`, `LANG`, `XDG_*`, `LC_*`) is left out with a warning on stderr and everything else is injected; use a prefix, or a different key, if you really mean it. `run` then replaces itself with the command, so signals and the exit code pass straight through and the values never touch a disk; its own credentials (`HEARTHKEY_TOKEN`, `HEARTHKEY_CLIENT_ID`, `HEARTHKEY_CLIENT_SECRET`) are dropped from the command's environment unless `--pass-credentials` is given, for a command that runs `hk` itself. `export` writes the same variables as a file, to stdout or with `--output FILE` (created mode 0600 and swapped in atomically); `--format` picks dotenv, json, yaml, ini or shell.
+`hk run` and `hk export` fetch every readable secret in the `--path` folders of one environment and turn each key into an environment variable: the variable is named by the key alone, whichever folder it came from, with any `.` or `-` turned into `_`. So `/jellyfin/db/PASSWORD` is `PASSWORD` under `--path /jellyfin -r`, the same name it would have under `--path /jellyfin/db`. When two `--path` values supply the same name the later one wins and a warning on stderr names the key; two folders reached by one `-r` have no later path to decide between them, so that clash is an error rather than a coin toss. So is a name that is not a valid variable name (the server's default key policy never produces one, but a relaxed policy or a hostile server can), and a name that would change how the command loads code or runs: `PATH`, `LD_*`, `DYLD_*`, `BASH_ENV`, `ENV`, `IFS`, `PROMPT_COMMAND`, `PYTHONPATH`, `NODE_OPTIONS`, `PERL5OPT`, `JAVA_TOOL_OPTIONS` and their kin. A key the server's own policy flags rather than refuses (a check the operator set to warn) is not saved by `hk secrets set` until it is run again with `--acknowledge-warnings`; the first run prints the findings. A name that belongs to the session rather than the service (`HOME`, `USER`, `LOGNAME`, `SHELL`, `TERM`, `PWD`, `EDITOR`, `MAIL`, `DISPLAY`, `LANG`, `XDG_*`, `LC_*`) is left out with a warning on stderr and everything else is injected; use a different key if you really mean it. `run` then replaces itself with the command, so signals and the exit code pass straight through and the values never touch a disk; its own credentials (`HEARTHKEY_TOKEN`, `HEARTHKEY_CLIENT_ID`, `HEARTHKEY_CLIENT_SECRET`) are dropped from the command's environment unless `--pass-credentials` is given, for a command that runs `hk` itself. `export` writes the same variables as a file, to stdout or with `--output FILE` (created mode 0600 and swapped in atomically); `--format` picks dotenv, json, yaml, ini or shell.
 
-In a container the CLI logs in as a machine identity: set `HEARTHKEY_SERVER`, `HEARTHKEY_CLIENT_ID` and `HEARTHKEY_CLIENT_SECRET` (from `hk identities create`) and every command uses a one-hour token from them instead of a stored session. `HEARTHKEY_TOKEN` still wins when set. Keep the two credentials in the compose project's `.env` (mode 0600) and reference them as `${JELLYFIN_CLIENT_ID}` and `${JELLYFIN_CLIENT_SECRET}` below. If the server's certificate comes from Caddy's internal CA, mount its root certificate into the container and point `SSL_CERT_FILE` at it; the CLI is a Go binary and honours that variable.
+In a container the CLI logs in as a machine identity: set `HEARTHKEY_SERVER`, `HEARTHKEY_PROJECT`, `HEARTHKEY_ENVIRONMENT`, `HEARTHKEY_CLIENT_ID` and `HEARTHKEY_CLIENT_SECRET` (the last two from `hk identities create`) and every command uses a one-hour token from them instead of a stored session, in the project and environment the first two name. `HEARTHKEY_TOKEN` still wins when set. Keep the two credentials in the compose project's `.env` (mode 0600) and reference them as `${JELLYFIN_CLIENT_ID}` and `${JELLYFIN_CLIENT_SECRET}` below. If the server's certificate comes from Caddy's internal CA, mount its root certificate into the container and point `SSL_CERT_FILE` at it; the CLI is a Go binary and honours that variable.
 
 Three ways in, all supported. Pick per service; the derived image is the reference because it is the only one where the values never exist outside the process that uses them.
 
@@ -73,7 +92,7 @@ Two lines on top of the upstream image, restating its entrypoint and command aft
 # jellyfin/Dockerfile
 FROM jellyfin/jellyfin
 COPY --from=src.rnda.dev/hearthkey/hearthkey-cli:latest /hk /usr/local/bin/hk
-ENTRYPOINT ["hk", "run", "--prefix", "jellyfin/", "--prefix", "shared/", "--", "/jellyfin/jellyfin"]
+ENTRYPOINT ["hk", "run", "--path", "/jellyfin", "--path", "/shared", "-r", "--", "/jellyfin/jellyfin"]
 ```
 
 ```yaml
@@ -82,11 +101,13 @@ services:
     build: ./jellyfin
     environment:
       HEARTHKEY_SERVER: https://hearthkey.lan
+      HEARTHKEY_PROJECT: homelab
+      HEARTHKEY_ENVIRONMENT: prod
       HEARTHKEY_CLIENT_ID: ${JELLYFIN_CLIENT_ID}
       HEARTHKEY_CLIENT_SECRET: ${JELLYFIN_CLIENT_SECRET}
 ```
 
-The process starts with `DB_PASSWORD`, `API_KEY` and `TZ` in its environment, and without `HEARTHKEY_CLIENT_ID` and `HEARTHKEY_CLIENT_SECRET`: `hk run` removes its own credentials before handing over. Images that boot through an init script (s6, linuxserver) put that script after `--` and work the same way. The cost is owning a tag: when upstream moves its binary, the Dockerfile breaks loudly at start. Rotation: restart the container.
+The process starts with `PASSWORD`, `API_KEY` and `TZ` in its environment, and without `HEARTHKEY_CLIENT_ID` and `HEARTHKEY_CLIENT_SECRET`: `hk run` removes its own credentials before handing over. Images that boot through an init script (s6, linuxserver) put that script after `--` and work the same way. The cost is owning a tag: when upstream moves its binary, the Dockerfile breaks loudly at start. Rotation: restart the container.
 
 ### 2. Exported file
 
@@ -98,9 +119,11 @@ services:
     image: src.rnda.dev/hearthkey/hearthkey-cli:latest
     environment:
       HEARTHKEY_SERVER: https://hearthkey.lan
+      HEARTHKEY_PROJECT: homelab
+      HEARTHKEY_ENVIRONMENT: prod
       HEARTHKEY_CLIENT_ID: ${JELLYFIN_CLIENT_ID}
       HEARTHKEY_CLIENT_SECRET: ${JELLYFIN_CLIENT_SECRET}
-    command: ["export", "--prefix", "jellyfin/", "--prefix", "shared/", "--output", "/run/hearthkey/secrets.env"]
+    command: ["export", "--path", "/jellyfin", "--path", "/shared", "-r", "--output", "/run/hearthkey/secrets.env"]
     volumes: ["/run/hearthkey/jellyfin:/run/hearthkey"]
   jellyfin:
     image: jellyfin/jellyfin
@@ -117,26 +140,26 @@ On the host, the same command in a systemd unit writes an env file before compos
 ```ini
 [Service]
 EnvironmentFile=/etc/hearthkey/jellyfin.creds
-ExecStartPre=/usr/local/bin/hk export --prefix jellyfin/ --prefix shared/ --output /run/hearthkey/jellyfin.env
+ExecStartPre=/usr/local/bin/hk export --path /jellyfin --path /shared -r --output /run/hearthkey/jellyfin.env
 ExecStart=/usr/bin/docker compose -f /opt/jellyfin/compose.yml up
 ExecStop=/usr/bin/docker compose -f /opt/jellyfin/compose.yml down
 ```
 
-`/etc/hearthkey/jellyfin.creds` holds the three `HEARTHKEY_*` variables, mode 0600. Rotation: re-export, then restart.
+`/etc/hearthkey/jellyfin.creds` holds the `HEARTHKEY_*` variables (server, project, environment and the two credentials), mode 0600. Rotation: re-export, then restart.
 
 ### 3. Wrapping on the host
 
 `hk run` wraps the thing that starts the container instead of the container's own process. Compose reads the wrapper's environment, so the service lists the names it wants and nothing is written down. Right for unmodified images and for anything that is not a container at all.
 
 ```sh
-hk run --prefix jellyfin/ --prefix shared/ -- docker compose up -d jellyfin
+hk run --path /jellyfin --path /shared -r -- docker compose up -d jellyfin
 ```
 
 ```yaml
 services:
   jellyfin:
     image: jellyfin/jellyfin
-    environment: [DB_PASSWORD, API_KEY, TZ]   # bare names pass through from the host
+    environment: [PASSWORD, API_KEY, TZ]      # bare names pass through from the host
 ```
 
 In a systemd unit this is the `ExecStart` line, with the identity credentials in an `EnvironmentFile` of mode 0600:
@@ -144,7 +167,7 @@ In a systemd unit this is the `ExecStart` line, with the identity credentials in
 ```ini
 [Service]
 EnvironmentFile=/etc/hearthkey/jellyfin.creds
-ExecStart=/usr/local/bin/hk run --prefix jellyfin/ --prefix shared/ -- /usr/bin/docker compose -f /opt/jellyfin/compose.yml up
+ExecStart=/usr/local/bin/hk run --path /jellyfin --path /shared -r -- /usr/bin/docker compose -f /opt/jellyfin/compose.yml up
 ```
 
 The values are fixed into the container's configuration at creation, so they show in `docker inspect` and a plain restart keeps the old ones. Rotation: `up --force-recreate`.
@@ -161,10 +184,10 @@ The CLI image is a static `/hk` on `scratch` with CA certificates and nothing el
 
 ## Configuration
 
-Settings resolve in this order: `--server`, `HEARTHKEY_SERVER`, a `.hearthkey.json` in the working directory or any parent, the user config file, then `http://localhost:8080`.
+The server resolves in this order: `--server`, `HEARTHKEY_SERVER`, a `.hearthkey.json` in the working directory or any parent, the user config file, then `http://localhost:8080`. The project and environment follow the same layers, with the single-membership fallback at the end; see [Which project and environment](#which-project-and-environment).
 
-- `.hearthkey.json` belongs with a project and is safe to commit; it holds the server that project's secrets live on. Write it with `hk config set server URL --project`. It can only choose among your stored sessions: a credential from outside the credential store (`HEARTHKEY_TOKEN`, `HEARTHKEY_CLIENT_ID` with `HEARTHKEY_CLIENT_SECRET`, or a password given to `login` or `init`) is sent only to a server named by `--server`, `HEARTHKEY_SERVER` or the user config, and the command stops with an error otherwise. A file that ships with the code could point anywhere, so in CI and containers set `HEARTHKEY_SERVER` beside the credential. A `.hearthkey.json` owned by another user is ignored with a warning, since anyone with an account on the machine could plant one in `/tmp` or a shared parent directory.
-- The user config, `~/.config/hearthkey/config.json` (`HEARTHKEY_CONFIG` overrides), holds your default server and the `credentials` backend.
+- `.hearthkey.json` belongs with the code and is safe to commit; it holds the server, project and environment that directory works in. Write it with `hk config set server URL --local`, and the same for `project` and `environment`. It can only choose among your stored sessions: a credential from outside the credential store (`HEARTHKEY_TOKEN`, `HEARTHKEY_CLIENT_ID` with `HEARTHKEY_CLIENT_SECRET`, or a password given to `login` or `init`) is sent only to a server named by `--server`, `HEARTHKEY_SERVER` or the user config, and the command stops with an error otherwise. A file that ships with the code could point anywhere, so in CI and containers set `HEARTHKEY_SERVER` beside the credential. A `.hearthkey.json` owned by another user is ignored with a warning, since anyone with an account on the machine could plant one in `/tmp` or a shared parent directory.
+- The user config, `~/.config/hearthkey/config.json` (`HEARTHKEY_CONFIG` overrides), holds your default server, project and environment, and the `credentials` backend.
 - Session tokens never go in either file. They are kept per server in the system keyring (Keychain, Credential Manager, or the Secret Service on Linux). Without a keyring, as on most headless machines, they go to `~/.hearthkey/credentials` (mode 0600) and `hk login` says so loudly until you run `hk config set credentials file` to accept it. `keyring` forces the keyring and fails without one. `HEARTHKEY_TOKEN` supplies a token for CI and scripts without storing it; `HEARTHKEY_CLIENT_ID` with `HEARTHKEY_CLIENT_SECRET` logs in as a machine identity instead. `hk logout` acts on the stored session only: with a machine identity in the environment there is nothing to revoke (and it does not log in just to log out), and a set `HEARTHKEY_TOKEN` is pointed out but left alone.
 - A stored session the server no longer accepts is reported as "your session has expired or been revoked; run hk login", not as a bare 401; a rejected `HEARTHKEY_TOKEN` or identity token says which one it was.
 - Credentials sent over plain HTTP to anything but loopback draw a warning on stderr, once per command. `--require-tls`, `HEARTHKEY_REQUIRE_TLS=true` or `hk config set require-tls true` turns that into a refusal, for setups where an unencrypted server must never be used by mistake; the browser login is refused the same way, since the session token comes back over that connection.
