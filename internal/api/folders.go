@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 )
@@ -39,4 +40,52 @@ func (c *Client) ListFolders(ctx context.Context, s Scope, path string, recursiv
 		err := c.do(ctx, http.MethodGet, s.path("/folders?"+q.Encode()), nil, &page)
 		return page.Folders, page.NextCursor, err
 	})
+}
+
+// CreateFolder creates one folder directly inside parentPath, which must
+// already exist. A caller wanting mkdir -p behaviour creates each missing
+// level itself, from the root down.
+func (c *Client) CreateFolder(ctx context.Context, s Scope, parentPath, name, description string) (Folder, error) {
+	body := map[string]any{"path": parentPath, "name": name, "description": description}
+	var f Folder
+	err := c.do(ctx, http.MethodPost, s.path("/folders"), body, &f)
+	return f, err
+}
+
+// FolderPatch is a folder update, a rename and/or a move: a nil field
+// leaves it alone.
+type FolderPatch struct {
+	Name        *string
+	Description *string
+	ParentPath  *string
+}
+
+func (p FolderPatch) body() map[string]any {
+	body := map[string]any{}
+	if p.Name != nil {
+		body["name"] = *p.Name
+	}
+	if p.Description != nil {
+		body["description"] = *p.Description
+	}
+	if p.ParentPath != nil {
+		body["parentPath"] = *p.ParentPath
+	}
+	return body
+}
+
+// UpdateFolder renames and/or moves a folder, addressed by id.
+func (c *Client) UpdateFolder(ctx context.Context, s Scope, id string, patch FolderPatch) (Folder, error) {
+	var f Folder
+	err := c.do(ctx, http.MethodPatch, s.path("/folders/"+url.PathEscape(id)), patch.body(), &f)
+	return f, err
+}
+
+// DeleteFolder deletes a folder, and with recursive everything in it too.
+func (c *Client) DeleteFolder(ctx context.Context, s Scope, id string, recursive bool) error {
+	path := s.path("/folders/" + url.PathEscape(id))
+	if recursive {
+		path += "?recursive=true"
+	}
+	return c.do(ctx, http.MethodDelete, path, nil, nil)
 }
