@@ -40,12 +40,32 @@ func (a Address) String() string {
 
 // urlPath is the address as request path segments, each escaped on its own
 // so a folder or key containing a slash stays one segment.
+//
+// A key that is exactly "versions" is the one exception: left as its own
+// segment, the request would be indistinguishable from the history of the
+// secret one level up (the "/versions" rule, P2 §2), since both end in the
+// literal suffix "/versions". So when there is a folder level to merge with,
+// the slash before the key is escaped instead of literal, joining the two
+// into one segment; at the root there is no such level and none of the
+// server's other addresses can collide with it, so it stays plain.
 func (a Address) urlPath() string {
-	var b strings.Builder
+	var segments []string
 	for seg := range strings.SplitSeq(strings.Trim(a.Path, "/"), "/") {
 		if seg != "" {
+			segments = append(segments, seg)
+		}
+	}
+	var b strings.Builder
+	if a.Key == "versions" && len(segments) > 0 {
+		last := len(segments) - 1
+		for _, seg := range segments[:last] {
 			b.WriteString("/" + url.PathEscape(seg))
 		}
+		b.WriteString("/" + url.PathEscape(segments[last]) + "%2F" + url.PathEscape(a.Key))
+		return b.String()
+	}
+	for _, seg := range segments {
+		b.WriteString("/" + url.PathEscape(seg))
 	}
 	b.WriteString("/" + url.PathEscape(a.Key))
 	return b.String()
