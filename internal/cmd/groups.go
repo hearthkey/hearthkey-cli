@@ -1,0 +1,89 @@
+package cmd
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+
+	"github.com/spf13/cobra"
+
+	"github.com/hearthkey/hearthkey-cli/internal/api"
+	"github.com/hearthkey/hearthkey-cli/internal/ui"
+)
+
+func newGroupsCmd(g *globals) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "groups",
+		Aliases: []string{"group"},
+		Short:   "Manage groups of users and identities (lists them when run on its own)",
+		Long: `A group holds users and identities and, optionally, one instance role that
+everyone in it holds. It also reaches whatever projects it has been given a
+role in, shown by "hk groups show". Run without a subcommand, this lists them.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return listGroups(cmd, g) },
+	}
+	cmd.AddCommand(
+		newGroupsListCmd(g),
+		newGroupsShowCmd(g),
+		newGroupsCreateCmd(g),
+		newGroupsUpdateCmd(g),
+	)
+	return cmd
+}
+
+func newGroupsListCmd(g *globals) *cobra.Command {
+	return &cobra.Command{
+		Use:     "list",
+		Aliases: []string{"ls"},
+		Short:   "List groups with their instance role and member count",
+		Args:    cobra.NoArgs,
+		RunE:    func(cmd *cobra.Command, _ []string) error { return listGroups(cmd, g) },
+	}
+}
+
+func listGroups(cmd *cobra.Command, g *globals) error {
+	client, err := g.client(cmd.Context())
+	if err != nil {
+		return err
+	}
+	list, err := client.ListGroups(cmd.Context())
+	if err != nil {
+		return err
+	}
+	if list == nil {
+		list = []api.Group{}
+	}
+	if g.json() {
+		return ui.JSON(cmd.OutOrStdout(), map[string]any{"groups": list})
+	}
+	rows := make([][]string, 0, len(list))
+	for _, group := range list {
+		rows = append(rows, []string{group.Name, group.Slug, instanceRoleCell(group.InstanceRole), strconv.Itoa(group.MemberCount)})
+	}
+	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"NAME", "SLUG", "INSTANCE ROLE", "MEMBERS"}, rows))
+	return nil
+}
+
+// instanceRoleCell renders a group's instance role, or a placeholder when it
+// holds none.
+func instanceRoleCell(role *string) string {
+	if role == nil || *role == "" {
+		return ui.Dim("none")
+	}
+	return *role
+}
+
+// resolveGroup finds a group by slug or id: C01 documents GROUP as a slug,
+// but an id always works too, as it does for PROJECT and IDENTITY.
+func resolveGroup(ctx context.Context, client *api.Client, ref string) (api.Group, error) {
+	list, err := client.ListGroups(ctx)
+	if err != nil {
+		return api.Group{}, err
+	}
+	for _, group := range list {
+		if group.Slug == ref || group.ID == ref {
+			return group, nil
+		}
+	}
+	return api.Group{}, fmt.Errorf("no group %q; \"hk groups\" lists them", ref)
+}
