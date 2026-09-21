@@ -34,7 +34,7 @@ test: ## Run tests
 .PHONY: lint
 lint: ## go vet, plus golangci-lint if installed
 	go vet ./...
-	@command -v golangci-lint >/dev/null && golangci-lint run ./... || echo "golangci-lint not installed; skipped"
+	@if command -v golangci-lint >/dev/null; then golangci-lint run ./...; else echo "golangci-lint not installed; skipped"; fi
 
 .PHONY: fmt
 fmt: ## gofmt
