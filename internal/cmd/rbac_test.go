@@ -222,6 +222,10 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 			return
 		}
 		name, _ := rec.body["name"].(string)
+		if name == "" {
+			fail(w, http.StatusBadRequest, "name_empty", "name must not be empty", nil)
+			return
+		}
 		row := role("r-"+slug, slug, name, false, string(doc), 0, "")
 		state.roles = append(state.roles, row)
 		writeJSON(w, http.StatusCreated, row)

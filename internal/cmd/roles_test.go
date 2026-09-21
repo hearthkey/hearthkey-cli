@@ -101,6 +101,20 @@ func TestRolesCreateAndUpdate(t *testing.T) {
 	if got := bodyString(t, state.last(t, "POST", "/roles"), "permissions"); !strings.Contains(got, `"readValue"`) {
 		t.Fatalf("--from document: %s", got)
 	}
+	sent = state.last(t, "POST", "/roles")
+	if sent.body["name"] != "auditor-2" {
+		t.Fatalf("--from without --name should default to the slug: %v", sent.body)
+	}
+
+	// Without --name, the name defaults to the slug (the server refuses an
+	// empty one), as C12's own --from example relies on.
+	if _, err := run(t, doc, "roles", "create", "auditor-3", "--file", "-"); err != nil {
+		t.Fatalf("create without --name: %v", err)
+	}
+	sent = state.last(t, "POST", "/roles")
+	if sent.body["name"] != "auditor-3" {
+		t.Fatalf("create without --name body: %v", sent.body)
+	}
 
 	// update changes only what it names.
 	out, err = run(t, "", "roles", "update", "auditor", "--description", "Reads dev")

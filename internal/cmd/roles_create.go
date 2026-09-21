@@ -53,6 +53,8 @@ comment at the top; save an empty file to cancel.`,
 			req := api.RoleRequest{Slug: args[0]}
 			if cmd.Flags().Changed("name") {
 				req.Name = &name
+			} else {
+				req.Name = &args[0]
 			}
 			if cmd.Flags().Changed("description") {
 				req.Description = &description
