@@ -397,11 +397,28 @@ func TestAccountShow(t *testing.T) {
 		}
 	}
 
+	// With a second step on, the row also carries how many recovery codes
+	// are left, which costs the one extra call that number lives on.
 	st.totp, st.passkeys, st.photoURL = true, 2, "/api/v1/users/u1/photo?v=1"
+	st.calls = nil
 	out, err = run(t, "", "account", "show")
-	if err != nil || !strings.Contains(out, "on: authenticator app, 2 passkeys") || !strings.Contains(out, "photo") || strings.Contains(out, "not set") {
+	if err != nil || !strings.Contains(out, "on: authenticator app, 2 passkeys, 8 recovery codes left") ||
+		!strings.Contains(out, "photo") || strings.Contains(out, "not set") {
 		t.Fatalf("show with mfa and photo: %v\n%s", err, out)
 	}
+	if strings.Join(st.calls, "|") != "GET /account/mfa" {
+		t.Fatalf("calls %v", st.calls)
+	}
+
+	// With no second step there are no codes to count, and no call to make.
+	st.totp, st.passkeys, st.calls = false, 0, nil
+	if out, err = run(t, "", "account", "show"); err != nil || !strings.Contains(out, "2-step") || strings.Contains(out, "recovery codes left") {
+		t.Fatalf("show without mfa: %v\n%s", err, out)
+	}
+	if len(st.calls) != 0 {
+		t.Fatalf("calls %v", st.calls)
+	}
+	st.totp, st.passkeys = true, 2
 
 	out, err = run(t, "", "account", "show", "-o", "json")
 	if err != nil {

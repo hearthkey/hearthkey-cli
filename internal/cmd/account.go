@@ -49,7 +49,18 @@ func newAccountShowCmd(g *globals) *cobra.Command {
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), acct)
 			}
-			printAccount(cmd.OutOrStdout(), acct)
+			// How many recovery codes are left is not on the account: it
+			// lives on GET /account/mfa (P2 §6), so the row costs a second
+			// call, and only when there is a second step to have them for.
+			recoveryCodes := 0
+			if acct.User.MFA.TOTP || acct.User.MFA.Passkeys > 0 {
+				status, err := client.MFA(cmd.Context())
+				if err != nil {
+					return err
+				}
+				recoveryCodes = status.RecoveryCodesRemaining
+			}
+			printAccount(cmd.OutOrStdout(), acct, recoveryCodes)
 			return nil
 		},
 	}
@@ -57,13 +68,13 @@ func newAccountShowCmd(g *globals) *cobra.Command {
 
 // printAccount renders the account the way C05 shows it: name and email,
 // then the profile as key-value rows.
-func printAccount(w io.Writer, a api.Account) {
+func printAccount(w io.Writer, a api.Account, recoveryCodes int) {
 	_, _ = fmt.Fprintln(w, ui.Title.Render(ui.Clean(a.User.Name))+" "+ui.Muted.Render("<"+ui.Clean(a.User.Email)+">"))
 	pairs := [][2]string{
 		{"instance role", a.User.InstanceRole},
 		{"language", accountLanguage(a.Locale)},
 		{"photo", accountPhoto(a.User.PhotoURL)},
-		{"2-step", accountMFA(a.User.MFA)},
+		{"2-step", accountMFA(a.User.MFA, recoveryCodes)},
 		{"groups", accountGroups(a.Groups)},
 		{"projects", accountProjects(a.Projects)},
 	}
@@ -94,7 +105,9 @@ func accountPhoto(photoURL string) string {
 	return "set"
 }
 
-func accountMFA(m api.AccountMFA) string {
+// accountMFA lists the second steps the account has, and how many recovery
+// codes are left to fall back on, which C05 shows in the same row.
+func accountMFA(m api.AccountMFA, recoveryCodes int) string {
 	if !m.TOTP && m.Passkeys == 0 {
 		return "off"
 	}
@@ -107,6 +120,14 @@ func accountMFA(m api.AccountMFA) string {
 		parts = append(parts, "1 passkey")
 	case m.Passkeys > 1:
 		parts = append(parts, fmt.Sprintf("%d passkeys", m.Passkeys))
+	}
+	switch recoveryCodes {
+	case 0:
+		parts = append(parts, "no recovery codes left")
+	case 1:
+		parts = append(parts, "1 recovery code left")
+	default:
+		parts = append(parts, fmt.Sprintf("%d recovery codes left", recoveryCodes))
 	}
 	return "on: " + strings.Join(parts, ", ")
 }
