@@ -117,6 +117,8 @@ func recoveryCodesRow(remaining int) string {
 // or a recovery code. It is a package variable, swapped in tests the way
 // stepUpPrompt is, since a huh form needs a real terminal. The code is not
 // masked: it is on screen in the app anyway, and a typo is easier to see.
+// Spaces are dropped, since an app that shows "492 031" is showing one
+// six-digit code, and no code of ours has a space in it.
 var askForCode = func(title string) (string, error) {
 	var code string
 	err := huh.NewForm(huh.NewGroup(
@@ -125,7 +127,7 @@ var askForCode = func(title string) (string, error) {
 	if errors.Is(err, huh.ErrUserAborted) {
 		return "", errors.New("cancelled")
 	}
-	return strings.TrimSpace(code), err
+	return strings.ReplaceAll(strings.TrimSpace(code), " ", ""), err
 }
 
 // askYesNo offers something that is not destructive, where declining is an

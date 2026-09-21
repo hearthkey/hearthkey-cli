@@ -172,7 +172,7 @@ func newAccountPasskeysRmCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := confirm(yes, "Remove the passkey "+p.Name+"?",
+			if err := confirm(yes, "Remove the passkey "+ui.Clean(p.Name)+"?",
 				"Whatever it was registered on can no longer sign in with it."); err != nil {
 				return err
 			}
