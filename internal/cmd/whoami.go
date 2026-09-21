@@ -52,7 +52,7 @@ func newWhoamiCmd(g *globals) *cobra.Command {
 			if me.InstanceRole != "" {
 				pairs = append(pairs, [2]string{"instance role", me.InstanceRole})
 			}
-			if signedIn := signInMethods(me.AuthMethods); signedIn != "" {
+			if signedIn := signInLabel(me); signedIn != "" {
 				pairs = append(pairs, [2]string{"signed in with", signedIn})
 			}
 			switch {
@@ -95,6 +95,17 @@ var signInWords = map[string]string{
 	"otp":      "TOTP code",
 	"passkey":  "passkey",
 	"recovery": "recovery code",
+}
+
+// signInLabel is the "signed in with" row: for a machine identity the
+// server's authMethods always says "pwd" (a universal-auth token proves
+// itself with a client secret, not a password, but is issued the same way
+// a password login is), so that row says what actually proved it instead.
+func signInLabel(me api.Me) string {
+	if me.Type == api.PrincipalIdentity {
+		return "client credentials"
+	}
+	return signInMethods(me.AuthMethods)
 }
 
 func signInMethods(methods []string) string {

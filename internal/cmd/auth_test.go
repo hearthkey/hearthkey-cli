@@ -188,6 +188,60 @@ func TestSetupLoginWhoamiLogout(t *testing.T) {
 	}
 }
 
+// A machine identity's token is issued the same way a password login is
+// (the server answers authMethods ["pwd"] for it), so whoami says "client
+// credentials" instead of repeating that as "password" beside a client id.
+func TestWhoamiAsMachineIdentity(t *testing.T) {
+	mux := http.NewServeMux()
+	writeJSON := func(w http.ResponseWriter, status int, v any) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(v)
+	}
+	mux.HandleFunc("POST /api/v1/auth/identity/login", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body["clientId"] != "cid-1" || body["clientSecret"] != "csec-1" {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": map[string]string{"code": "invalid_credentials", "message": "invalid_credentials"}})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"accessToken": "tok-identity", "expiresIn": 3600, "accessTokenMaxTTL": 3600, "tokenType": "Bearer"})
+	})
+	mux.HandleFunc("GET /api/v1/auth/me", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok-identity" {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": map[string]string{"code": "unauthorized", "message": "unauthorized"}})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{ //nolint:gosec // a fixture, not a credential
+			"type": "identity", "id": "i1", "name": "jellyfin", "clientId": "cid-1",
+			"authMethods": []string{"pwd"}, "tokenExpiresAt": "2026-09-10T00:00:00.000Z",
+		})
+	})
+	mux.HandleFunc("GET /api/v1/projects", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"projects": []map[string]any{}, "nextCursor": nil})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	isolate(t)
+	t.Setenv("HEARTHKEY_SERVER", srv.URL)
+	t.Setenv("HEARTHKEY_CLIENT_ID", "cid-1")
+	t.Setenv("HEARTHKEY_CLIENT_SECRET", "csec-1")
+
+	out, err := run(t, "", "whoami")
+	if err != nil {
+		t.Fatalf("whoami: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "client id") || !strings.Contains(out, "cid-1") {
+		t.Fatalf("client id row:\n%s", out)
+	}
+	if !strings.Contains(out, "signed in with") || !strings.Contains(out, "client credentials") {
+		t.Fatalf("signed in with row:\n%s", out)
+	}
+	if strings.Contains(out, "password") {
+		t.Fatalf("the raw \"pwd\" auth method leaked through as password:\n%s", out)
+	}
+}
+
 // A token left in the config file by an older release is moved into the
 // credential store on first use, and a stale token still logs out locally.
 func TestLogoutWithUnknownToken(t *testing.T) {
