@@ -1,10 +1,12 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
 
+	"github.com/hearthkey/hearthkey-cli/internal/api"
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
@@ -42,7 +44,7 @@ destination first with "hk folders create".`,
 			}
 			moved, err := client.MoveSecrets(cmd.Context(), wc.scope, addr.Path, newAddr.Path, []string{addr.Key})
 			if err != nil {
-				return err
+				return secretExistsHint(err, newAddr)
 			}
 			if moved == 0 {
 				return fmt.Errorf("%s not found in %s:%s", addr, wc.project.label, wc.scope.Environment)
@@ -57,4 +59,22 @@ destination first with "hk folders create".`,
 		},
 	}
 	return cmd
+}
+
+// secretExistsHint adds the next step to the server's refusal: mv never
+// overwrites, so a destination that already holds a secret with this key
+// needs it removed first, or a different destination.
+func secretExistsHint(err error, newAddr api.Address) error {
+	var apiErr *api.Error
+	if !errors.As(err, &apiErr) || apiErr.Code != api.ErrSecretExists {
+		return err
+	}
+	dest := newAddr
+	if p, ok := apiErr.Params["path"].(string); ok && p != "" {
+		dest.Path = ui.Clean(p)
+	}
+	if k, ok := apiErr.Params["key"].(string); ok && k != "" {
+		dest.Key = ui.Clean(k)
+	}
+	return fmt.Errorf("%w\n  The destination already has a secret with that key: remove it with `hk secrets rm %s`, or move to a different destination", err, dest)
 }

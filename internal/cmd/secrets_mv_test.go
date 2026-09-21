@@ -59,6 +59,22 @@ func TestSecretsMv(t *testing.T) {
 		t.Fatalf("mv missing: %v", err)
 	}
 
+	// The destination already has that key: the server's secret_exists
+	// refusal gets the usual hint, naming the fix and the alternative.
+	st.put(at("prod", "/jellyfin", "PORT"), "8080")
+	st.put(at("prod", "/shared", "PORT"), "9090")
+	if _, err := run(t, "", "secrets", "mv", "jellyfin/PORT", "shared/PORT"); err == nil ||
+		!strings.Contains(err.Error(), "already has a secret with that key") ||
+		!strings.Contains(err.Error(), "hk secrets rm /shared/PORT") {
+		t.Fatalf("mv onto an existing key: %v", err)
+	}
+	if got := st.values[at("prod", "/jellyfin", "PORT")]; len(got) != 1 || got[0] != "8080" {
+		t.Fatalf("refused move touched the source: %v", got)
+	}
+	if got := st.values[at("prod", "/shared", "PORT")]; len(got) != 1 || got[0] != "9090" {
+		t.Fatalf("refused move touched the destination: %v", got)
+	}
+
 	// -o json.
 	st.put(at("prod", "/jellyfin", "TZ"), "UTC")
 	out, err = run(t, "", "secrets", "mv", "jellyfin/TZ", "shared/TZ", "-o", "json")

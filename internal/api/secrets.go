@@ -173,6 +173,7 @@ func (r PutSecretRequest) body() map[string]any {
 const (
 	ErrAcknowledgementRequired = "key_acknowledgement_required"
 	ErrFolderNotFound          = "folder_not_found"
+	ErrSecretExists            = "secret_exists"
 )
 
 // ListSecrets lists the secrets of one folder, without values, and with

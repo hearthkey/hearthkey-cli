@@ -271,6 +271,10 @@ func secretsServer(t *testing.T) (*httptest.Server, *store) {
 			if !exists {
 				continue
 			}
+			if _, occupied := st.values[to]; occupied {
+				fail(w, http.StatusConflict, "secret_exists", map[string]any{"path": body.To, "key": k})
+				return
+			}
 			delete(st.values, from)
 			st.values[to] = vs
 			if c, ok := st.comments[from]; ok {
