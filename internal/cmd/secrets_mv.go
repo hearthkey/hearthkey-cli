@@ -76,5 +76,5 @@ func secretExistsHint(err error, newAddr api.Address) error {
 	if k, ok := apiErr.Params["key"].(string); ok && k != "" {
 		dest.Key = ui.Clean(k)
 	}
-	return fmt.Errorf("%w\n  The destination already has a secret with that key: remove it with `hk secrets rm %s`, or move to a different destination", err, dest)
+	return withHint(err, fmt.Sprintf("The destination already has a secret with that key: remove it with `hk secrets rm %s`, or move to a different destination", dest))
 }

@@ -76,23 +76,27 @@ func finishLogin(cmd *cobra.Command, client *api.Client, res api.LoginResult, to
 	totp = strings.ReplaceAll(strings.TrimSpace(totp), " ", "")
 	switch {
 	case res.MFAEnrollmentRequired:
-		return api.Session{}, errors.New("mfa_enrollment_required: this instance requires a second step and this account has none yet\n" +
-			"  Sign in through the browser once to set one up: run `hk login` with no flags")
+		return api.Session{}, withHint(
+			errors.New("mfa_enrollment_required: this instance requires a second step and this account has none yet"),
+			"Sign in through the browser once to set one up: run `hk login` with no flags")
 	case !res.MFARequired:
 		return res.Session, nil
 	case totp != "" && !res.Offers("totp"):
-		return api.Session{}, errors.New("this account has no authenticator app to take a --totp code from\n" +
-			"  Run `hk login` with no flags and approve this terminal from your browser")
+		return api.Session{}, withHint(
+			errors.New("this account has no authenticator app to take a --totp code from"),
+			"Run `hk login` with no flags and approve this terminal from your browser")
 	case totp != "":
 		return client.FinishLoginTOTP(cmd.Context(), res.MFAToken, totp)
 	case !interactive():
-		return api.Session{}, errors.New(api.ErrMFARequired + ": this account needs a second step to sign in\n" +
-			"  Run `hk login` and approve it from your browser, or pass --totp CODE\n" +
-			"  For scripts and services, use a machine identity (HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET) rather than a person's login")
+		return api.Session{}, withHint(
+			errors.New(api.ErrMFARequired+": this account needs a second step to sign in"),
+			"Run `hk login` and approve it from your browser, or pass --totp CODE",
+			"For scripts and services, use a machine identity (HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET) rather than a person's login")
 	case !res.Offers("totp") && !res.Offers("recovery"):
 		// A passkey needs a browser, which is what the browser flow is for.
-		return api.Session{}, errors.New("this account signs in with a passkey, which needs a browser\n" +
-			"  Run `hk login` with no flags and approve this terminal from your browser")
+		return api.Session{}, withHint(
+			errors.New("this account signs in with a passkey, which needs a browser"),
+			"Run `hk login` with no flags and approve this terminal from your browser")
 	}
 
 	code, err := askForCode("Code from your authenticator app (or a recovery code)")

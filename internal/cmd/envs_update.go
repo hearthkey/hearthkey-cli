@@ -66,5 +66,5 @@ func environmentSlugInUseHint(err error) error {
 	}
 	roles, _ := apiErr.Params["roles"].(float64)
 	privileges, _ := apiErr.Params["privileges"].(float64)
-	return fmt.Errorf("%w\n  %d role(s) and %d privilege(s) still name the old slug; add --rewrite-rules to update them too", err, int(roles), int(privileges))
+	return withHint(err, fmt.Sprintf("%d role(s) and %d privilege(s) still name the old slug; add --rewrite-rules to update them too", int(roles), int(privileges)))
 }

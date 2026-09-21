@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/spf13/cobra"
 
@@ -49,5 +48,5 @@ func roleInUseHint(err error) error {
 	if !errors.As(err, &apiErr) || apiErr.Code != api.ErrRoleInUse {
 		return err
 	}
-	return fmt.Errorf("%w\n  `hk members list` shows who holds it; change those memberships first", err)
+	return withHint(err, "`hk members list` shows who holds it; change those memberships first")
 }

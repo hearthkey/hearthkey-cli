@@ -107,7 +107,7 @@ func missingFolderHint(err error, addr api.Address) error {
 	if p, ok := apiErr.Params["path"].(string); ok && p != "" {
 		missing = ui.Clean(p)
 	}
-	return fmt.Errorf("%w\n  Create it with `hk folders create %s`, or repeat with --create-folders", err, missing)
+	return withHint(err, fmt.Sprintf("Create it with `hk folders create %s`, or repeat with --create-folders", missing))
 }
 
 // readValue resolves the value from, in order: the argument, --from-file,

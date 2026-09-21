@@ -84,7 +84,7 @@ func mailNotConfiguredHint(err error) error {
 	if !errors.As(err, &apiErr) || apiErr.Code != api.ErrMailNotConfigured {
 		return err
 	}
-	return fmt.Errorf("%w\n  This server has no mail set up to confirm a new address with; ask an administrator to change it for you", err)
+	return withHint(err, "This server has no mail set up to confirm a new address with; ask an administrator to change it for you")
 }
 
 // changeEmail calls the server, stepping up once and retrying when asked:

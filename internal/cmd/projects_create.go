@@ -103,5 +103,5 @@ func projectCreatePermissionHint(err error) error {
 	if act, _ := apiErr.Params["action"].(string); act != "create" {
 		return err
 	}
-	return fmt.Errorf("%w\n  Creating projects needs an instance admin, or the project-create privilege from one", err)
+	return withHint(err, "Creating projects needs an instance admin, or the project-create privilege from one")
 }

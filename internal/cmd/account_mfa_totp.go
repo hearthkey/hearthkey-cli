@@ -209,5 +209,5 @@ func lastFactorHint(err error) error {
 	if !errors.As(err, &apiErr) || apiErr.Code != api.ErrMFARequiredByPolicy {
 		return err
 	}
-	return fmt.Errorf("%w\n  This instance requires a second step. Register a passkey in the web UI first, then remove the app", err)
+	return withHint(err, "This instance requires a second step. Register a passkey in the web UI first, then remove the app")
 }

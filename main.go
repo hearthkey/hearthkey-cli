@@ -24,7 +24,7 @@ func main() {
 			if cmd.Quiet(err) {
 				return
 			}
-			fang.DefaultErrorHandler(w, styles, err)
+			cmd.RenderError(w, styles, err)
 		}),
 	)
 	// Most failures are exit 1; a command that answers with a status of its

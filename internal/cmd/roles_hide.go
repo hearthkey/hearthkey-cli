@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/spf13/cobra"
 
@@ -58,5 +57,5 @@ func instanceHiddenHint(err error) error {
 	if !errors.As(err, &apiErr) || apiErr.Code != api.ErrRoleHidden {
 		return err
 	}
-	return fmt.Errorf("%w\n  The instance hides it for every project; an instance admin changes that with `hk instance set hidden-roles`", err)
+	return withHint(err, "The instance hides it for every project; an instance admin changes that with `hk instance set hidden-roles`")
 }
