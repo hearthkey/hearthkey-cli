@@ -13,7 +13,7 @@ import (
 func newInstanceCmd(g *globals) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "instance",
-		Short: "Instance-wide settings and permissions (admins only)",
+		Short: "Settings and permissions for the whole instance (admins only)",
 		Args:  cobra.NoArgs,
 	}
 	cmd.AddCommand(
