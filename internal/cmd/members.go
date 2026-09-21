@@ -88,10 +88,20 @@ func (f *memberListFlags) run(cmd *cobra.Command, g *globals, c *contextFlags) e
 	}
 	rows := make([][]string, 0, len(members))
 	for _, m := range members {
-		rows = append(rows, []string{m.Subject.Type, m.Name(), memberRoles(m), memberPrivileges(m), memberVia(m)})
+		rows = append(rows, []string{m.Subject.Type, memberListName(m), memberRoles(m), memberPrivileges(m), memberVia(m)})
 	}
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"TYPE", "NAME", "ROLES", "PRIVILEGES", "VIA"}, rows))
 	return nil
+}
+
+// memberListName is the NAME column: what Membership.Name reports, except
+// for a user who has not accepted their invitation yet, whose name fields
+// are all still empty (PersonRef carries no email to fall back to instead).
+func memberListName(m api.Membership) string {
+	if m.User != nil {
+		return m.User.DisplayName()
+	}
+	return m.Name()
 }
 
 // memberRoles is everything the member holds: their own roles and the ones

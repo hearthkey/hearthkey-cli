@@ -47,6 +47,49 @@ func TestMembersList(t *testing.T) {
 	}
 }
 
+// TestMembersListInvitedUser is C13's NAME column for a user who has not
+// accepted their invitation yet: PersonRef carries no email to show
+// instead, so a blank name says "invited" rather than nothing.
+func TestMembersListInvitedUser(t *testing.T) {
+	srv, state := rbacServer(t)
+	inProject(t, srv)
+
+	invited := membership("10000000-0000-0000-0000-000000000009", "user", "00000000-0000-0000-0000-000000000009", nil, 0, nil)
+	invited["user"] = map[string]any{"id": "00000000-0000-0000-0000-000000000009", "name": "", "status": "invited"}
+	state.members = append(state.members, invited)
+
+	out, err := run(t, "", "members")
+	if err != nil {
+		t.Fatalf("members: %v\n%s", err, out)
+	}
+	if !columnsInOrder(out, "user", "invited", "none") {
+		t.Fatalf("invited row:\n%s", out)
+	}
+
+	// -o json is untouched: the empty name goes through as the API sent it.
+	out, err = run(t, "", "members", "-o", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list map[string][]map[string]any
+	if err := json.Unmarshal([]byte(out), &list); err != nil {
+		t.Fatalf("json: %v\n%s", err, out)
+	}
+	found := false
+	for _, m := range list["memberships"] {
+		user, _ := m["user"].(map[string]any)
+		if user != nil && user["status"] == "invited" {
+			found = true
+			if user["name"] != "" {
+				t.Fatalf("json name should stay as the server sent it: %v", user["name"])
+			}
+		}
+	}
+	if !found {
+		t.Fatal("invited membership missing from json output")
+	}
+}
+
 func TestMembersAddAndSetRoles(t *testing.T) {
 	srv, state := rbacServer(t)
 	inProject(t, srv)

@@ -69,7 +69,7 @@ func memberRows(members []api.GroupMember) [][]string {
 	for _, m := range members {
 		switch {
 		case m.User != nil:
-			rows = append(rows, []string{m.User.Name, "user", relativeTime(m.CreatedAt)})
+			rows = append(rows, []string{m.User.DisplayName(), "user", relativeTime(m.CreatedAt)})
 		case m.Identity != nil:
 			rows = append(rows, []string{m.Identity.Name, "identity", relativeTime(m.CreatedAt)})
 		}

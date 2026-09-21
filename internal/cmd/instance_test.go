@@ -45,7 +45,10 @@ func instanceServer(t *testing.T) (srv *httptest.Server, calls *instanceCalls) {
 		{id: "00000000-0000-0000-0000-000000000e06", email: "nina@example.com", firstName: "Nina", lastName: "Adeyemi", instanceRole: "admin", status: "active"},
 		{id: "00000000-0000-0000-0000-000000000e02", email: "sam@example.com", firstName: "Sam", lastName: "Whitfield", instanceRole: "member", status: "active"},
 		{id: "00000000-0000-0000-0000-000000000e03", email: "dana@example.com", firstName: "Dana", lastName: "Okafor", instanceRole: "member", status: "active"},
-		{id: "00000000-0000-0000-0000-000000000e04", email: "mia@example.com", firstName: "Mia", lastName: "Lund", instanceRole: "member", status: "invited"},
+		// Mia has not accepted her invitation yet, so the server has no name
+		// for her: C13's NAME and GRANTED BY columns fall back to "invited"
+		// rather than leaving the cell blank.
+		{id: "00000000-0000-0000-0000-000000000e04", email: "mia@example.com", instanceRole: "member", status: "invited"},
 		{id: "00000000-0000-0000-0000-000000000e05", email: "lee@example.com", firstName: "Lee", lastName: "Marchetti", instanceRole: "member", status: "disabled"},
 	}
 	groups := []map[string]any{{"id": "g-platform", "slug": "platform", "name": "Platform", "memberCount": 5}}
@@ -390,5 +393,25 @@ func TestInstanceCommands(t *testing.T) {
 	var shown map[string]any
 	if err := json.Unmarshal([]byte(out), &shown); err != nil || shown["settings"] == nil {
 		t.Fatalf("show json body: %v %q", err, out)
+	}
+}
+
+// TestInstancePrivilegesInvitedGrantee is C13's NAME column for a grant
+// held by a user who has not accepted their invitation: no name and no
+// email in the PersonRef, so the table says "invited" instead of a blank
+// cell.
+func TestInstancePrivilegesInvitedGrantee(t *testing.T) {
+	srv, _ := instanceServer(t)
+	isolate(t)
+	if err := config.Save(config.Config{Server: srv.URL, Token: "tok-1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := run(t, "", "instance", "grant", "--user", "mia@example.com", "project-create"); err != nil {
+		t.Fatalf("grant: %v", err)
+	}
+	out, err := run(t, "", "instance", "privileges")
+	if err != nil || !columnsInOrder(out, "user", "invited", "project-create") {
+		t.Fatalf("privileges: %v\n%s", err, out)
 	}
 }

@@ -17,6 +17,20 @@ type PersonRef struct {
 	Status   string `json:"status"`
 }
 
+// DisplayName is what a table shows for the person: their name, or, before
+// they have set one (an invitation not yet accepted, so Name is empty and
+// there is no email to fall back to outside /directory), a note that says
+// so instead of a blank cell.
+func (r PersonRef) DisplayName() string {
+	if r.Name != "" {
+		return r.Name
+	}
+	if r.Status == "invited" {
+		return "invited"
+	}
+	return r.ID
+}
+
 // DirectoryUser is one match from the user directory: a person plus the
 // email, which is how a caller who administers no user turns the email
 // someone typed into an id.

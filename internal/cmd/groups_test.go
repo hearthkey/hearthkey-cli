@@ -17,7 +17,7 @@ func groupsServer(t *testing.T) *httptest.Server {
 	t.Helper()
 
 	type member struct {
-		id, kind, refID, refName, createdAt string
+		id, kind, refID, refName, refStatus, createdAt string
 	}
 	type group struct {
 		id, name, slug, description string
@@ -29,7 +29,12 @@ func groupsServer(t *testing.T) *httptest.Server {
 	groups := []*group{{
 		id: "g-1", name: "Platform", slug: "platform", description: "Infra folks",
 		createdAt: "2026-09-01T00:00:00.000Z", updatedAt: "2026-09-01T00:00:00.000Z",
-		members: []*member{{id: "m-1", kind: "user", refID: "u-1", refName: "Dana Okafor", createdAt: "2026-09-01T00:00:00.000Z"}},
+		members: []*member{
+			{id: "m-1", kind: "user", refID: "u-1", refName: "Dana Okafor", refStatus: "active", createdAt: "2026-09-01T00:00:00.000Z"},
+			// Sam has not accepted the invitation yet: no name, C13's NAME
+			// fallback to "invited" is what a table shows instead.
+			{id: "m-2", kind: "user", refID: "u-2", refName: "", refStatus: "invited", createdAt: "2026-09-05T00:00:00.000Z"},
+		},
 		projects: []map[string]any{{
 			"id": "p-1", "slug": "homelab", "name": "Homelab",
 			"roles": []map[string]any{{"id": "ra-1", "role": "admin", "isTemporary": false, "expired": false}},
@@ -37,7 +42,7 @@ func groupsServer(t *testing.T) *httptest.Server {
 	}}
 	users := []map[string]string{{"id": "u-1", "email": "dana@example.com", "name": "Dana Okafor"}}
 	identities := []map[string]string{{"id": "i-1", "name": "jellyfin"}}
-	groupN, memberN := 1, 1
+	groupN, memberN := 1, 2
 
 	writeJSON := func(w http.ResponseWriter, status int, v any) {
 		w.Header().Set("Content-Type", "application/json")
@@ -71,7 +76,11 @@ func groupsServer(t *testing.T) *httptest.Server {
 		ref := map[string]any{"id": m.refID, "name": m.refName}
 		if m.kind == "user" {
 			ref["photoUrl"] = nil
-			ref["status"] = "active"
+			status := m.refStatus
+			if status == "" {
+				status = "active"
+			}
+			ref["status"] = status
 			row["user"] = ref
 		} else {
 			row["identity"] = ref
@@ -265,7 +274,7 @@ func TestGroupsListShow(t *testing.T) {
 	}
 
 	out, err := run(t, "", "groups")
-	if err != nil || !columnsInOrder(out, "Platform", "platform", "none", "1") {
+	if err != nil || !columnsInOrder(out, "Platform", "platform", "none", "2") {
 		t.Fatalf("list: %v\n%s", err, out)
 	}
 
@@ -277,6 +286,12 @@ func TestGroupsListShow(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Fatalf("show output lacks %q:\n%s", want, out)
 		}
+	}
+	// A member who has not accepted their invitation has no name and
+	// PersonRef carries no email, so the table says "invited" instead of
+	// leaving the cell blank.
+	if !columnsInOrder(out, "invited", "user") {
+		t.Fatalf("show output lacks the invited member's row:\n%s", out)
 	}
 
 	out, err = run(t, "", "group", "show", "platform", "-o", "json")
@@ -291,7 +306,7 @@ func TestGroupsListShow(t *testing.T) {
 		t.Fatalf("show json slug: %v", got)
 	}
 	members, _ := got["members"].([]any)
-	if len(members) != 1 {
+	if len(members) != 2 {
 		t.Fatalf("show json members: %v", got["members"])
 	}
 	projects, _ := got["projects"].([]any)
@@ -385,8 +400,8 @@ func TestGroupsAddAndRemove(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatal(err)
 	}
-	if members, _ := got["members"].([]any); len(members) != 3 {
-		t.Fatalf("expected 3 members after add: %v", got["members"])
+	if members, _ := got["members"].([]any); len(members) != 4 {
+		t.Fatalf("expected 4 members after add: %v", got["members"])
 	}
 
 	if _, err := run(t, "", "groups", "remove", "platform", "--identity", "jellyfin"); err == nil || !strings.Contains(err.Error(), "--yes") {
