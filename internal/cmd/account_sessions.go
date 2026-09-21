@@ -14,10 +14,11 @@ import (
 
 func newAccountSessionsCmd(g *globals) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "sessions",
-		Short: "Manage the sessions signed in to your account (lists them when run on its own)",
-		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return listSessions(cmd, g) },
+		Use:     "sessions",
+		Aliases: []string{"session"},
+		Short:   "Manage the sessions signed in to your account (lists them when run on its own)",
+		Args:    cobra.NoArgs,
+		RunE:    func(cmd *cobra.Command, _ []string) error { return listSessions(cmd, g) },
 	}
 	cmd.AddCommand(newAccountSessionsListCmd(g), newAccountSessionsRevokeCmd(g))
 	return cmd

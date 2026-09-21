@@ -654,6 +654,17 @@ func TestAccountSessions(t *testing.T) {
 		t.Fatalf("footnote missing:\n%s", out)
 	}
 
+	out, err = run(t, "", "account", "session", "list", "-o", "json")
+	if err != nil {
+		t.Fatalf("singular alias: %v\n%s", err, out)
+	}
+	var listed struct {
+		Sessions []map[string]any `json:"sessions"`
+	}
+	if err := json.Unmarshal([]byte(out), &listed); err != nil || len(listed.Sessions) != 2 {
+		t.Fatalf("singular alias json: %v %v", err, listed.Sessions)
+	}
+
 	out, err = run(t, "", "account", "sessions", "revoke", "7be0215d")
 	if err != nil || !strings.Contains(out, "signed out session 7be0215d") {
 		t.Fatalf("revoke by short id: %v\n%s", err, out)
