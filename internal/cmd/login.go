@@ -30,7 +30,10 @@ directly, for scripts. On a server with no users yet, run "hk init" first.`,
 				if err := creds.resolve(cmd.InOrStdin()); err != nil {
 					return err
 				}
-				sess, err = api.New(g.serverURL(), "").Login(cmd.Context(), creds.email, creds.password)
+				var res api.LoginResult
+				if res, err = api.New(g.serverURL(), "").Login(cmd.Context(), creds.email, creds.password); err == nil {
+					sess = res.Session
+				}
 			} else {
 				sess, err = g.browserLogin(cmd.Context(), cmd.ErrOrStderr(), browserLoginOptions{})
 			}

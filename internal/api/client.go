@@ -149,11 +149,39 @@ func (c *Client) Setup(ctx context.Context, req SetupRequest) (Session, error) {
 	return s, err
 }
 
-// Login exchanges an email and password for a session.
-func (c *Client) Login(ctx context.Context, email, password string) (Session, error) {
-	var s Session
-	err := c.do(ctx, http.MethodPost, "/api/v1/auth/login", map[string]string{"email": email, "password": password}, &s)
-	return s, err
+// LoginResult is what a login answers with (P2 §6): a session, or the
+// second step the account has to take first, with the token that carries
+// the half-finished login into it.
+type LoginResult struct {
+	Session
+	// MFARequired means the account has a second step set up and must use
+	// one of Methods now.
+	MFARequired bool `json:"mfaRequired"`
+	// MFAEnrollmentRequired means the instance requires a second step and
+	// this account has none yet, so it must set one up to finish signing in.
+	MFAEnrollmentRequired bool     `json:"mfaEnrollmentRequired"`
+	MFAToken              string   `json:"mfaToken"`
+	Methods               []string `json:"methods"`
+	ExpiresIn             int      `json:"expiresIn"`
+}
+
+// Offers reports whether the half-finished login accepts a second step of
+// this kind ("totp", "recovery", "passkey").
+func (r LoginResult) Offers(method string) bool {
+	for _, m := range r.Methods {
+		if m == method {
+			return true
+		}
+	}
+	return false
+}
+
+// Login exchanges an email and password for a session, or for the second
+// step the account still owes.
+func (c *Client) Login(ctx context.Context, email, password string) (LoginResult, error) {
+	var r LoginResult
+	err := c.do(ctx, http.MethodPost, "/api/v1/auth/login", map[string]string{"email": email, "password": password}, &r)
+	return r, err
 }
 
 // Logout revokes the client's token.
