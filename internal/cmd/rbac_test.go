@@ -395,6 +395,16 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 	mux.HandleFunc("POST /api/v1/projects/{project}/permissions:check", authed(func(w http.ResponseWriter, r *http.Request) {
 		rec := record(r)
 		name, _ := rec.body["secretName"].(string)
+		if strings.Contains(name, "DEV_ONLY") {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"allowed": true, "reason": "allowed",
+				"matched": []map[string]any{
+					{"effect": "allow", "source": "role", "slug": "member", "via": "direct", "ruleIndex": 0,
+						"rule": json.RawMessage(`{"subject": "secrets", "action": ["describeSecret", "readValue"]}`)},
+				},
+			})
+			return
+		}
 		if strings.Contains(name, "_ROOT_") {
 			writeJSON(w, http.StatusOK, map[string]any{
 				"allowed": false, "reason": "forbidden",

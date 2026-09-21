@@ -69,7 +69,7 @@ because it grants nothing; "hk members privileges" still shows it.`,
 
 // ruleSource names what granted a rule, and when it runs out.
 func ruleSource(r resolvedRule) string {
-	out := r.Source + " " + r.Slug
+	out := sourceLabel(r.Source, r.Slug)
 	if r.Until != nil {
 		out += " (until " + untilTime(*r.Until) + ")"
 	}

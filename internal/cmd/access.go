@@ -154,7 +154,7 @@ func printCheck(cmd *cobra.Command, res api.PermissionCheckResult, who, action, 
 	_, _ = fmt.Fprintln(out, style.Render(verdict)+"  "+ui.Clean(strings.Join([]string{who, action, subject, where}, " · ")))
 	rows := make([][]string, 0, len(res.Matched))
 	for _, m := range res.Matched {
-		rows = append(rows, []string{m.Effect, m.Source + " " + m.Slug, viaLabel(m.Via), strconv.Itoa(m.RuleIndex + 1), rulePermission(m.Rule)})
+		rows = append(rows, []string{m.Effect, sourceLabel(m.Source, m.Slug), viaLabel(m.Via), strconv.Itoa(m.RuleIndex + 1), rulePermission(m.Rule)})
 	}
 	if len(rows) > 0 {
 		_, _ = fmt.Fprintln(out, ui.Table([]string{"EFFECT", "SOURCE", "VIA", "RULE", "PERMISSION"}, rows))
@@ -173,6 +173,16 @@ func reasonLine(res api.PermissionCheckResult) string {
 		return "An allow rule matches and none forbids."
 	}
 	return res.Reason
+}
+
+// sourceLabel is the SOURCE cell of "access check" and "access list": a
+// role names itself the way "members list" does (the built-in "member"
+// role shown as "developer"), and a privilege by its own slug.
+func sourceLabel(source, slug string) string {
+	if source == "role" {
+		slug = roleLabel(slug)
+	}
+	return source + " " + slug
 }
 
 // viaLabel says how a rule reaches the member: directly, or through a

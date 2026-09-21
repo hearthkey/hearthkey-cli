@@ -53,6 +53,19 @@ func TestAccessCheckExitCodes(t *testing.T) {
 		t.Fatalf("allowed headline:\n%s", out)
 	}
 
+	// A matched built-in "member" role is labelled "developer", the way
+	// "members list" shows it (C13), not the API's own "member" slug.
+	out, err = run(t, "", "access", "check", "--identity", "jellyfin", "--action", "readValue", "prod:/jellyfin/DEV_ONLY")
+	if err != nil {
+		t.Fatalf("dev only: %v\n%s", err, out)
+	}
+	if !columnsInOrder(out, "allow", "role developer", "direct") {
+		t.Fatalf("built-in role label:\n%s", out)
+	}
+	if strings.Contains(out, "role member") {
+		t.Fatalf("the API slug leaked into the text output:\n%s", out)
+	}
+
 	// Another subject takes the address as a folder alone.
 	if _, err := run(t, "", "access", "check", "--identity", "jellyfin", "--action", "create", "--subject", "secret-folders", "prod:/jellyfin/db"); err != nil {
 		t.Fatalf("folders: %v", err)
@@ -118,6 +131,19 @@ func TestAccessList(t *testing.T) {
 	}
 	if strings.Contains(out, "legacy-db") {
 		t.Fatalf("an expired privilege is in the resolved rules:\n%s", out)
+	}
+
+	// The built-in "member" role is labelled "developer" here the same way
+	// "members list" shows it (C13); the JSON slug stays "member" either way.
+	out, err = run(t, "", "access", "list", "--user", idDana)
+	if err != nil {
+		t.Fatalf("list dana: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "role developer") {
+		t.Fatalf("built-in role label:\n%s", out)
+	}
+	if strings.Contains(out, "role member") {
+		t.Fatalf("the API slug leaked into the text output:\n%s", out)
 	}
 
 	out, err = run(t, "", "access", "list", "--user", idDana, "-o", "json")
