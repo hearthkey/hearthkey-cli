@@ -10,7 +10,7 @@
 
 ```
 main.go                 fang.Execute(root)
-internal/cmd/           cobra commands (init, login, logout, whoami, account, projects, envs, folders, secrets, identities, users, groups, instance, run, export, status, config, version)
+internal/cmd/           cobra commands (init, login, logout, whoami, account, projects, envs, folders, secrets, identities, users, groups, instance, roles, members, access, run, export, status, config, version)
 internal/cmd/context.go which project and environment a command acts in, and how an address is read
 internal/atomicfile/    replace a file's contents with a temp file and rename, at the mode asked for
 internal/export/        secret key → environment variable mapping and the dotenv/json/yaml/ini/shell writers
