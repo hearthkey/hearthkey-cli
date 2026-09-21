@@ -19,8 +19,7 @@ type Scope struct {
 // path builds a route under the scope, with both names escaped so neither
 // can reach another project or environment.
 func (s Scope) path(suffix string) string {
-	return "/api/v1/projects/" + url.PathEscape(s.Project) +
-		"/environments/" + url.PathEscape(s.Environment) + suffix
+	return projectRoute(s.Project, "/environments/"+url.PathEscape(s.Environment)+suffix)
 }
 
 // Address is where a secret lives: the folder path, always with a leading
@@ -295,7 +294,7 @@ func (c *Client) SecretsOverview(ctx context.Context, project, path string) (Ove
 	if path != "" {
 		q.Set("path", path)
 	}
-	p := "/api/v1/projects/" + url.PathEscape(project) + "/secrets:overview"
+	p := projectRoute(project, "/secrets:overview")
 	if len(q) > 0 {
 		p += "?" + q.Encode()
 	}

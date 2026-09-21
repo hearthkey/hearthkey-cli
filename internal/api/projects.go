@@ -9,6 +9,13 @@ import (
 	"time"
 )
 
+// projectRoute builds a route under one project, with the project escaped
+// so a slug or id can never reach another route. Everything scoped to a
+// project goes through it, the environment-scoped Scope.path included.
+func projectRoute(project, suffix string) string {
+	return "/api/v1/projects/" + url.PathEscape(project) + suffix
+}
+
 // Environment is one environment of a project.
 type Environment struct {
 	ID        string    `json:"id"`
@@ -66,7 +73,7 @@ func (c *Client) CreateEnvironment(ctx context.Context, project, slug, name stri
 		body["position"] = *position
 	}
 	var e Environment
-	err := c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(project)+"/environments", body, &e)
+	err := c.do(ctx, http.MethodPost, projectRoute(project, "/environments"), body, &e)
 	return e, err
 }
 
@@ -99,13 +106,13 @@ func (p EnvironmentPatch) body() map[string]any {
 // UpdateEnvironment changes any of an environment's name, slug or position.
 func (c *Client) UpdateEnvironment(ctx context.Context, project, env string, patch EnvironmentPatch) (Environment, error) {
 	var e Environment
-	err := c.do(ctx, http.MethodPatch, "/api/v1/projects/"+url.PathEscape(project)+"/environments/"+url.PathEscape(env), patch.body(), &e)
+	err := c.do(ctx, http.MethodPatch, projectRoute(project, "/environments/"+url.PathEscape(env)), patch.body(), &e)
 	return e, err
 }
 
 // DeleteEnvironment soft-deletes an environment; confirm must equal its slug.
 func (c *Client) DeleteEnvironment(ctx context.Context, project, env, confirm string) error {
-	path := "/api/v1/projects/" + url.PathEscape(project) + "/environments/" + url.PathEscape(env) + "?confirm=" + url.QueryEscape(confirm)
+	path := projectRoute(project, "/environments/"+url.PathEscape(env)+"?confirm="+url.QueryEscape(confirm))
 	return c.do(ctx, http.MethodDelete, path, nil, nil)
 }
 
@@ -157,7 +164,7 @@ func (c *Client) CreateProject(ctx context.Context, req ProjectCreate) (Project,
 // GetProject returns one project, by id or slug.
 func (c *Client) GetProject(ctx context.Context, project string) (Project, error) {
 	var p Project
-	err := c.do(ctx, http.MethodGet, "/api/v1/projects/"+url.PathEscape(project), nil, &p)
+	err := c.do(ctx, http.MethodGet, projectRoute(project, ""), nil, &p)
 	return p, err
 }
 
@@ -190,29 +197,29 @@ func (p ProjectPatch) body() map[string]any {
 // enforceMfa.
 func (c *Client) UpdateProject(ctx context.Context, project string, patch ProjectPatch) (Project, error) {
 	var p Project
-	err := c.do(ctx, http.MethodPatch, "/api/v1/projects/"+url.PathEscape(project), patch.body(), &p)
+	err := c.do(ctx, http.MethodPatch, projectRoute(project, ""), patch.body(), &p)
 	return p, err
 }
 
 // DeleteProject soft-deletes a project; confirm must equal its slug.
 func (c *Client) DeleteProject(ctx context.Context, project, confirm string) error {
-	return c.do(ctx, http.MethodDelete, "/api/v1/projects/"+url.PathEscape(project)+"?confirm="+url.QueryEscape(confirm), nil, nil)
+	return c.do(ctx, http.MethodDelete, projectRoute(project, "?confirm="+url.QueryEscape(confirm)), nil, nil)
 }
 
 // PurgeProject destroys a deleted project's ciphertext; confirm must equal
 // its slug.
 func (c *Client) PurgeProject(ctx context.Context, project, confirm string) error {
-	return c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(project)+":purge?confirm="+url.QueryEscape(confirm), nil, nil)
+	return c.do(ctx, http.MethodPost, projectRoute(project, ":purge?confirm="+url.QueryEscape(confirm)), nil, nil)
 }
 
 // JoinProject makes the caller, an instance admin, an admin of project.
 func (c *Client) JoinProject(ctx context.Context, project string) error {
-	return c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(project)+":join", nil, nil)
+	return c.do(ctx, http.MethodPost, projectRoute(project, ":join"), nil, nil)
 }
 
 // LeaveProject removes the caller's own membership.
 func (c *Client) LeaveProject(ctx context.Context, project string) error {
-	return c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(project)+":leave", nil, nil)
+	return c.do(ctx, http.MethodPost, projectRoute(project, ":leave"), nil, nil)
 }
 
 // RestoreProject undeletes a project, optionally onto a new slug when the
@@ -223,7 +230,7 @@ func (c *Client) RestoreProject(ctx context.Context, project, newSlug string) (P
 		in = map[string]string{"slug": newSlug}
 	}
 	var p Project
-	err := c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(project)+":restore", in, &p)
+	err := c.do(ctx, http.MethodPost, projectRoute(project, ":restore"), in, &p)
 	return p, err
 }
 
@@ -232,7 +239,7 @@ func (c *Client) ListEnvironments(ctx context.Context, project string) ([]Enviro
 	var res struct {
 		Environments []Environment `json:"environments"`
 	}
-	err := c.do(ctx, http.MethodGet, "/api/v1/projects/"+url.PathEscape(project)+"/environments", nil, &res)
+	err := c.do(ctx, http.MethodGet, projectRoute(project, "/environments"), nil, &res)
 	return res.Environments, err
 }
 

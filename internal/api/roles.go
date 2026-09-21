@@ -9,12 +9,6 @@ import (
 	"time"
 )
 
-// projectRoute builds a route under one project, with the project escaped so
-// a slug or id can never reach another route.
-func projectRoute(project, suffix string) string {
-	return "/api/v1/projects/" + url.PathEscape(project) + suffix
-}
-
 // Rule is one rule of a permissions document: on Subject these Actions are
 // allowed, or forbidden when Inverted, wherever Conditions hold. A condition
 // value is either a bare value or an operator object ($eq, $neq, $in,
