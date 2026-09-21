@@ -18,7 +18,7 @@ func newInstanceRevokeCmd(g *globals) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if args[0] != "project-create" {
-				return fmt.Errorf("project-create is the only privilege there is, got %q", args[0])
+				return fmt.Errorf("got %q, but project-create is the only privilege there is", args[0])
 			}
 			if (user == "") == (group == "") {
 				return errors.New("give exactly one of --user or --group")
@@ -47,7 +47,7 @@ func newInstanceRevokeCmd(g *globals) *cobra.Command {
 				return err
 			}
 			if len(held) == 0 {
-				return fmt.Errorf("%s holds no project-create grant", ui.Clean(subjectName))
+				return fmt.Errorf("nothing to revoke: %s holds no project-create grant", ui.Clean(subjectName))
 			}
 			if err := confirm(yes, "Revoke project-create from "+subjectName+"?", "Removes "+pluralizeCount(len(held), "grant")+"."); err != nil {
 				return err

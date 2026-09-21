@@ -100,7 +100,7 @@ func readPhoto(cmd *cobra.Command, file string) ([]byte, error) {
 		return nil, fmt.Errorf("read %s: %w", file, err)
 	}
 	if len(data) > maxPhotoSize {
-		return nil, fmt.Errorf("%s is larger than 5 MiB", file)
+		return nil, fmt.Errorf("larger than 5 MiB: %s", file)
 	}
 	return data, nil
 }

@@ -223,5 +223,5 @@ func resolvePasskey(passkeys []api.Passkey, ref string) (api.Passkey, error) {
 	case 0:
 		return api.Passkey{}, fmt.Errorf("no passkey called %q; \"hk account passkeys\" lists them", ref)
 	}
-	return api.Passkey{}, fmt.Errorf("%q matches more than one passkey; use its id", ref)
+	return api.Passkey{}, fmt.Errorf("more than one passkey matches %q; use its id", ref)
 }

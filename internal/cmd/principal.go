@@ -121,7 +121,7 @@ func (p *principalFlags) resolve(ctx context.Context, client *api.Client, projec
 // not administer.
 func findUserByEmail(ctx context.Context, client *api.Client, email string) (string, error) {
 	if !strings.Contains(email, "@") {
-		return "", fmt.Errorf("%q is neither an email address nor an id; --user takes either", email)
+		return "", fmt.Errorf("--user takes an email address or an id, not %q", email)
 	}
 	users, err := client.SearchDirectory(ctx, email)
 	if err != nil {
@@ -172,7 +172,7 @@ func findMembership(ctx context.Context, client *api.Client, project string, p p
 			return m, nil
 		}
 	}
-	return api.Membership{}, fmt.Errorf("%s is not a member of this project; add them with `hk members add`", p.label)
+	return api.Membership{}, fmt.Errorf("no member of this project is %s; add them with `hk members add`", p.label)
 }
 
 // builtInRole reports whether slug is one of the four roles every project

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -68,5 +69,37 @@ func TestRenderErrorPutsHintOnItsOwnLine(t *testing.T) {
 	}
 	if hintLine == sentenceLine {
 		t.Fatalf("the hint is glued to the error sentence instead of on its own line: %q", rendered)
+	}
+}
+
+// TestRenderErrorDoesNotRecaseUserSuppliedText is the other half of fang's
+// ErrorText title-casing: it re-cases whichever word is first in the error
+// sentence, which mangled a user-supplied value such as an email address
+// when a message put that value first ("dana.dev@example.com is not a
+// member..." rendered as "Dana.dev@Example.com is not a member..."). The
+// CLI's own messages are worded so the value is never that first word;
+// this proves the rendered output still shows it exactly as given.
+func TestRenderErrorDoesNotRecaseUserSuppliedText(t *testing.T) {
+	t.Setenv("__FANG_TEST_WIDTH", "200")
+
+	const email = "dana.dev@example.com"
+	root := &cobra.Command{
+		Use: "hk",
+		RunE: func(*cobra.Command, []string) error {
+			return fmt.Errorf("no member of this project is %s; add them with `hk members add`", email)
+		},
+	}
+	root.SetArgs(nil)
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+
+	if err := fang.Execute(context.Background(), root, fang.WithErrorHandler(RenderError), fang.WithoutVersion()); err == nil {
+		t.Fatal("expected an error")
+	}
+
+	rendered := out.String()
+	if !strings.Contains(rendered, email) {
+		t.Fatalf("the user-supplied email was re-cased instead of rendered as given:\n%s", rendered)
 	}
 }

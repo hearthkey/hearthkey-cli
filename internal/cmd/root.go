@@ -257,7 +257,7 @@ func (g *globals) serverOrigin() (url, source string, fromLocalFile bool) {
 func (g *globals) allowCredential(what string) error {
 	url, source, fromLocalFile := g.serverOrigin()
 	if fromLocalFile {
-		return fmt.Errorf("%s, but the server %s comes from %s. A credential from outside the credential store is only sent to a server named by --server, HEARTHKEY_SERVER or the user config (hk config set server URL)", what, url, source)
+		return fmt.Errorf("a credential from outside the credential store is only sent to a server named by --server, HEARTHKEY_SERVER or the user config (hk config set server URL); %s, but the server %s comes from %s", what, url, source)
 	}
 	return g.checkTransport(url)
 }

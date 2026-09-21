@@ -49,7 +49,7 @@ func newFoldersMvCmd(g *globals, c *contextFlags) *cobra.Command {
 				patch.ParentPath = &toParent
 			}
 			if patch.Name == nil && patch.ParentPath == nil {
-				return fmt.Errorf("%s and %s are the same folder", from, to)
+				return fmt.Errorf("nothing to move: %s and %s are the same folder", from, to)
 			}
 			updated, err := client.UpdateFolder(cmd.Context(), wc.scope, folder.ID, patch)
 			if err != nil {

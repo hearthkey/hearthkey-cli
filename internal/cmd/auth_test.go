@@ -217,7 +217,7 @@ func TestWhoamiAsMachineIdentity(t *testing.T) {
 			"authMethods": []string{"pwd"}, "tokenExpiresAt": "2026-09-10T00:00:00.000Z",
 		})
 	})
-	mux.HandleFunc("GET /api/v1/projects", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/v1/projects", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"projects": []map[string]any{}, "nextCursor": nil})
 	})
 	srv := httptest.NewServer(mux)

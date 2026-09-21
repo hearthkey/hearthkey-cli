@@ -254,9 +254,9 @@ func cleanFolderPath(raw string) (string, error) {
 func checkSegment(s, whole string) error {
 	switch s {
 	case "":
-		return fmt.Errorf("%q has an empty folder name", whole)
+		return fmt.Errorf("empty folder name in %q", whole)
 	case ".", "..":
-		return fmt.Errorf("%q has a %q in it; folder paths are absolute, not relative", whole, s)
+		return fmt.Errorf("folder paths are absolute, not relative: %q has a %q in it", whole, s)
 	}
 	return nil
 }
@@ -271,7 +271,7 @@ func parseAddress(raw string) (api.Address, error) {
 	segments := strings.Split(strings.TrimPrefix(raw, "/"), "/")
 	key := segments[len(segments)-1]
 	if key == "" {
-		return api.Address{}, fmt.Errorf("%q ends in a slash; an address ends with the key, as in jellyfin/DB_PASSWORD", raw)
+		return api.Address{}, fmt.Errorf("an address ends with the key, as in jellyfin/DB_PASSWORD, not a slash: %q", raw)
 	}
 	if err := checkSegment(key, raw); err != nil {
 		return api.Address{}, err

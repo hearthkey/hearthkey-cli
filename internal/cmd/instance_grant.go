@@ -22,7 +22,7 @@ nobody else does until granted. --for takes the same durations as
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if args[0] != "project-create" {
-				return fmt.Errorf("project-create is the only privilege there is, got %q", args[0])
+				return fmt.Errorf("got %q, but project-create is the only privilege there is", args[0])
 			}
 			if (user == "") == (group == "") {
 				return errors.New("give exactly one of --user or --group")

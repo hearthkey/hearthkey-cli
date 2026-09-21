@@ -252,7 +252,7 @@ func resolveIdentity(ctx context.Context, client *api.Client, ref string) (api.I
 	case 0:
 		return api.Identity{}, fmt.Errorf("no identity named %q; \"hk identities\" lists them", ref)
 	}
-	return api.Identity{}, fmt.Errorf("%q matches more than one identity; use its id", ref)
+	return api.Identity{}, fmt.Errorf("more than one identity matches %q; use its id", ref)
 }
 
 // confirm asks before a destructive step unless yes is set. Without a

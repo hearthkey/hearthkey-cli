@@ -38,7 +38,7 @@ from the terminal instead, for headless installs; --first-name and
 				return err
 			}
 			if !st.SetupRequired {
-				return fmt.Errorf("%s is already set up; run \"hk login\"", g.serverURL())
+				return fmt.Errorf("already set up: run \"hk login\" for %s", g.serverURL())
 			}
 
 			var sess api.Session

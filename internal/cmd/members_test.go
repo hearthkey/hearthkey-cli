@@ -162,7 +162,7 @@ func TestMembersAddAndSetRoles(t *testing.T) {
 		t.Fatalf("set-roles body: %s", got)
 	}
 	if _, err := run(t, "", "members", "set-roles", "--user", "00000000-0000-0000-0000-0000000000ff", "--role", "viewer"); err == nil ||
-		!strings.Contains(err.Error(), "is not a member of this project") {
+		!strings.Contains(err.Error(), "no member of this project is") {
 		t.Fatalf("not a member: %v", err)
 	}
 }

@@ -192,5 +192,5 @@ func resolveSession(sessions []api.AccountSession, ref string) (api.AccountSessi
 	case 0:
 		return api.AccountSession{}, fmt.Errorf("no session starts with %q; \"hk account sessions\" lists them", ref)
 	}
-	return api.AccountSession{}, fmt.Errorf("%q matches more than one session; give more of the id", ref)
+	return api.AccountSession{}, fmt.Errorf("more than one session matches %q; give more of the id", ref)
 }

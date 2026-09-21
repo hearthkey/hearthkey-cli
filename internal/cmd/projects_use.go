@@ -30,7 +30,7 @@ default environment.`,
 				return err
 			}
 			if env != "" && !hasEnvironment(p, env) {
-				return fmt.Errorf("%s has no environment %q; it has %s", p.Slug, env, strings.Join(envSlugs(p.Environments), ", "))
+				return fmt.Errorf("no environment %q in %s; it has %s", env, p.Slug, strings.Join(envSlugs(p.Environments), ", "))
 			}
 			if err := g.useProject(p, env, local); err != nil {
 				return err

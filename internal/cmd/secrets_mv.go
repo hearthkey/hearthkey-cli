@@ -32,7 +32,7 @@ destination first with "hk folders create".`,
 				return fmt.Errorf("renaming a key is delete and set, not mv: `hk secrets rm %s` then `hk secrets set %s`", addr, newAddr)
 			}
 			if newAddr.Path == addr.Path {
-				return fmt.Errorf("%s is already in %s; nothing to move", addr, addr.Path)
+				return fmt.Errorf("nothing to move: %s is already in %s", addr, addr.Path)
 			}
 			client, err := g.client(cmd.Context())
 			if err != nil {
@@ -47,7 +47,7 @@ destination first with "hk folders create".`,
 				return secretExistsHint(err, newAddr)
 			}
 			if moved == 0 {
-				return fmt.Errorf("%s not found in %s:%s", addr, wc.project.label, wc.scope.Environment)
+				return fmt.Errorf("nothing moved: %s not found in %s:%s", addr, wc.project.label, wc.scope.Environment)
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), map[string]any{

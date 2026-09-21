@@ -140,7 +140,7 @@ func checkDiffEnvironments(ov api.Overview, envs [2]string) error {
 	}
 	for _, e := range envs {
 		if !have[e] {
-			return fmt.Errorf("%q is not an environment of this project; it has %s", e, strings.Join(names, ", "))
+			return fmt.Errorf("no environment %q in this project; it has %s", e, strings.Join(names, ", "))
 		}
 	}
 	return nil

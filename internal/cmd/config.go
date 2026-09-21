@@ -133,7 +133,7 @@ user config.`,
 			key, value := args[0], args[1]
 			personal := func() error {
 				if local {
-					return fmt.Errorf("%s is a personal setting; it cannot go in %s", key, config.LocalFile)
+					return fmt.Errorf("a personal setting like %s cannot go in %s", key, config.LocalFile)
 				}
 				return nil
 			}

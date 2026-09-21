@@ -42,7 +42,7 @@ func newGroupsRemoveCmd(g *globals) *cobra.Command {
 			for i, s := range subjects {
 				m, ok := findMember(members, s)
 				if !ok {
-					return fmt.Errorf("%s is not a member of %s", labels[i], group.Slug)
+					return fmt.Errorf("cannot remove: %s is not a member of %s", labels[i], group.Slug)
 				}
 				targets = append(targets, m)
 			}

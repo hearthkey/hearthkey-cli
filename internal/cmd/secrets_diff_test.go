@@ -103,7 +103,7 @@ func TestSecretsDiff(t *testing.T) {
 	// An environment the project does not have is refused before any value
 	// is fetched, and lists what it does have.
 	if _, err := run(t, "", "secrets", "diff", "dev", "staging"); err == nil ||
-		!strings.Contains(err.Error(), `"staging" is not an environment`) || !strings.Contains(err.Error(), "dev, prod") {
+		!strings.Contains(err.Error(), `no environment "staging"`) || !strings.Contains(err.Error(), "dev, prod") {
 		t.Fatalf("unknown environment: %v", err)
 	}
 
