@@ -44,12 +44,7 @@ func (g *globals) browserLogin(ctx context.Context, out io.Writer, opts browserL
 	if err != nil {
 		return api.Session{}, err
 	}
-	// The UI may be served elsewhere (a Vite dev server, a separate host);
-	// links follow it.
-	webURL := strings.TrimRight(status.WebURL, "/")
-	if webURL == "" {
-		webURL = g.serverURL()
-	}
+	webURL := webURLFor(status, g.serverURL())
 	start, err := client.StartCLILogin(ctx, loginLabel())
 	if err != nil {
 		return api.Session{}, err
@@ -103,6 +98,17 @@ func (g *globals) browserLogin(ctx context.Context, out io.Writer, opts browserL
 			return api.Session{}, errors.New("login request expired")
 		}
 	}
+}
+
+// webURLFor is where the web UI lives: the server says so when the UI is
+// served somewhere else (a Vite dev server, a separate host), and otherwise
+// it is the server this client is talking to. Every link the CLI builds
+// follows it.
+func webURLFor(status api.Status, serverURL string) string {
+	if status.WebURL != "" {
+		return strings.TrimRight(status.WebURL, "/")
+	}
+	return strings.TrimRight(serverURL, "/")
 }
 
 // loginLabel names this terminal in the approval page: user@host. The page

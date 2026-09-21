@@ -27,6 +27,7 @@ func newAccountCmd(g *globals) *cobra.Command {
 		newAccountPhotoCmd(g),
 		newAccountSessionsCmd(g),
 		newAccountMFACmd(g),
+		newAccountPasskeysCmd(g),
 	)
 	return cmd
 }

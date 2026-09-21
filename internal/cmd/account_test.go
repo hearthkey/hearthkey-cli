@@ -37,6 +37,9 @@ type accountState struct {
 	recoveryCodesRemaining int
 	requiredByPolicy       bool
 	passkeysAvailable      bool
+	// webURL is where GET /status says the web UI is served, when that is
+	// not the API's own origin.
+	webURL string
 	// mfaRequiredByPolicy makes removing the last second step a conflict.
 	mfaRequiredByPolicy bool
 
@@ -273,6 +276,13 @@ func accountServer(t *testing.T) (*httptest.Server, *accountState) {
 		st.password = body["newPassword"]
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.HandleFunc("GET /api/v1/status", func(w http.ResponseWriter, _ *http.Request) {
+		st.calls = append(st.calls, "GET /status")
+		writeJSON(w, http.StatusOK, map[string]any{
+			"name": "hearthkey", "database": "ok", "setupRequired": false,
+			"webUrl": st.webURL, "passkeysAvailable": st.passkeysAvailable,
+		})
+	})
 	mux.HandleFunc("GET /api/v1/account/mfa", authed(func(w http.ResponseWriter, _ *http.Request) {
 		st.calls = append(st.calls, "GET /account/mfa")
 		writeJSON(w, http.StatusOK, st.mfaJSON())
