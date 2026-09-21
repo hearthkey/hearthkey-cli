@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -26,6 +27,9 @@ are compared locally and never printed: the command says only whether they
 differ.`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("env") {
+				return errors.New("diff takes its two environments as arguments, not --env")
+			}
 			path, err := cleanFolderPath(rawPath)
 			if err != nil {
 				return err

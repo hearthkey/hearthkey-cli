@@ -106,4 +106,31 @@ func TestSecretsDiff(t *testing.T) {
 		!strings.Contains(err.Error(), `"staging" is not an environment`) || !strings.Contains(err.Error(), "dev, prod") {
 		t.Fatalf("unknown environment: %v", err)
 	}
+
+	// diff takes its two environments as arguments: an explicit --env (or
+	// its -e short form), inherited from the secrets group, is an error
+	// rather than silently ignored.
+	if _, err := run(t, "", "secrets", "diff", "dev", "prod", "--path", "/api", "--env", "prod"); err == nil ||
+		!strings.Contains(err.Error(), "diff takes its two environments as arguments") {
+		t.Fatalf("explicit --env: %v", err)
+	}
+	if _, err := run(t, "", "secrets", "diff", "dev", "prod", "--path", "/api", "-e", "prod"); err == nil ||
+		!strings.Contains(err.Error(), "diff takes its two environments as arguments") {
+		t.Fatalf("explicit -e: %v", err)
+	}
+
+	// An environment named by HEARTHKEY_ENVIRONMENT or the user config,
+	// rather than an explicit flag, must not trigger that error: diff never
+	// looks at either, but the check must not either.
+	t.Setenv("HEARTHKEY_ENVIRONMENT", "prod")
+	if err := config.Save(config.Config{Server: srv.URL, Token: "tok-1", Project: "homelab", Environment: "prod"}); err != nil {
+		t.Fatal(err)
+	}
+	out, err = run(t, "", "secrets", "diff", "dev", "prod", "--path", "/api")
+	if err != nil {
+		t.Fatalf("diff with HEARTHKEY_ENVIRONMENT and config environment set: %v\n%s", err, out)
+	}
+	if !columnsInOrder(out, "DATABASE_URL", "set", "set", "values differ") {
+		t.Fatalf("diff with HEARTHKEY_ENVIRONMENT and config environment set:\n%s", out)
+	}
 }
