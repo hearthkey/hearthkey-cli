@@ -323,7 +323,8 @@ func TestFoldersCommands(t *testing.T) {
 	if _, err := run(t, "", "folders", "rm", "/jellyfin"); err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Fatalf("rm without confirmation: %v", err)
 	}
-	if _, err := run(t, "", "folders", "rm", "/jellyfin", "-y"); err == nil || !strings.Contains(err.Error(), "folder_not_empty") {
+	if _, err := run(t, "", "folders", "rm", "/jellyfin", "-y"); err == nil || !strings.Contains(err.Error(), "folder_not_empty") ||
+		!strings.Contains(err.Error(), "Repeat with -r to delete what is in it") {
 		t.Fatalf("rm non-empty: %v", err)
 	}
 	if _, err := run(t, "", "folders", "rm", "/jellyfin", "-r"); err == nil || !strings.Contains(err.Error(), "--yes") {

@@ -1,10 +1,12 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
 
+	"github.com/hearthkey/hearthkey-cli/internal/api"
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
@@ -53,7 +55,7 @@ func newFoldersRmCmd(g *globals, c *contextFlags) *cobra.Command {
 				return err
 			}
 			if err := client.DeleteFolder(cmd.Context(), wc.scope, folder.ID, recursive); err != nil {
-				return err
+				return notEmptyHint(err)
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), map[string]any{"path": path, "deleted": true})
@@ -65,4 +67,15 @@ func newFoldersRmCmd(g *globals, c *contextFlags) *cobra.Command {
 	cmd.Flags().BoolVarP(&recursive, "recursive", "r", false, "delete everything inside it too")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	return cmd
+}
+
+// notEmptyHint adds the way forward to the server's refusal to delete a
+// folder that still holds something, the way missingFolderHint does for
+// "secrets set" against folder_not_found.
+func notEmptyHint(err error) error {
+	var apiErr *api.Error
+	if !errors.As(err, &apiErr) || apiErr.Code != api.ErrFolderNotEmpty {
+		return err
+	}
+	return withHint(err, "Repeat with -r to delete what is in it")
 }

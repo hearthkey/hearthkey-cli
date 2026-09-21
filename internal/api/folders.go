@@ -8,6 +8,10 @@ import (
 	"time"
 )
 
+// ErrFolderNotEmpty is folder deletion's refusal to touch what a folder
+// holds unless the caller says so with recursive.
+const ErrFolderNotEmpty = "folder_not_empty"
+
 // Folder is one folder inside an environment.
 type Folder struct {
 	ID       string  `json:"id"`
