@@ -18,6 +18,7 @@ internal/api/           HTTP client for the server
 internal/config/        user config (~/.config/hearthkey/config.json) and local config (.hearthkey.json)
 internal/creds/         session tokens: system keyring, else ~/.hearthkey/credentials
 internal/ui/            styles, tables, JSON output
+internal/ui/qr/         QR encoder and half-block drawing, for "account mfa totp enable"
 internal/version/       build info set via -ldflags
 ```
 
@@ -26,6 +27,7 @@ internal/version/       build info set via -ldflags
 ```sh
 hk init --server https://hearthkey.example    # first run: prints a link to the web UI to create the admin account, then logs in
 hk login                        # prints a link and a code; approve this terminal in the web UI, the token is stored
+hk login --email erik@example.com --password-stdin --totp 492031   # scripted, with a second step
 hk whoami                       # who the stored token belongs to and when it expires
 hk logout                       # revoke the stored session and forget it
 
@@ -39,6 +41,14 @@ hk account photo rm
 hk account sessions                       # marks the session this command is using
 hk account sessions revoke a41c9e2f       # any unambiguous prefix of the id
 hk account sessions revoke --others -y
+hk account mfa                            # the second steps on the account, and how many recovery codes are left
+hk account mfa totp enable                # draws the QR code to scan; --no-qr prints the key and the otpauth:// URI
+hk account mfa totp disable -y
+hk account mfa recovery-codes regenerate -y   # ten new codes, printed once; offers to save them mode 0600
+hk account passkeys                       # name, id, synced or device-bound, when added and last used
+hk account passkeys add                   # prints the link to the web UI: only a browser can register one
+hk account passkeys rename ThinkPad "Work laptop"
+hk account passkeys rm c2a9f01b -y
 
 hk projects create "Billing service" --env dev --env prod=Production --use   # dev, staging, prod by default
 hk projects                                   # table of your projects, roles, environments (--all: every project)
@@ -137,6 +147,12 @@ Nothing guesses an environment: a command that needs one and finds none fails wi
 An address is a folder path and a key joined by `/`, with or without the leading slash: `jellyfin/DB_PASSWORD`, `/jellyfin/db/PASSWORD`, or `TZ` for the root folder. `secrets set` writes into a folder that exists; a missing one fails with `folder_not_found` naming the first missing level, and `--create-folders` makes them on the way. `secrets mv` moves a secret into a different folder, keeping its key; a `NEW_ADDRESS` that also renames the key is refused, since that is a delete and a set, and `mv` never creates the destination folder. `--path` selects one folder, `-r` adds everything beneath it; `secrets list`, `run` and `export` take `--path` repeatably, `secrets diff` takes one.
 
 `login` goes through the browser like a device flow: it prints a link to the web UI and an eight-letter code, you open the link yourself (the CLI never launches a browser, so the code stays in front of you to copy), log in there, type the code to approve the terminal, and the CLI continues on its own. The code is never part of the link, so a link someone else sends you approves nothing; the page also shows where and when the request started. The CLI collects its session by polling the server; the browser never holds the token. `init` uses the same flow on a server with no users yet; the web UI shows the account form first. `init --email` and `login --email`, with `--password-stdin` (or `--password`, which shows in the process list), take a password directly for headless installs. Login remembers the server it used, so `--server` is only needed once.
+
+## The second step
+
+An account can need a second step to sign in: an authenticator app, a passkey, or a recovery code when neither is to hand. The browser login needs nothing extra here, since the browser asks for whatever the account uses. A scripted `login --email` takes the code with `--totp CODE`, or asks for it on a terminal, where a recovery code is accepted as well — a recovery code is never a flag, so it stays out of shell history. Without a terminal and without `--totp`, the login fails with `mfa_required` and says to use the browser flow, or a machine identity for a service. An account that signs in with a passkey cannot use the scripted form at all: the ceremony needs a browser.
+
+`hk account mfa` shows what the account has and how many recovery codes are left. `hk account mfa totp enable` sets an authenticator app up from the terminal: it asks the server for a secret, draws the QR code itself (a small encoder in `internal/ui/qr`, so the binary stays dependency-free), reads a code back from the app to prove it works, and prints the ten recovery codes once, offering to write them to `hearthkey-recovery-codes.txt` (mode 0600, replaced atomically). `--no-qr` prints the key and the `otpauth://` URI instead, for a terminal that cannot draw one. `hk account mfa recovery-codes regenerate` issues a fresh set, and the old ones stop working. Passkeys are registered by a browser and the device holding the key, so `hk account passkeys add` prints the link to the account page's Security section rather than pretending to register one; `list`, `rename` and `rm` work from here. Everything that changes a second step is a protected route: the server answers `step_up_required`, the CLI asks for the current password (and a code, when it says so) and retries once, which covers the following ten minutes.
 
 ## Who may do what
 
