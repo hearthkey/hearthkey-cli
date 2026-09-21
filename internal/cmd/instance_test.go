@@ -33,6 +33,7 @@ type instanceCalls struct {
 	patchSettings map[string]any
 	grant         map[string]any
 	revoked       []string
+	usersQueries  []string
 }
 
 // instanceServer is an in-memory instance-admin API: status, settings,
@@ -41,6 +42,7 @@ func instanceServer(t *testing.T) (srv *httptest.Server, calls *instanceCalls) {
 	t.Helper()
 	users := []instanceFixtureUser{
 		{id: "00000000-0000-0000-0000-000000000e01", email: "erik@example.com", firstName: "Erik", lastName: "Steinke", instanceRole: "admin", status: "active", totp: true},
+		{id: "00000000-0000-0000-0000-000000000e06", email: "nina@example.com", firstName: "Nina", lastName: "Adeyemi", instanceRole: "admin", status: "active"},
 		{id: "00000000-0000-0000-0000-000000000e02", email: "sam@example.com", firstName: "Sam", lastName: "Whitfield", instanceRole: "member", status: "active"},
 		{id: "00000000-0000-0000-0000-000000000e03", email: "dana@example.com", firstName: "Dana", lastName: "Okafor", instanceRole: "member", status: "active"},
 		{id: "00000000-0000-0000-0000-000000000e04", email: "mia@example.com", firstName: "Mia", lastName: "Lund", instanceRole: "member", status: "invited"},
@@ -125,9 +127,13 @@ func instanceServer(t *testing.T) (srv *httptest.Server, calls *instanceCalls) {
 	}))
 	mux.HandleFunc("GET /api/v1/users", authed(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		c.usersQueries = append(c.usersQueries, r.URL.RawQuery)
 		out := []map[string]any{}
 		for _, u := range users {
 			if s := q.Get("status"); s != "" && u.status != s {
+				continue
+			}
+			if role := q.Get("role"); role != "" && u.instanceRole != role {
 				continue
 			}
 			if search := q.Get("search"); search != "" && !strings.EqualFold(u.email, search) {
@@ -241,14 +247,15 @@ func TestInstanceCommands(t *testing.T) {
 	}
 	for _, want := range []string{"instance id", "5d0e7c1a", "public url", "https://hearthkey.lan", "mail", "not configured",
 		"passkeys", "available", "require-mfa", "off", "hidden-roles", "none", "may create projects", "admins",
-		"3 active", "1 invited", "1 disabled"} {
+		"4 active", "1 invited", "1 disabled"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("show output lacks %q:\n%s", want, out)
 		}
 	}
 
 	// set require-mfa: the "N of M active users" block only when the count
-	// is non-zero for the level asked for.
+	// is non-zero for the level asked for, and the names always match the
+	// count's own population, not every active user regardless of level.
 	if _, err := run(t, "", "instance", "set", "require-mfa", "everyone"); err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Fatalf("require-mfa without confirmation: %v", err)
 	}
@@ -256,7 +263,7 @@ func TestInstanceCommands(t *testing.T) {
 	if err != nil {
 		t.Fatalf("require-mfa everyone: %v\n%s", err, out)
 	}
-	for _, want := range []string{"2 of 3 active users have no second step", "sam@example.com, dana@example.com", "require-mfa = everyone"} {
+	for _, want := range []string{"3 of 4 active users have no second step", "nina@example.com, sam@example.com, dana@example.com", "require-mfa = everyone"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("require-mfa everyone output lacks %q:\n%s", want, out)
 		}
@@ -264,9 +271,26 @@ func TestInstanceCommands(t *testing.T) {
 	if calls.patchSettings["requireMfa"] != "everyone" {
 		t.Fatalf("require-mfa request: %v", calls.patchSettings)
 	}
+	if q := calls.usersQueries[len(calls.usersQueries)-1]; !strings.Contains(q, "status=active") || strings.Contains(q, "role=") {
+		t.Fatalf("require-mfa everyone users query: %q", q)
+	}
+	// admins: the count and the names it prints are both scoped to admins,
+	// so Sam and Dana (members without a factor) are never named here even
+	// though Nina (an admin without one) is.
 	out, err = run(t, "", "instance", "set", "require-mfa", "admins", "--yes")
-	if err != nil || strings.Contains(out, "active users have no second step") || !strings.Contains(out, "require-mfa = admins") {
-		t.Fatalf("require-mfa admins (nobody without mfa): %v\n%s", err, out)
+	if err != nil {
+		t.Fatalf("require-mfa admins: %v\n%s", err, out)
+	}
+	for _, want := range []string{"1 of 2 active users have no second step", "nina@example.com", "require-mfa = admins"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("require-mfa admins output lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "sam@example.com") || strings.Contains(out, "dana@example.com") {
+		t.Fatalf("require-mfa admins named a member without a factor:\n%s", out)
+	}
+	if q := calls.usersQueries[len(calls.usersQueries)-1]; !strings.Contains(q, "status=active") || !strings.Contains(q, "role=admin") {
+		t.Fatalf("require-mfa admins users query: %q", q)
 	}
 	if _, err := run(t, "", "instance", "set", "require-mfa", "sometimes", "--yes"); err == nil || !strings.Contains(err.Error(), "off, admins or everyone") {
 		t.Fatalf("require-mfa bad value: %v", err)

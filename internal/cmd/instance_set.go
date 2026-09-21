@@ -94,7 +94,11 @@ func describeUsersWithoutMFA(cmd *cobra.Command, client *api.Client, level strin
 	if err != nil {
 		return err
 	}
-	users, err := client.ListUsers(ctx, api.ListUsersFilter{Status: "active"})
+	filter := api.ListUsersFilter{Status: "active"}
+	if level == "admins" {
+		filter.Role = "admin"
+	}
+	users, err := client.ListUsers(ctx, filter)
 	if err != nil {
 		return err
 	}
