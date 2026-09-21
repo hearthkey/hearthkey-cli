@@ -138,13 +138,19 @@ func newAccountPasskeysRenameCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			var renamed api.Passkey
+			renamed := p
 			if err := withStepUp(cmd, client, func() error {
 				var serr error
 				renamed, serr = client.RenamePasskey(cmd.Context(), p.ID, args[1])
 				return serr
 			}); err != nil {
 				return err
+			}
+			if renamed.ID == "" {
+				// A server that answers the update with nothing still did
+				// it; say what was asked for rather than an empty name.
+				renamed = p
+				renamed.Name = args[1]
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), renamed)
