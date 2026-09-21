@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/charmbracelet/huh"
+	"github.com/spf13/cobra"
 
 	"github.com/hearthkey/hearthkey-cli/internal/api"
 )
@@ -75,4 +76,19 @@ func stepUp(ctx context.Context, client *api.Client, apiErr *api.Error) error {
 		return err
 	}
 	return client.StepUp(ctx, req)
+}
+
+// withStepUp runs a request that the server may refuse with
+// step_up_required, answers the challenge once and runs it again. Every
+// write to the account's second steps goes through it, since section 06
+// protects them all.
+func withStepUp(cmd *cobra.Command, client *api.Client, call func() error) error {
+	err := call()
+	if apiErr, ok := stepUpRequired(err); ok {
+		if serr := stepUp(cmd.Context(), client, apiErr); serr != nil {
+			return serr
+		}
+		err = call()
+	}
+	return err
 }

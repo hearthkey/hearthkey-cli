@@ -79,7 +79,9 @@ func notBlank(what string) func(string) error {
 	}
 }
 
-// interactive reports whether both stdin and stdout are terminals.
-func interactive() bool {
+// interactive reports whether both stdin and stdout are terminals. It is a
+// package variable so a test can reach the paths that only run on one, the
+// way isLoopback and execve are swapped.
+var interactive = func() bool {
 	return term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd())
 }

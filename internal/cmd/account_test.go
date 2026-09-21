@@ -30,9 +30,61 @@ type accountState struct {
 	// until stepUp is satisfied through POST /auth/step-up.
 	stepUpNeeded, steppedUp bool
 
+	// Two-step verification, on the routes of P2 §6.
+	totpConfirmedAt        string
+	totpLastUsedAt         any
+	passkeyList            []map[string]any
+	recoveryCodesRemaining int
+	requiredByPolicy       bool
+	passkeysAvailable      bool
+	// mfaRequiredByPolicy makes removing the last second step a conflict.
+	mfaRequiredByPolicy bool
+
 	lastPatchBody        map[string]any
 	lastPhotoContentType string
 	lastPhotoBody        []byte
+	// calls is every request the MFA and passkey routes saw, in order.
+	calls []string
+}
+
+// totpSecret and otpauthURI are what the fake server issues for an
+// authenticator app; the URI is the one P2 §6 gives as an example.
+const (
+	totpSecret = "JBSWY3DPEHPK3PXP6QTM2ZLA7RNCVX4E"                                                       //nolint:gosec // fixture
+	otpauthURI = "otpauth://totp/Hearthkey:erik%40example.com?secret=" + totpSecret + "&issuer=Hearthkey" //nolint:gosec // fixture
+)
+
+// sampleRecoveryCodes are C06's ten codes.
+var sampleRecoveryCodes = []string{
+	"f7k2-m9qx-c4vd-8rtp", "h3wn-5zbe-q8yj-2kac",
+	"9dpv-x6mt-r2gf-7shl", "b4ce-n8ku-w5za-3jqy",
+	"t6rj-2fhx-k9pm-4vwd", "m8ya-7gqs-e3nb-5tzc",
+	"q2lx-9vdk-h6wf-8cmr", "z5tb-4jen-p7ug-2ayk",
+	"w9gs-3kfa-y4xc-6dhn", "c7mq-8rpz-j2vt-5bwe",
+}
+
+// setPasskeys puts a list of passkeys on the account, keeping the count the
+// user record carries in step with it.
+func (st *accountState) setPasskeys(passkeys ...map[string]any) {
+	st.passkeyList = passkeys
+	st.passkeys = len(passkeys)
+}
+
+// mfaJSON is GET /account/mfa.
+func (st *accountState) mfaJSON() map[string]any {
+	var totp any
+	if st.totp {
+		totp = map[string]any{"confirmedAt": st.totpConfirmedAt, "lastUsedAt": st.totpLastUsedAt}
+	}
+	list := st.passkeyList
+	if list == nil {
+		list = []map[string]any{}
+	}
+	return map[string]any{
+		"enabled": st.totp || len(list) > 0, "requiredByPolicy": st.requiredByPolicy,
+		"passkeysAvailable": st.passkeysAvailable, "totp": totp, "passkeys": list,
+		"recoveryCodesRemaining": st.recoveryCodesRemaining,
+	}
 }
 
 func (st *accountState) name() string {
@@ -92,6 +144,7 @@ func accountServer(t *testing.T) (*httptest.Server, *accountState) {
 	st := &accountState{
 		firstName: "Erik", lastName: "Steinke", email: "erik@example.com", locale: "en",
 		instanceRole: "admin", password: "password1",
+		totpConfirmedAt: "2026-09-12T10:00:00.000Z", recoveryCodesRemaining: 8, passkeysAvailable: true,
 		sessions: []map[string]any{
 			{"id": "a41c9e2f-0000-0000-0000-000000000001", "kind": "cli", "label": "erik@thinkpad", "userAgent": "",
 				"createdFrom": "10.0.0.23", "authMethods": []string{"passkey"}, "current": true,
@@ -219,6 +272,79 @@ func accountServer(t *testing.T) (*httptest.Server, *accountState) {
 		}
 		st.password = body["newPassword"]
 		w.WriteHeader(http.StatusNoContent)
+	}))
+	mux.HandleFunc("GET /api/v1/account/mfa", authed(func(w http.ResponseWriter, _ *http.Request) {
+		st.calls = append(st.calls, "GET /account/mfa")
+		writeJSON(w, http.StatusOK, st.mfaJSON())
+	}))
+	mux.HandleFunc("POST /api/v1/account/mfa/totp", protected(func(w http.ResponseWriter, _ *http.Request) {
+		st.calls = append(st.calls, "POST /account/mfa/totp")
+		writeJSON(w, http.StatusOK, map[string]any{"secret": totpSecret, "otpauthUri": otpauthURI})
+	}))
+	mux.HandleFunc("POST /api/v1/account/mfa/totp:confirm", protected(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		st.calls = append(st.calls, "POST /account/mfa/totp:confirm "+body["code"])
+		if body["code"] != "492031" {
+			fail(w, http.StatusUnauthorized, "mfa_code_invalid")
+			return
+		}
+		// The codes are issued with the account's first second step, and
+		// only then.
+		first := !st.totp && len(st.passkeyList) == 0
+		st.totp = true
+		var codes any
+		if first {
+			st.recoveryCodesRemaining = len(sampleRecoveryCodes)
+			codes = sampleRecoveryCodes
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"recoveryCodes": codes})
+	}))
+	mux.HandleFunc("DELETE /api/v1/account/mfa/totp", protected(func(w http.ResponseWriter, _ *http.Request) {
+		st.calls = append(st.calls, "DELETE /account/mfa/totp")
+		if st.mfaRequiredByPolicy && len(st.passkeyList) == 0 {
+			fail(w, http.StatusConflict, "mfa_required_by_policy")
+			return
+		}
+		st.totp = false
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	mux.HandleFunc("POST /api/v1/account/mfa/recovery-codes:regenerate", protected(func(w http.ResponseWriter, _ *http.Request) {
+		st.calls = append(st.calls, "POST /account/mfa/recovery-codes:regenerate")
+		st.recoveryCodesRemaining = len(sampleRecoveryCodes)
+		writeJSON(w, http.StatusOK, map[string]any{"recoveryCodes": sampleRecoveryCodes})
+	}))
+	mux.HandleFunc("GET /api/v1/account/passkeys", authed(func(w http.ResponseWriter, _ *http.Request) {
+		st.calls = append(st.calls, "GET /account/passkeys")
+		list := st.passkeyList
+		if list == nil {
+			list = []map[string]any{}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"passkeys": list})
+	}))
+	mux.HandleFunc("PATCH /api/v1/account/passkeys/{id}", protected(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		st.calls = append(st.calls, "PATCH /account/passkeys/"+r.PathValue("id")+" "+body["name"])
+		for _, p := range st.passkeyList {
+			if p["id"] == r.PathValue("id") {
+				p["name"] = body["name"]
+				writeJSON(w, http.StatusOK, p)
+				return
+			}
+		}
+		fail(w, http.StatusNotFound, "passkey_not_found")
+	}))
+	mux.HandleFunc("DELETE /api/v1/account/passkeys/{id}", protected(func(w http.ResponseWriter, r *http.Request) {
+		st.calls = append(st.calls, "DELETE /account/passkeys/"+r.PathValue("id"))
+		for i, p := range st.passkeyList {
+			if p["id"] == r.PathValue("id") {
+				st.setPasskeys(append(st.passkeyList[:i], st.passkeyList[i+1:]...)...)
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		fail(w, http.StatusNotFound, "passkey_not_found")
 	}))
 	mux.HandleFunc("POST /api/v1/auth/step-up", authed(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string

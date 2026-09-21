@@ -16,7 +16,7 @@ import (
 func newAccountCmd(g *globals) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "account",
-		Short: "Manage your own account: profile, password, email, photo, sessions",
+		Short: "Manage your own account: profile, password, email, photo, sessions, second steps",
 		Args:  cobra.NoArgs,
 	}
 	cmd.AddCommand(
@@ -26,6 +26,7 @@ func newAccountCmd(g *globals) *cobra.Command {
 		newAccountEmailCmd(g),
 		newAccountPhotoCmd(g),
 		newAccountSessionsCmd(g),
+		newAccountMFACmd(g),
 	)
 	return cmd
 }
