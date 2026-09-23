@@ -168,6 +168,10 @@ func (c *Client) GetProject(ctx context.Context, project string) (Project, error
 	return p, err
 }
 
+// ErrMFARequiredForProject is turning on enforceMfa's refusal when the
+// caller's own session has no second step, since that would lock them out.
+const ErrMFARequiredForProject = "mfa_required_for_project"
+
 // ProjectPatch is a project update: a nil field leaves it alone.
 type ProjectPatch struct {
 	Name        *string

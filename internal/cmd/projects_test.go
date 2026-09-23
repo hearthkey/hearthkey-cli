@@ -32,9 +32,10 @@ type fakeProject struct {
 // pstore is projectsServer's contents: every project on the instance, and
 // whether the next create is refused.
 type pstore struct {
-	projects   []*fakeProject
-	denyCreate bool
-	denyAll    bool
+	projects       []*fakeProject
+	denyCreate     bool
+	denyAll        bool
+	denyEnforceMfa bool
 }
 
 func (s *pstore) find(ref string) *fakeProject {
@@ -203,6 +204,10 @@ func projectsServer(t *testing.T) (*httptest.Server, *pstore) {
 			p.description = v
 		}
 		if v, ok := body["enforceMfa"].(bool); ok {
+			if v && st.denyEnforceMfa {
+				fail(w, http.StatusForbidden, "mfa_required_for_project", nil)
+				return
+			}
 			p.enforceMfa = v
 		}
 		writeJSON(w, http.StatusOK, p.row(false))
@@ -372,6 +377,20 @@ func TestProjectsCommands(t *testing.T) {
 	}
 	if _, err := run(t, "", "projects", "update", "home"); err == nil || !strings.Contains(err.Error(), "nothing to change") {
 		t.Fatalf("update nothing: %v", err)
+	}
+
+	// update --enforce-mfa: a refusal because this session has no second
+	// step gets the hint pointing at hk login and hk account mfa.
+	st.denyEnforceMfa = true
+	if _, err := run(t, "", "projects", "update", "home", "--enforce-mfa"); err == nil ||
+		!strings.Contains(err.Error(), "mfa_required_for_project") ||
+		!strings.Contains(err.Error(), "sign in again with a second step (`hk login`) or set one up (`hk account mfa`)") {
+		t.Fatalf("update enforce-mfa denied: %v", err)
+	}
+	st.denyEnforceMfa = false
+	out, err = run(t, "", "projects", "update", "home", "--enforce-mfa")
+	if err != nil || !strings.Contains(out, "updated home") {
+		t.Fatalf("update enforce-mfa: %v\n%s", err, out)
 	}
 
 	// leave: asks first unless --yes.

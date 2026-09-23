@@ -44,7 +44,7 @@ func newProjectsUpdateCmd(g *globals) *cobra.Command {
 			}
 			p, err := client.UpdateProject(cmd.Context(), ref, patch)
 			if err != nil {
-				return err
+				return enforceMfaHint(err)
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), p)
@@ -62,4 +62,15 @@ func newProjectsUpdateCmd(g *globals) *cobra.Command {
 	cmd.Flags().StringVar(&description, "description", "", "new description")
 	cmd.Flags().BoolVar(&enforceMfa, "enforce-mfa", false, "require two-step verification of every user who opens this project (--enforce-mfa=false to turn off)")
 	return cmd
+}
+
+// enforceMfaHint adds the way forward to the server's refusal to turn on
+// enforceMfa when the caller's own session has no second step: turning it
+// on would lock this session out.
+func enforceMfaHint(err error) error {
+	var apiErr *api.Error
+	if !errors.As(err, &apiErr) || apiErr.Code != api.ErrMFARequiredForProject {
+		return err
+	}
+	return withHint(err, "The requirement would lock this session out; sign in again with a second step (`hk login`) or set one up (`hk account mfa`), then repeat")
 }
