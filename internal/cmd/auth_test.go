@@ -105,6 +105,71 @@ func run(t *testing.T, stdin string, args ...string) (string, error) {
 	return out.String(), err
 }
 
+// A server started with HEARTHKEY_REQUIRE_SETUP_TOKEN says so on its status,
+// and init asks for the token before it sends a password nobody can use.
+func TestInitWithSetupToken(t *testing.T) {
+	const wanted = "hks_abcdef"
+	isolate(t)
+
+	var offered []string
+	users := 0
+	mux := http.NewServeMux()
+	writeJSON := func(w http.ResponseWriter, status int, v any) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(v)
+	}
+	mux.HandleFunc("GET /api/v1/status", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"name": "hearthkey", "database": "ok",
+			"setupRequired": users == 0, "setupTokenRequired": true,
+		})
+	})
+	mux.HandleFunc("POST /api/v1/setup", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		offered = append(offered, body["setupToken"])
+		if body["setupToken"] != wanted {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{
+				"error": map[string]string{"code": "setup_token_invalid", "message": "the setup token is missing or incorrect"},
+			})
+			return
+		}
+		users++
+		writeJSON(w, http.StatusCreated, map[string]any{
+			"token": "tok-1", "expiresAt": "2026-09-10T00:00:00.000Z",
+			"user": map[string]string{"id": "u1", "email": "admin@example.com", "firstName": "Ada", "lastName": "Lovelace"},
+		})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	account := []string{"--server", srv.URL, "--email", "admin@example.com", "--password", "password1", "--first-name", "Ada", "--last-name", "Lovelace"}
+
+	// Off a terminal there is nowhere to prompt, so say where the token comes
+	// from rather than letting the server refuse what was already typed.
+	_, err := run(t, "", append([]string{"init"}, account...)...)
+	if err == nil || !strings.Contains(err.Error(), "setup token") || !strings.Contains(err.Error(), "-setup-token") {
+		t.Fatalf("init with no token: %v", err)
+	}
+	if len(offered) != 0 {
+		t.Fatalf("a password was sent without the token: %q", offered)
+	}
+
+	if _, err := run(t, "", append([]string{"init", "--setup-token", "hks_wrong"}, account...)...); err == nil || !strings.Contains(err.Error(), "setup_token_invalid") {
+		t.Fatalf("init with the wrong token: %v", err)
+	}
+
+	t.Setenv("HEARTHKEY_SETUP_TOKEN", wanted)
+	out, err := run(t, "", append([]string{"init"}, account...)...)
+	if err != nil || !strings.Contains(out, "logged in as admin@example.com") {
+		t.Fatalf("init with the token in the environment: %v\n%s", err, out)
+	}
+	if want := []string{"hks_wrong", wanted}; strings.Join(offered, "|") != strings.Join(want, "|") {
+		t.Fatalf("tokens offered %q", offered)
+	}
+}
+
 func TestSetupLoginWhoamiLogout(t *testing.T) {
 	srv, calls := fakeServer(t)
 	isolate(t)

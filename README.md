@@ -26,6 +26,7 @@ internal/version/       build info set via -ldflags
 
 ```sh
 hk init --server https://hearthkey.example    # first run: prints a link to the web UI to create the admin account, then logs in
+hk init --server https://hearthkey.example --email erik@example.com --password-stdin --setup-token hks_…   # headless; the token only where the server asks for one
 hk login                        # prints a link and a code; approve this terminal in the web UI, the token is stored
 hk login --email erik@example.com --password-stdin --totp 492031   # scripted, with a second step
 hk whoami                       # who the stored token belongs to and when it expires

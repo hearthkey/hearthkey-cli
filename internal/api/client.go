@@ -78,9 +78,12 @@ type Status struct {
 	Database string `json:"database"`
 	UI       string `json:"ui"`
 	// WebURL is where the web UI is served when it is not the API origin.
-	WebURL         string `json:"webUrl,omitempty"`
-	SetupRequired  bool   `json:"setupRequired"`
-	DataKeyVersion int    `json:"dataKeyVersion"`
+	WebURL        string `json:"webUrl,omitempty"`
+	SetupRequired bool   `json:"setupRequired"`
+	// SetupTokenRequired is whether POST /setup also asks for the token the
+	// server derived from its root key. It never carries the token itself.
+	SetupTokenRequired bool `json:"setupTokenRequired"`
+	DataKeyVersion     int  `json:"dataKeyVersion"`
 	// PublicURL is the base a bare link from the server resolves against; empty
 	// until HEARTHKEY_PUBLIC_URL is set.
 	PublicURL string `json:"publicUrl"`
@@ -140,6 +143,9 @@ type SetupRequest struct {
 	Password  string `json:"password"`
 	FirstName string `json:"firstName"`
 	LastName  string `json:"lastName"`
+	// SetupToken is what a server started with HEARTHKEY_REQUIRE_SETUP_TOKEN
+	// asks for; omitted where the status says none is wanted.
+	SetupToken string `json:"setupToken,omitempty"`
 }
 
 // Setup creates the first user and returns a logged-in session.
