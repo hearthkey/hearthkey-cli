@@ -14,10 +14,11 @@ func newSecretsMvCmd(g *globals, c *contextFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "mv ADDRESS NEW_ADDRESS",
 		Short: "Move a secret to a different folder, keeping its key",
-		Long: `Moves the secret into NEW_ADDRESS's folder. The key must stay the same:
-renaming a key is a delete and a set, and NEW_ADDRESS with a different key
-is refused rather than doing that. mv never creates folders; make the
-destination first with "hk folders create".`,
+		Long: `Moves the secret into NEW_ADDRESS's folder, in this environment only:
+the other environments keep their copies where they are. The key must stay
+the same: renaming a key is a delete and a set, and NEW_ADDRESS with a
+different key is refused rather than doing that. mv never creates folders;
+make the destination first with "hk folders create".`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			addr, err := parseAddress(args[0])

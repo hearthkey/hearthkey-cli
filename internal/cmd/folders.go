@@ -19,11 +19,14 @@ func newFoldersCmd(g *globals) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "folders",
 		Aliases: []string{"folder"},
-		Short:   "Manage folders (lists the root folder when run on its own)",
-		Args:    cobra.MaximumNArgs(1),
-		RunE:    func(cmd *cobra.Command, args []string) error { return listFolders(cmd, g, c, args, tree) },
+		Short:   "Manage a project's folders (lists the root folder when run on its own)",
+		Long: `A project has one folder tree, shared by all of its environments: each
+environment keeps its own secrets inside the same folders. So these
+commands take a project and no environment.`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error { return listFolders(cmd, g, c, args, tree) },
 	}
-	c.bind(cmd.PersistentFlags())
+	c.bindProject(cmd.PersistentFlags())
 	cmd.Flags().BoolVar(&tree, "tree", false, "draw the whole hierarchy")
 	cmd.AddCommand(
 		newFoldersListCmd(g, c),
@@ -48,25 +51,23 @@ func newFoldersListCmd(g *globals, c *contextFlags) *cobra.Command {
 }
 
 // listFolders draws the whole hierarchy from one recursive call with --tree,
-// or lists PATH's immediate children otherwise.
+// or lists PATH's immediate children otherwise. A secret count spans every
+// environment.
 func listFolders(cmd *cobra.Command, g *globals, c *contextFlags, args []string, tree bool) error {
 	ctx := cmd.Context()
-	client, err := g.client(ctx)
-	if err != nil {
-		return err
-	}
 	path := "/"
 	if len(args) == 1 {
+		var err error
 		path, err = cleanFolderPath(args[0])
 		if err != nil {
 			return err
 		}
 	}
-	wc, err := g.resolveContext(ctx, client, c)
+	client, p, err := g.projectFor(ctx, c)
 	if err != nil {
 		return err
 	}
-	folders, err := client.ListFolders(ctx, wc.scope, path, tree)
+	folders, err := client.ListFolders(ctx, p.ref, path, tree)
 	if err != nil {
 		return err
 	}
@@ -140,9 +141,9 @@ func pluralize(n int, word string) string {
 
 // resolveFolder finds the folder at path by listing its parent, since the
 // list API describes a folder's contents, not the folder itself.
-func resolveFolder(ctx context.Context, client *api.Client, scope api.Scope, path string) (api.Folder, error) {
+func resolveFolder(ctx context.Context, client *api.Client, project, path string) (api.Folder, error) {
 	parent, name := splitFolderPath(path)
-	children, err := client.ListFolders(ctx, scope, parent, false)
+	children, err := client.ListFolders(ctx, project, parent, false)
 	if err != nil {
 		return api.Folder{}, err
 	}

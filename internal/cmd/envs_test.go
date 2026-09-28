@@ -176,24 +176,6 @@ func envsServer(t *testing.T) (*httptest.Server, *estore) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-	mux.HandleFunc("GET /api/v1/projects/{project}/environments/{env}/folders", func(w http.ResponseWriter, r *http.Request) {
-		if !authed(w, r) {
-			return
-		}
-		if st.find(r.PathValue("env")) == nil {
-			fail(w, http.StatusNotFound, "environment_not_found", nil)
-			return
-		}
-		folders := []map[string]any{}
-		if r.PathValue("env") == "prod" {
-			folders = append(folders, map[string]any{
-				"id": "f-jellyfin", "name": "jellyfin", "path": "/jellyfin", "parentId": nil, "envId": "e-prod",
-				"description": "", "secretCount": 2, "folderCount": 0,
-				"createdAt": "2026-09-09T12:00:00.000Z", "updatedAt": "2026-09-09T12:00:00.000Z",
-			})
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"folders": folders, "nextCursor": nil})
-	})
 	mux.HandleFunc("GET /api/v1/projects/{project}/environments/{env}/secrets", func(w http.ResponseWriter, r *http.Request) {
 		if !authed(w, r) {
 			return
@@ -227,12 +209,13 @@ func TestEnvsCommands(t *testing.T) {
 	loginAs(t, srv.URL, "tok-1")
 	t.Setenv(envProject, "homelab")
 
-	// list: FOLDERS and SECRETS are totals across the whole environment,
-	// computed from the folder and secret listings.
+	// list: SECRETS is the total across the whole environment, computed
+	// from the secret listing. There is no FOLDERS column: the folders are
+	// the project's, the same in every environment.
 	out, err := run(t, "", "envs")
-	if err != nil || !columnsInOrder(out, "#", "SLUG", "NAME", "FOLDERS", "SECRETS") ||
-		!columnsInOrder(out, "1", "dev", "Development", "0", "0") ||
-		!columnsInOrder(out, "3", "prod", "Production", "1", "2") {
+	if err != nil || !columnsInOrder(out, "#", "SLUG", "NAME", "SECRETS") || strings.Contains(out, "FOLDERS") ||
+		!columnsInOrder(out, "1", "dev", "Development", "0") ||
+		!columnsInOrder(out, "3", "prod", "Production", "2") {
 		t.Fatalf("list: %v\n%s", err, out)
 	}
 	// hk environments and hk env are the same group.

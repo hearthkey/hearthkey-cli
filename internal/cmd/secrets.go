@@ -20,9 +20,10 @@ func newSecretsCmd(g *globals) *cobra.Command {
 		Use:     "secrets",
 		Aliases: []string{"secret"},
 		Short:   "Read and write secrets (lists them when run on its own)",
-		Long: `Secrets live in folders, in one environment of one project. An address is
-a folder path and a key, with or without the leading slash:
-jellyfin/DB_PASSWORD, /jellyfin/db/PASSWORD, or TZ for the root folder.
+		Long: `A secret lives in one environment of a project, in a folder of the
+project's tree, which every environment shares. An address is a folder path
+and a key, with or without the leading slash: jellyfin/DB_PASSWORD,
+/jellyfin/db/PASSWORD, or TZ for the root folder.
 Every write is a new version and history is kept. Run without a subcommand,
 this lists them.`,
 		Args: cobra.NoArgs,

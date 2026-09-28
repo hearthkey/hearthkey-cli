@@ -58,10 +58,10 @@ hk projects update homelab --enforce-mfa      # rename, re-slug, describe, or re
 hk projects rm homelab --confirm homelab      # soft delete; --confirm must repeat the slug, -y alone is not enough
 hk envs create qa --name QA --position 2      # a project's environments, in position order
 hk envs move qa --before prod                 # or --after ENV, or --position N
-hk folders create /jellyfin/db                # makes missing parents, like mkdir -p
-hk folders list --tree                        # the whole hierarchy from one recursive call
-hk folders mv /jellyfin/db /media/jellyfin/db # renames when only the last segment differs, moves otherwise
-hk folders rm /jellyfin -r                    # refuses a folder with anything in it unless -r
+hk folders create /jellyfin/db                # the project's one tree, shared by every environment; makes missing parents
+hk folders list --tree                        # the whole hierarchy from one recursive call; counts span every environment
+hk folders mv /jellyfin/db /media/jellyfin/db # renames or moves; every environment's secrets go with it
+hk folders rm /jellyfin -r                    # refuses a folder with anything in it, in any environment, unless -r
 
 hk secrets set jellyfin/DB_PASSWORD           # masked prompt; or pass VALUE, --from-file, or pipe stdin
 hk secrets set jellyfin/db/PASSWORD --create-folders   # makes the folders in the address on the way
@@ -133,7 +133,7 @@ hk man                          # man page (fang)
 
 ## Which project and environment
 
-Secrets live in folders, inside one environment of one project, so every `secrets`, `run` and `export` command acts in a project and an environment. Both are resolved the same way, first match winning:
+A project has one folder tree, shared by all of its environments, and each environment keeps its own secrets in those folders. So every `secrets`, `run` and `export` command acts in a project and an environment, while `folders` (like `envs`, `roles` and `members`) acts on the project alone and takes no `--env`: `folders rm -r` deletes the secrets of every environment under the folder, and `folders list` counts them across environments. Both are resolved the same way, first match winning:
 
 1. `-p, --project` and `-e, --env`, registered on the commands that use them and not on the root.
 2. `HEARTHKEY_PROJECT` and `HEARTHKEY_ENVIRONMENT`, the way a container is told.
@@ -145,7 +145,7 @@ Secrets live in folders, inside one environment of one project, so every `secret
 
 Nothing guesses an environment: a command that needs one and finds none fails with the project's environments listed. A caller who belongs to no project at all is told to create one. `hk whoami` prints the instance role, how the session signed in, and the project and environment that would be used.
 
-An address is a folder path and a key joined by `/`, with or without the leading slash: `jellyfin/DB_PASSWORD`, `/jellyfin/db/PASSWORD`, or `TZ` for the root folder. `secrets set` writes into a folder that exists; a missing one fails with `folder_not_found` naming the first missing level, and `--create-folders` makes them on the way. `secrets mv` moves a secret into a different folder, keeping its key; a `NEW_ADDRESS` that also renames the key is refused, since that is a delete and a set, and `mv` never creates the destination folder. `--path` selects one folder, `-r` adds everything beneath it; `secrets list`, `run` and `export` take `--path` repeatably, `secrets diff` takes one.
+An address is a folder path and a key joined by `/`, with or without the leading slash: `jellyfin/DB_PASSWORD`, `/jellyfin/db/PASSWORD`, or `TZ` for the root folder. `secrets set` writes into a folder that exists; a missing one fails with `folder_not_found` naming the first missing level, and `--create-folders` makes them on the way. `secrets mv` moves this environment's copy of a secret into a different folder, keeping its key; a `NEW_ADDRESS` that also renames the key is refused, since that is a delete and a set, and `mv` never creates the destination folder. `--path` selects one folder, `-r` adds everything beneath it; `secrets list`, `run` and `export` take `--path` repeatably, `secrets diff` takes one.
 
 `login` goes through the browser like a device flow: it prints a link to the web UI and an eight-letter code, you open the link yourself (the CLI never launches a browser, so the code stays in front of you to copy), log in there, type the code to approve the terminal, and the CLI continues on its own. The code is never part of the link, so a link someone else sends you approves nothing; the page also shows where and when the request started. The CLI collects its session by polling the server; the browser never holds the token. `init` uses the same flow on a server with no users yet; the web UI shows the account form first. `init --email` and `login --email`, with `--password-stdin` (or `--password`, which shows in the process list), take a password directly for headless installs. Login remembers the server it used, so `--server` is only needed once.
 
@@ -157,7 +157,7 @@ An account can need a second step to sign in: an authenticator app, a passkey, o
 
 ## Who may do what
 
-Access in a project is roles plus privileges. A role is a named list of rules — on a subject (`secrets`, `secret-folders`, `environments`, `member`, `identity`, `groups`, `role`, `project`) these actions are allowed, or forbidden, wherever the conditions hold — and forbid wins over allow whichever role a rule came from. Every project has the built-in `admin`, `member` (which the web UI calls developer, so `--role developer` is accepted for it), `viewer` and `no-access`. Built-in roles cannot be edited, only hidden: `hk roles hide viewer` stops offering it in this project, memberships that hold it keep it, and a role the instance hides shows as `hidden (instance)` and cannot be shown again from here. Custom roles are JSON documents: `hk roles create SLUG --file rules.json`, `--from` another role, or `--edit` to write them in `$EDITOR`, which reopens the document with the server's reason as a comment at the top when it refuses it. `hk roles show ROLE --json` prints the document alone, ready to pipe back into `--file -`.
+Access in a project is roles plus privileges. A role is a named list of rules — on a subject (`secrets`, `secret-folders`, `environments`, `member`, `identity`, `groups`, `role`, `project`) these actions are allowed, or forbidden, wherever the conditions hold (`environment`, `secretPath` and `secretName` on `secrets`; `secretPath` alone on `secret-folders`, since a folder is in no environment) — and forbid wins over allow whichever role a rule came from. Every project has the built-in `admin`, `member` (which the web UI calls developer, so `--role developer` is accepted for it), `viewer` and `no-access`. Built-in roles cannot be edited, only hidden: `hk roles hide viewer` stops offering it in this project, memberships that hold it keep it, and a role the instance hides shows as `hidden (instance)` and cannot be shown again from here. Custom roles are JSON documents: `hk roles create SLUG --file rules.json`, `--from` another role, or `--edit` to write them in `$EDITOR`, which reopens the document with the server's reason as a comment at the top when it refuses it. `hk roles show ROLE --json` prints the document alone, ready to pipe back into `--file -`.
 
 `hk members` gives a user, an identity or a group roles in the project, each optionally temporary with `--for 4h`. Beside their roles, a member can hold additional privileges of their own: `hk members grant --identity jellyfin shared-tz --read /shared/TZ --env prod` builds one rule on `secrets`, splitting the glob at its last slash into a folder glob and a key glob, so `/shared/TZ` is that one key and `/shared/**` is everything under `/shared`. `--read` grants `describeSecret` and `readValue`, `--write` adds `create`, `edit` and `delete`, and anything richer goes in with `--file`. Here `--env` is the rule's own condition, not an environment to work in: `hk members` and `hk roles` take `--project` only.
 

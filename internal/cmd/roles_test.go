@@ -41,7 +41,7 @@ func TestRolesListAndShow(t *testing.T) {
 		{"1", "allow", "secrets", "describeSecret readValue", "dev, staging", "/jellyfin/**", "*"},
 		{"2", "allow", "secrets", "describeSecret readValue create edit", "dev", "*", "*"},
 		{"3", "forbid", "secrets", "readValue", "*", "*", "*_ROOT_*"},
-		{"4", "allow", "secret-folders", "read create", "*", "*"},
+		{"4", "allow", "secret-folders", "read create", "*"},
 	} {
 		if !columnsInOrder(out, row...) {
 			t.Fatalf("rule row %v missing:\n%s", row, out)

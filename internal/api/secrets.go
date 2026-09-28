@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Scope is the project and environment a folder or secret call acts in.
+// Scope is the project and environment a secret call acts in.
 // Project is an id or a slug; Environment is an environment slug.
 type Scope struct {
 	Project     string
@@ -262,8 +262,9 @@ type OverviewEnvironment struct {
 }
 
 // OverviewFolder is one subfolder immediately under an overview's path.
-// Counts are keyed by environment slug; a missing or nil entry means the
-// caller may not describe that environment's folder.
+// The folder is the project's, so it is listed once; Counts are keyed by
+// environment slug, 0 where that environment keeps nothing in it, and a
+// missing or nil entry means the caller may not describe that environment.
 type OverviewFolder struct {
 	Name   string          `json:"name"`
 	Counts map[string]*int `json:"counts"`
@@ -287,9 +288,9 @@ type Overview struct {
 }
 
 // SecretsOverview lists path's keys and immediate subfolders, across every
-// environment of project, without fetching a value. Unlike other folder and
-// secret calls it spans the whole project, not one environment, so it takes
-// a project rather than a Scope.
+// environment of project, without fetching a value. Unlike the other secret
+// calls it spans the whole project, not one environment, so it takes a
+// project rather than a Scope, as the folder calls do.
 func (c *Client) SecretsOverview(ctx context.Context, project, path string) (Overview, error) {
 	q := url.Values{}
 	if path != "" {

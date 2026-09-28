@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/hearthkey/hearthkey-cli/internal/api"
 )
 
 // ffolder is one folder in foldersServer's in-memory tree.
@@ -16,11 +18,13 @@ type ffolder struct {
 	secretCount            int
 }
 
-// fstore is foldersServer's contents: one project, homelab, one environment,
-// prod, and every folder in it.
+// fstore is foldersServer's contents: one project, homelab, and every
+// folder of its tree, which no environment owns. requests records the path
+// of every folder request, to show none of them names an environment.
 type fstore struct {
-	folders []*ffolder
-	n       int
+	folders  []*ffolder
+	n        int
+	requests []string
 }
 
 func (s *fstore) byPath(path string) *ffolder {
@@ -58,14 +62,14 @@ func (f *ffolder) row(s *fstore) map[string]any {
 		parentID = p.id
 	}
 	return map[string]any{
-		"id": f.id, "name": f.name, "path": f.path, "parentId": parentID, "envId": "e-prod",
+		"id": f.id, "name": f.name, "path": f.path, "parentId": parentID, "projectId": "p-homelab",
 		"description": f.description, "secretCount": f.secretCount, "folderCount": s.folderCount(f.path),
 		"createdAt": "2026-09-09T12:00:00.000Z", "updatedAt": "2026-09-09T12:00:00.000Z",
 	}
 }
 
 // foldersServer is a small in-memory folders API, scoped to project
-// "homelab" environment "prod", seeded with /jellyfin (2 secrets) and
+// "homelab" alone, seeded with /jellyfin (2 secrets) and
 // /jellyfin/db (3 secrets), matching C10's sample tree.
 func foldersServer(t *testing.T) (*httptest.Server, *fstore) {
 	t.Helper()
@@ -93,12 +97,9 @@ func foldersServer(t *testing.T) (*httptest.Server, *fstore) {
 		return true
 	}
 	scope := func(w http.ResponseWriter, r *http.Request) bool {
+		st.requests = append(st.requests, r.Method+" "+r.URL.Path)
 		if r.PathValue("project") != "homelab" {
 			fail(w, http.StatusNotFound, "project_not_found", nil)
-			return false
-		}
-		if r.PathValue("env") != "prod" {
-			fail(w, http.StatusNotFound, "environment_not_found", nil)
 			return false
 		}
 		return true
@@ -113,7 +114,7 @@ func foldersServer(t *testing.T) (*httptest.Server, *fstore) {
 			"nextCursor": nil,
 		})
 	})
-	mux.HandleFunc("GET /api/v1/projects/{project}/environments/{env}/folders", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/v1/projects/{project}/folders", func(w http.ResponseWriter, r *http.Request) {
 		if !authed(w, r) || !scope(w, r) {
 			return
 		}
@@ -125,7 +126,7 @@ func foldersServer(t *testing.T) (*httptest.Server, *fstore) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"folders": list, "nextCursor": nil})
 	})
-	mux.HandleFunc("POST /api/v1/projects/{project}/environments/{env}/folders", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/v1/projects/{project}/folders", func(w http.ResponseWriter, r *http.Request) {
 		if !authed(w, r) || !scope(w, r) {
 			return
 		}
@@ -146,7 +147,7 @@ func foldersServer(t *testing.T) (*httptest.Server, *fstore) {
 		st.folders = append(st.folders, f)
 		writeJSON(w, http.StatusCreated, f.row(st))
 	})
-	mux.HandleFunc("PATCH /api/v1/projects/{project}/environments/{env}/folders/{id}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("PATCH /api/v1/projects/{project}/folders/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if !authed(w, r) || !scope(w, r) {
 			return
 		}
@@ -195,7 +196,7 @@ func foldersServer(t *testing.T) (*httptest.Server, *fstore) {
 		}
 		writeJSON(w, http.StatusOK, f.row(st))
 	})
-	mux.HandleFunc("DELETE /api/v1/projects/{project}/environments/{env}/folders/{id}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/folders/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if !authed(w, r) || !scope(w, r) {
 			return
 		}
@@ -233,8 +234,8 @@ func TestFoldersCommands(t *testing.T) {
 	srv, st := foldersServer(t)
 	isolate(t)
 	loginAs(t, srv.URL, "tok-1")
+	// A folder is the project's, so nothing here names an environment.
 	t.Setenv(envProject, "homelab")
-	t.Setenv(envEnvironment, "prod")
 
 	// list without --tree: one level, folders and secrets columns.
 	out, err := run(t, "", "folders")
@@ -246,8 +247,13 @@ func TestFoldersCommands(t *testing.T) {
 	if err != nil || !columnsInOrder(out, "db", "0", "3") {
 		t.Fatalf("list jellyfin: %v\n%s", err, out)
 	}
-	if _, err := run(t, "", "folders", "list", "-e", "staging"); err == nil || !strings.Contains(err.Error(), "environment_not_found") {
-		t.Fatalf("list unknown environment: %v", err)
+	if _, err := run(t, "", "folders", "list", "-p", "nope"); err == nil || !strings.Contains(err.Error(), "project_not_found") {
+		t.Fatalf("list unknown project: %v", err)
+	}
+	for _, flag := range []string{"--env", "-e"} {
+		if _, err := run(t, "", "folders", "list", flag, "prod"); err == nil || !strings.Contains(err.Error(), "unknown") {
+			t.Fatalf("folders take no environment, but %s was accepted: %v", flag, err)
+		}
 	}
 
 	// list --tree: one recursive call draws the whole hierarchy.
@@ -273,7 +279,7 @@ func TestFoldersCommands(t *testing.T) {
 	// create makes missing parents, like mkdir -p, and is silent when a
 	// level already exists.
 	out, err = run(t, "", "folders", "create", "/media/movies", "--description", "films")
-	if err != nil || !strings.Contains(out, "created folder /media/movies in homelab:prod") {
+	if err != nil || !strings.Contains(out, "created folder /media/movies in homelab\n") {
 		t.Fatalf("create: %v %q", err, out)
 	}
 	if st.byPath("/media") == nil || st.byPath("/media/movies") == nil {
@@ -346,5 +352,32 @@ func TestFoldersCommands(t *testing.T) {
 	}
 	if _, err := run(t, "", "folders", "rm", "/"); err == nil || !strings.Contains(err.Error(), "root folder") {
 		t.Fatalf("rm root: %v", err)
+	}
+
+	// Every call went to the project's own folder routes.
+	for _, req := range st.requests {
+		if strings.Contains(req, "/environments/") || !strings.Contains(req, "/folders") {
+			t.Fatalf("folder request off the project's tree: %s", req)
+		}
+	}
+}
+
+func TestDeleteFolderDescription(t *testing.T) {
+	jellyfin := api.Folder{Path: "/jellyfin", SecretCount: 2, FolderCount: 1}
+	db := api.Folder{Path: "/jellyfin/db", SecretCount: 3}
+
+	// -r counts the folder and everything under it, and says the secrets go
+	// from every environment, not the one a secrets command would use.
+	got := deleteFolderDescription("/jellyfin", "homelab", jellyfin, []api.Folder{db}, true)
+	want := "This deletes 5 secrets in 2 folder(s), including /jellyfin itself, across every environment of homelab."
+	if got != want {
+		t.Fatalf("recursive = %q, want %q", got, want)
+	}
+	if got := deleteFolderDescription("/jellyfin", "homelab", jellyfin, nil, false); !strings.Contains(got, "add -r") ||
+		!strings.Contains(got, "every environment") {
+		t.Fatalf("not empty = %q", got)
+	}
+	if got := deleteFolderDescription("/empty", "homelab", api.Folder{Path: "/empty"}, nil, false); !strings.Contains(got, "history") {
+		t.Fatalf("empty = %q", got)
 	}
 }

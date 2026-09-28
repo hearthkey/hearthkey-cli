@@ -40,14 +40,14 @@ func newEnvsListCmd(g *globals, c *contextFlags) *cobra.Command {
 	}
 }
 
-// envRow is one environment plus the folder and secret totals only the CLI
-// computes: the Environment shape carries neither, so this walks each
-// environment's whole tree with the folder and secret listings that already
-// exist rather than asking the contract to grow new fields for a listing
-// this small.
+// envRow is one environment plus the secret total only the CLI computes:
+// the Environment shape does not carry it, so this walks each environment's
+// whole tree with the secret listing that already exists rather than asking
+// the contract to grow a field for a listing this small. There is no folder
+// total, since the folders are the project's and the same in every
+// environment ("hk folders" lists them).
 type envRow struct {
 	api.Environment
-	Folders int `json:"folders"`
 	Secrets int `json:"secrets"`
 }
 
@@ -67,24 +67,19 @@ func listEnvs(cmd *cobra.Command, g *globals, c *contextFlags) error {
 	}
 	rows := make([]envRow, len(envs))
 	for i, e := range envs {
-		scope := api.Scope{Project: p.ref, Environment: e.Slug}
-		folders, err := client.ListFolders(ctx, scope, "/", true)
+		secrets, err := client.ListSecrets(ctx, api.Scope{Project: p.ref, Environment: e.Slug}, "/", true)
 		if err != nil {
 			return err
 		}
-		secrets, err := client.ListSecrets(ctx, scope, "/", true)
-		if err != nil {
-			return err
-		}
-		rows[i] = envRow{Environment: e, Folders: len(folders), Secrets: len(secrets)}
+		rows[i] = envRow{Environment: e, Secrets: len(secrets)}
 	}
 	if g.json() {
 		return ui.JSON(cmd.OutOrStdout(), map[string]any{"environments": rows})
 	}
 	table := make([][]string, len(rows))
 	for i, r := range rows {
-		table[i] = []string{strconv.Itoa(r.Position), r.Slug, r.Name, strconv.Itoa(r.Folders), strconv.Itoa(r.Secrets)}
+		table[i] = []string{strconv.Itoa(r.Position), r.Slug, r.Name, strconv.Itoa(r.Secrets)}
 	}
-	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"#", "SLUG", "NAME", "FOLDERS", "SECRETS"}, table))
+	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"#", "SLUG", "NAME", "SECRETS"}, table))
 	return nil
 }

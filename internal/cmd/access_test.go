@@ -66,14 +66,17 @@ func TestAccessCheckExitCodes(t *testing.T) {
 		t.Fatalf("the API slug leaked into the text output:\n%s", out)
 	}
 
-	// Another subject takes the address as a folder alone.
-	if _, err := run(t, "", "access", "check", "--identity", "jellyfin", "--action", "create", "--subject", "secret-folders", "prod:/jellyfin/db"); err != nil {
+	// Another subject takes the address as a folder alone, and a folder is
+	// the project's, so no environment is sent even when one is configured.
+	t.Setenv(envEnvironment, "prod")
+	if _, err := run(t, "", "access", "check", "--identity", "jellyfin", "--action", "create", "--subject", "secret-folders", "/jellyfin/db"); err != nil {
 		t.Fatalf("folders: %v", err)
 	}
 	sent = state.last(t, "POST", "/permissions:check")
-	if sent.body["secretPath"] != "/jellyfin/db" || sent.body["secretName"] != nil {
+	if sent.body["secretPath"] != "/jellyfin/db" || sent.body["secretName"] != nil || sent.body["environment"] != nil {
 		t.Fatalf("folder resource: %v", sent.body)
 	}
+	t.Setenv(envEnvironment, "")
 
 	// Anything that stops the question being asked exits 2.
 	for _, args := range [][]string{
@@ -82,6 +85,7 @@ func TestAccessCheckExitCodes(t *testing.T) {
 		{"access", "check", "--user", "sam@example.com", "--action", "readValue"},
 		{"access", "check", "--user", "sam@example.com", "--action", "readValue", "--nonsense", "x", "prod:/KEY"},
 		{"access", "check", "--user", "sam@example.com", "--action", "readValue", "/jellyfin/KEY"},
+		{"access", "check", "--user", "sam@example.com", "--action", "read", "--subject", "secret-folders", "prod:/jellyfin"},
 	} {
 		out, err := run(t, "", args...)
 		if code := ExitCode(err); code != 2 {

@@ -17,10 +17,11 @@ const (
 
 // conditionDimensions are the conditions each subject understands (D09).
 // They decide whether an empty cell means "anything" or "not a question you
-// can ask of this subject".
+// can ask of this subject". A folder is the project's, in no environment,
+// so a secret-folders rule takes a path alone.
 var conditionDimensions = map[string][]string{
 	"secrets":        {condEnvironment, condPath, condName},
-	"secret-folders": {condEnvironment, condPath},
+	"secret-folders": {condPath},
 }
 
 // ruleHeaders are the columns a rule fills, after whatever names it.

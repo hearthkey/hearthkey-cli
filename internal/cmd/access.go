@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -44,11 +45,12 @@ func newAccessCheckCmd(g *globals, c *contextFlags) *cobra.Command {
 can gate on it; anything that stops the question being asked exits 2.
 
 ADDRESS is a folder path and a key for secrets (jellyfin/DB_PASSWORD) and
-a folder path for the other subjects. The environment goes in front of it
-with a colon, prod:/jellyfin/DB_PASSWORD, or comes from --env and the
-usual layers.`,
+a folder path for the other subjects. For secrets the environment goes in
+front of it with a colon, prod:/jellyfin/DB_PASSWORD, or comes from --env
+and the usual layers. A folder is the project's, in no environment, so a
+secret-folders check takes none.`,
 		Example: `  hk access check --user sam@example.com --action readValue prod:/jellyfin/DB_ROOT_PASSWORD
-  hk access check --identity jellyfin --action create --subject secret-folders prod:/jellyfin`,
+  hk access check --identity jellyfin --action create --subject secret-folders /jellyfin`,
 		Args: checkArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -56,6 +58,10 @@ usual layers.`,
 				return cannotCheck(errors.New("name the action to check with --action, such as readValue"))
 			}
 			env, address := splitEnvAddress(args[0])
+			takesEnv := slices.Contains(conditionDimensions[subject], condEnvironment)
+			if env != "" && !takesEnv {
+				return cannotCheck(fmt.Errorf("%s takes no environment: drop %q from the address", subject, env+":"))
+			}
 			path, name, err := checkResource(subject, address)
 			if err != nil {
 				return cannotCheck(err)
@@ -68,10 +74,10 @@ usual layers.`,
 			if err != nil {
 				return cannotCheck(err)
 			}
-			if env == "" {
+			if env == "" && takesEnv {
 				env, _ = g.localEnvironment(c)
 			}
-			if env == "" && len(conditionDimensions[subject]) > 0 {
+			if env == "" && takesEnv {
 				return cannotCheck(g.noEnvironment(ctx, client, p))
 			}
 			res, err := client.CheckPermission(ctx, p.ref, api.PermissionCheck{

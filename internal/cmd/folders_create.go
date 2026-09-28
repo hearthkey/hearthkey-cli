@@ -25,22 +25,18 @@ func newFoldersCreateCmd(g *globals, c *contextFlags) *cobra.Command {
 			if path == "/" {
 				return errRootFolder
 			}
-			client, err := g.client(cmd.Context())
+			client, p, err := g.projectFor(cmd.Context(), c)
 			if err != nil {
 				return err
 			}
-			wc, err := g.resolveContext(cmd.Context(), client, c)
-			if err != nil {
-				return err
-			}
-			f, err := createFolderPath(cmd.Context(), client, wc.scope, path, description)
+			f, err := createFolderPath(cmd.Context(), client, p.ref, path, description)
 			if err != nil {
 				return err
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), f)
 			}
-			ui.Successf(cmd.OutOrStdout(), "created folder %s in %s:%s", path, wc.project.label, wc.scope.Environment)
+			ui.Successf(cmd.OutOrStdout(), "created folder %s in %s", path, p.label)
 			return nil
 		},
 	}
@@ -51,7 +47,7 @@ func newFoldersCreateCmd(g *globals, c *contextFlags) *cobra.Command {
 // createFolderPath makes every missing level on the way to path, like
 // mkdir -p: a level that already exists is left alone, and only the last
 // one gets description.
-func createFolderPath(ctx context.Context, client *api.Client, scope api.Scope, path, description string) (api.Folder, error) {
+func createFolderPath(ctx context.Context, client *api.Client, project, path, description string) (api.Folder, error) {
 	segments := strings.Split(strings.Trim(path, "/"), "/")
 	level := "/"
 	var folder api.Folder
@@ -66,7 +62,7 @@ func createFolderPath(ctx context.Context, client *api.Client, scope api.Scope, 
 		if i == len(segments)-1 {
 			desc = description
 		}
-		f, err := client.CreateFolder(ctx, scope, parent, seg, desc)
+		f, err := client.CreateFolder(ctx, project, parent, seg, desc)
 		var apiErr *api.Error
 		switch {
 		case err == nil:
@@ -80,7 +76,7 @@ func createFolderPath(ctx context.Context, client *api.Client, scope api.Scope, 
 	if folder.ID == "" {
 		// Every level already existed: mkdir -p is silent about that, but
 		// the caller still gets the folder back.
-		return resolveFolder(ctx, client, scope, path)
+		return resolveFolder(ctx, client, project, path)
 	}
 	return folder, nil
 }

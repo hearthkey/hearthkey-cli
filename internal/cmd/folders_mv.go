@@ -13,8 +13,9 @@ func newFoldersMvCmd(g *globals, c *contextFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "mv PATH NEW_PATH",
 		Short: "Rename or move a folder",
-		Long:  "Renames when only the last segment differs, and moves the folder otherwise.",
-		Args:  cobra.ExactArgs(2),
+		Long: `Renames when only the last segment differs, and moves the folder otherwise.
+The secrets every environment keeps in it go along with it.`,
+		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			from, err := cleanFolderPath(args[0])
 			if err != nil {
@@ -27,15 +28,11 @@ func newFoldersMvCmd(g *globals, c *contextFlags) *cobra.Command {
 			if from == "/" || to == "/" {
 				return errRootFolder
 			}
-			client, err := g.client(cmd.Context())
+			client, p, err := g.projectFor(cmd.Context(), c)
 			if err != nil {
 				return err
 			}
-			wc, err := g.resolveContext(cmd.Context(), client, c)
-			if err != nil {
-				return err
-			}
-			folder, err := resolveFolder(cmd.Context(), client, wc.scope, from)
+			folder, err := resolveFolder(cmd.Context(), client, p.ref, from)
 			if err != nil {
 				return err
 			}
@@ -51,7 +48,7 @@ func newFoldersMvCmd(g *globals, c *contextFlags) *cobra.Command {
 			if patch.Name == nil && patch.ParentPath == nil {
 				return fmt.Errorf("nothing to move: %s and %s are the same folder", from, to)
 			}
-			updated, err := client.UpdateFolder(cmd.Context(), wc.scope, folder.ID, patch)
+			updated, err := client.UpdateFolder(cmd.Context(), p.ref, folder.ID, patch)
 			if err != nil {
 				return err
 			}
