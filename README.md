@@ -52,7 +52,7 @@ hk account passkeys rename ThinkPad "Work laptop"
 hk account passkeys rm c2a9f01b -y
 
 hk projects create "Billing service" --env dev --env prod=Production --use   # dev, staging, prod by default
-hk projects                                   # table of your projects, roles, environments (--all: every project)
+hk projects                                   # table of your projects, roles, environments (--all: every project; --search, --limit, --cursor)
 hk projects use homelab --env prod            # the default project (and environment), by slug or id
 hk projects update homelab --enforce-mfa      # rename, re-slug, describe, or require two-step verification
 hk projects rm homelab --confirm homelab      # soft delete; --confirm must repeat the slug, -y alone is not enough
@@ -60,6 +60,7 @@ hk envs create qa --name QA --position 2      # a project's environments, in pos
 hk envs move qa --before prod                 # or --after ENV, or --position N
 hk folders create /jellyfin/db                # the project's one tree, shared by every environment; makes missing parents
 hk folders list --tree                        # the whole hierarchy from one recursive call; counts span every environment
+hk folders --search db --limit 20             # folders under PATH (the root by default) whose name contains "db"
 hk folders mv /jellyfin/db /media/jellyfin/db # renames or moves; every environment's secrets go with it
 hk folders rm /jellyfin -r                    # refuses a folder with anything in it, in any environment, unless -r
 
@@ -70,13 +71,14 @@ hk secrets get jellyfin/DB_PASSWORD --version 1
 hk secrets                                    # table of the root folder: paths, keys, versions, comments, values
 hk secrets list --path /jellyfin -r           # one folder and everything beneath it
 hk secrets list --path /jellyfin --hide-values     # or: hk config set hide-values true
+hk secrets list --path /jellyfin --search API --limit 50   # keys containing "API"; --limit and --cursor take one --path
 hk secrets history jellyfin/DB_PASSWORD       # who wrote each version and when
 hk secrets mv jellyfin/DB_PASSWORD shared/DB_PASSWORD  # a different folder, same key; mv never creates folders
 hk secrets diff staging prod --path /api      # which keys exist and whether their values differ; never prints one
 hk secrets rm jellyfin/DB_PASSWORD --yes
 
 hk identities create jellyfin                 # prints the client id and secret once; starts with no access
-hk identities                                 # table of names, client ids and last logins
+hk identities                                 # table of names, client ids and last logins (--search, --limit, --cursor)
 hk members add --identity jellyfin --role no-access -p homelab  # then grant a project role or a narrower rule
 hk identities rename jellyfin media
 hk identities rotate media --yes              # new client secret; the old one stops working
@@ -84,6 +86,7 @@ hk identities rm media --yes                  # also revokes its tokens
 
 hk users invite dana@example.com --group platform --grant billing-service=developer   # prints the invite link once
 hk users                                      # table of names, emails, roles, status, second factor, last login
+hk users list --status invited --search example.com --limit 20   # also --role admin|member, --cursor
 hk users show dana@example.com
 hk users update dana@example.com --role admin
 hk users disable dana@example.com --yes       # can no longer sign in; access and history are kept
@@ -92,8 +95,9 @@ hk users reset-mfa dana@example.com --yes     # clears their authenticator, pass
 hk users rm dana@example.com --confirm dana@example.com   # anonymises permanently; disable is usually what you want
 
 hk groups create ops --role member            # an instance role everyone in the group holds
-hk groups                                     # table of names, slugs, instance roles and member counts
+hk groups                                     # table of names, slugs, instance roles and member counts (--search, --limit, --cursor)
 hk groups show ops                            # members, and the projects the group reaches with its roles there
+hk groups show ops --search dana --limit 20   # --search, --limit and --cursor page the members
 hk groups add ops --user dana@example.com --identity jellyfin
 hk groups remove ops --identity jellyfin --yes     # takes members out; the group itself stays
 hk groups update ops --role none              # clears the instance role, keeping the group and its members
@@ -102,16 +106,17 @@ hk groups rm ops --yes                        # lists the projects that will los
 hk instance show                              # instance id, mail, passkeys, require-mfa, hidden-roles, who may create projects
 hk instance set require-mfa everyone --yes
 hk instance grant --user dana@example.com project-create --for 7d
-hk instance privileges
+hk instance privileges                        # --limit, --cursor
 
-hk roles                                      # the project's roles, built-in ones marked, hidden ones flagged
+hk roles                                      # the project's roles, built-in ones marked, hidden ones flagged (--search, --limit, --cursor)
 hk roles show jellyfin-operator               # its rules as a table; --json prints the document alone
 hk roles create jellyfin-operator --edit      # write the rules in $EDITOR; --file and --from also start one
 hk roles hide viewer                          # stop offering a built-in role in this project
 hk members                                    # who is in the project, with roles, privileges and how they got them
+hk members list --type user --role developer --search dana   # --role counts roles held through a group; --limit, --cursor
 hk members add --user dana@example.com --role developer --for 4h
 hk members grant --identity jellyfin shared-tz --read /shared/TZ --env prod   # one rule of their own
-hk members privileges --identity jellyfin     # the rules granted to them alone
+hk members privileges --identity jellyfin     # the rules granted to them alone (--limit, --cursor)
 hk members revoke --identity jellyfin shared-tz -y
 hk access check --user sam@example.com --action readValue prod:/jellyfin/DB_ROOT_PASSWORD  # exits 0, 1 or 2
 hk access list --user sam@example.com         # every rule they have, and where each one comes from
@@ -130,6 +135,17 @@ hk config show
 hk completion zsh               # shell completions (fang)
 hk man                          # man page (fang)
 ```
+
+## Paging
+
+Every list command prints the whole list by default, following the server's pages to the end. `--limit N` stops after N rows (however many server pages that takes) and `--cursor CURSOR` starts where an earlier run stopped. When rows are left, the table on standard output is followed, on standard error, by how many are left and the command that prints the next page, with every flag you gave and `--cursor`:
+
+```
+Showing 50 of 132 projects, 82 left. Next page:
+  hk projects list --limit 50 --cursor eyJzIjoiYmlsbGluZyJ9
+```
+
+A cursor belongs to the filters it was issued under, so keep them the same; the printed command does. With `-o json` every list command prints `{"<rows>": [...], "nextCursor": "…" | null, "totalCount": 132}`, whether or not it was limited, and nothing on standard error. `hk groups show` puts `members`, `nextCursor` and `totalCount` beside the group's own fields, and `hk access list`, which composes its rules from several listings, prints `{"rules": [...], "nextCursor": null, "totalCount": n}` and takes no paging flags. `--search TEXT` narrows a listing on the server, so it is honest about rows on pages not yet fetched. `hk envs`, `hk account sessions` and `hk account passkeys` are short and unpaged.
 
 ## Which project and environment
 
