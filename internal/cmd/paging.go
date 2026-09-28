@@ -33,7 +33,7 @@ func (f *pageFlags) page() (api.Page, error) {
 	if f.limit.set {
 		n, err := strconv.Atoi(f.limit.raw)
 		if err != nil || n < 1 {
-			return api.Page{}, fmt.Errorf("--limit takes a positive whole number, not %q", f.limit.raw)
+			return api.Page{}, fmt.Errorf("the --limit flag takes a positive whole number, not %q", f.limit.raw)
 		}
 		p.Limit = n
 	}

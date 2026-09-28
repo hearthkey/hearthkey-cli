@@ -352,7 +352,7 @@ func TestListLimitValidation(t *testing.T) {
 
 	for _, bad := range []string{"0", "-1", "abc", "1.5", ""} {
 		_, err := run(t, "", "projects", "list", "--limit="+bad)
-		if err == nil || !strings.Contains(err.Error(), "--limit takes a positive whole number") {
+		if err == nil || !strings.Contains(err.Error(), "the --limit flag takes a positive whole number") {
 			t.Fatalf("--limit %q: %v", bad, err)
 		}
 	}
@@ -362,7 +362,7 @@ func TestListLimitValidation(t *testing.T) {
 		{"secrets", "-p", "proj", "-e", "dev", "--limit", "0"},
 		{"instance", "privileges", "--limit", "0"},
 	} {
-		if _, err := run(t, "", args...); err == nil || !strings.Contains(err.Error(), "--limit takes a positive whole number") {
+		if _, err := run(t, "", args...); err == nil || !strings.Contains(err.Error(), "the --limit flag takes a positive whole number") {
 			t.Fatalf("%v: %v", args, err)
 		}
 	}
