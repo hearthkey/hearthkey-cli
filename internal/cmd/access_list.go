@@ -52,7 +52,11 @@ because it grants nothing; "hk members privileges" still shows it.`,
 				return err
 			}
 			if g.json() {
-				return ui.JSON(cmd.OutOrStdout(), map[string]any{"rules": rules})
+				// The same envelope as every list, though these rules are
+				// composed here rather than paged by the server: nothing is
+				// ever left over, so there is never a cursor.
+				n := len(rules)
+				return ui.JSON(cmd.OutOrStdout(), listEnd{plural: "rules", shown: n, total: &n}.envelope(rules))
 			}
 			rows := make([][]string, 0, len(rules))
 			for _, r := range rules {
@@ -81,12 +85,12 @@ func ruleSource(r resolvedRule) string {
 // both. A grant that has expired is left out; the server's own resolution
 // filters those the same way, so this shows what the member can do now.
 func resolveAccess(ctx context.Context, client *api.Client, project string, member api.Membership) ([]resolvedRule, error) {
-	roles, err := client.ListRoles(ctx, project)
+	roles, err := client.ListRoles(ctx, project, "", api.Page{})
 	if err != nil {
 		return nil, err
 	}
 	documents := map[string][]api.Rule{}
-	for _, role := range roles {
+	for _, role := range roles.Items {
 		rules, err := role.Rules()
 		if err != nil {
 			return nil, err
@@ -117,12 +121,12 @@ func resolveAccess(ctx context.Context, client *api.Client, project string, memb
 		via        string
 	}{{member.ID, "direct"}}
 	if len(member.ViaGroups) > 0 {
-		groups, err := client.ListMemberships(ctx, project, api.PrincipalGroup)
+		groups, err := client.ListMemberships(ctx, project, api.MembershipsFilter{Type: api.PrincipalGroup}, api.Page{})
 		if err != nil {
 			return nil, err
 		}
 		for _, via := range member.ViaGroups {
-			for _, g := range groups {
+			for _, g := range groups.Items {
 				if g.Group != nil && g.Group.Slug == via.Slug {
 					sources = append(sources, struct {
 						membership string
@@ -133,11 +137,11 @@ func resolveAccess(ctx context.Context, client *api.Client, project string, memb
 		}
 	}
 	for _, source := range sources {
-		privileges, err := client.ListPrivileges(ctx, project, source.membership)
+		privileges, err := client.ListPrivileges(ctx, project, source.membership, api.Page{})
 		if err != nil {
 			return nil, err
 		}
-		for _, privilege := range privileges {
+		for _, privilege := range privileges.Items {
 			if privilege.Expired {
 				continue
 			}

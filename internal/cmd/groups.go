@@ -12,6 +12,7 @@ import (
 )
 
 func newGroupsCmd(g *globals) *cobra.Command {
+	var flags searchPageFlags
 	cmd := &cobra.Command{
 		Use:     "groups",
 		Aliases: []string{"group"},
@@ -20,8 +21,9 @@ func newGroupsCmd(g *globals) *cobra.Command {
 everyone in it holds. It also reaches whatever projects it has been given a
 role in, shown by "hk groups show". Run without a subcommand, this lists them.`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error { return listGroups(cmd, g) },
+		RunE: func(cmd *cobra.Command, _ []string) error { return listGroups(cmd, g, &flags) },
 	}
+	flags.bind(cmd.Flags(), groupsSearch)
 	cmd.AddCommand(
 		newGroupsListCmd(g),
 		newGroupsShowCmd(g),
@@ -35,35 +37,44 @@ role in, shown by "hk groups show". Run without a subcommand, this lists them.`,
 }
 
 func newGroupsListCmd(g *globals) *cobra.Command {
-	return &cobra.Command{
-		Use:     "list",
+	var flags searchPageFlags
+	cmd := &cobra.Command{
+		Use:     "list [--search TEXT] [--limit N] [--cursor CURSOR]",
 		Aliases: []string{"ls"},
 		Short:   "List groups with their instance role and member count",
 		Args:    cobra.NoArgs,
-		RunE:    func(cmd *cobra.Command, _ []string) error { return listGroups(cmd, g) },
+		RunE:    func(cmd *cobra.Command, _ []string) error { return listGroups(cmd, g, &flags) },
 	}
+	flags.bind(cmd.Flags(), groupsSearch)
+	return cmd
 }
 
-func listGroups(cmd *cobra.Command, g *globals) error {
+// groupsSearch is the group --search usage.
+const groupsSearch = "only groups whose name or slug contains TEXT"
+
+func listGroups(cmd *cobra.Command, g *globals, f *searchPageFlags) error {
+	page, err := f.page.page()
+	if err != nil {
+		return err
+	}
 	client, err := g.client(cmd.Context())
 	if err != nil {
 		return err
 	}
-	list, err := client.ListGroups(cmd.Context())
+	res, err := client.ListGroups(cmd.Context(), f.search, page)
 	if err != nil {
 		return err
 	}
-	if list == nil {
-		list = []api.Group{}
-	}
+	list, end := res.Items, endOf("groups", res, page)
 	if g.json() {
-		return ui.JSON(cmd.OutOrStdout(), map[string]any{"groups": list})
+		return ui.JSON(cmd.OutOrStdout(), end.envelope(list))
 	}
 	rows := make([][]string, 0, len(list))
 	for _, group := range list {
 		rows = append(rows, []string{group.Name, group.Slug, instanceRoleCell(group.InstanceRole), strconv.Itoa(group.MemberCount)})
 	}
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"NAME", "SLUG", "INSTANCE ROLE", "MEMBERS"}, rows))
+	end.hint(cmd, nil)
 	return nil
 }
 
@@ -79,11 +90,11 @@ func instanceRoleCell(role *string) string {
 // resolveGroup finds a group by slug or id: C01 documents GROUP as a slug,
 // but an id always works too, as it does for PROJECT and IDENTITY.
 func resolveGroup(ctx context.Context, client *api.Client, ref string) (api.Group, error) {
-	list, err := client.ListGroups(ctx)
+	list, err := client.ListGroups(ctx, "", api.Page{})
 	if err != nil {
 		return api.Group{}, err
 	}
-	for _, group := range list {
+	for _, group := range list.Items {
 		if group.Slug == ref || group.ID == ref {
 			return group, nil
 		}

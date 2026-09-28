@@ -11,8 +11,9 @@ import (
 
 func newMembersPrivilegesCmd(g *globals, c *contextFlags) *cobra.Command {
 	var who principalFlags
+	var flags pageFlags
 	cmd := &cobra.Command{
-		Use:     "privileges (--user USER | --identity IDENTITY | --group GROUP)",
+		Use:     "privileges (--user USER | --identity IDENTITY | --group GROUP) [--limit N] [--cursor CURSOR]",
 		Aliases: []string{"privilege"},
 		Short:   "List one member's additional privileges, rule by rule",
 		Long: `Shows the rules granted to this member alone, beside whatever their
@@ -20,6 +21,10 @@ roles give them. An expired privilege stays listed, marked, until someone
 removes it, because who had access last week is a question worth asking.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			page, err := flags.page()
+			if err != nil {
+				return err
+			}
 			ctx := cmd.Context()
 			client, p, err := g.projectFor(ctx, c)
 			if err != nil {
@@ -33,15 +38,13 @@ removes it, because who had access last week is a question worth asking.`,
 			if err != nil {
 				return err
 			}
-			privileges, err := client.ListPrivileges(ctx, p.ref, member.ID)
+			res, err := client.ListPrivileges(ctx, p.ref, member.ID, page)
 			if err != nil {
 				return err
 			}
-			if privileges == nil {
-				privileges = []api.Privilege{}
-			}
+			privileges, end := res.Items, endOf("privileges", res, page)
 			if g.json() {
-				return ui.JSON(cmd.OutOrStdout(), map[string]any{"privileges": privileges})
+				return ui.JSON(cmd.OutOrStdout(), end.envelope(privileges))
 			}
 			var rows [][]string
 			for _, privilege := range privileges {
@@ -66,10 +69,12 @@ removes it, because who had access last week is a question worth asking.`,
 			}
 			headers := append(append([]string{"PRIVILEGE"}, ruleHeaders...), "UNTIL")
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table(headers, rows))
+			end.hint(cmd, nil)
 			return nil
 		},
 	}
 	who.bind(cmd.Flags())
+	flags.bind(cmd.Flags())
 	return cmd
 }
 

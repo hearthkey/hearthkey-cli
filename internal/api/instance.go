@@ -74,12 +74,10 @@ type InstancePrivilege struct {
 	CreatedAt                time.Time  `json:"createdAt"`
 }
 
-// ListInstancePrivileges lists every grant, optionally narrowed to one
-// subject; expired rows are included, marked. It follows the cursor until
-// the server has no more pages.
-func (c *Client) ListInstancePrivileges(ctx context.Context, subjectType, subjectID string) ([]InstancePrivilege, error) {
-	return pages(func(cursor string) ([]InstancePrivilege, string, error) {
-		q := listQuery(cursor)
+// ListInstancePrivileges lists the part of every grant, optionally narrowed
+// to one subject, that p selects; expired rows are included, marked.
+func (c *Client) ListInstancePrivileges(ctx context.Context, subjectType, subjectID string, p Page) (List[InstancePrivilege], error) {
+	return pages(p, func(q url.Values) ([]InstancePrivilege, string, *int, error) {
 		if subjectType != "" {
 			q.Set("type", subjectType)
 		}
@@ -88,10 +86,10 @@ func (c *Client) ListInstancePrivileges(ctx context.Context, subjectType, subjec
 		}
 		var page struct {
 			Privileges []InstancePrivilege `json:"privileges"`
-			NextCursor string              `json:"nextCursor"`
+			listPage
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/instance/privileges?"+q.Encode(), nil, &page)
-		return page.Privileges, page.NextCursor, err
+		return page.Privileges, page.NextCursor, page.TotalCount, err
 	})
 }
 

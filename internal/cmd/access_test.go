@@ -155,7 +155,7 @@ func TestAccessList(t *testing.T) {
 		t.Fatalf("list json: %v\n%s", err, out)
 	}
 	var listed map[string][]map[string]any
-	if err := json.Unmarshal([]byte(out), &listed); err != nil || len(listed["rules"]) != 1 {
+	if err := json.Unmarshal(envelopeRows(t, out, "rules"), &listed); err != nil || len(listed["rules"]) != 1 {
 		t.Fatalf("json rules: %v\n%s", err, out)
 	}
 	first := listed["rules"][0]

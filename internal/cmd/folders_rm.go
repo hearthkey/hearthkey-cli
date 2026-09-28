@@ -38,10 +38,11 @@ environment included.`,
 			}
 			var descendants []api.Folder
 			if recursive {
-				descendants, err = client.ListFolders(cmd.Context(), p.ref, path, true)
+				list, err := client.ListFolders(cmd.Context(), p.ref, api.FoldersQuery{Path: path, Recursive: true}, api.Page{})
 				if err != nil {
 					return err
 				}
+				descendants = list.Items
 			}
 			description := deleteFolderDescription(path, p.label, folder, descendants, recursive)
 			if err := confirm(yes, "Delete "+path+"?", description); err != nil {

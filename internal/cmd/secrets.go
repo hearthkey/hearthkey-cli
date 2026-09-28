@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -48,6 +49,7 @@ type listFlags struct {
 	ctx        *contextFlags
 	sel        pathFlags
 	hideValues bool
+	search     searchPageFlags
 	flagSet    *pflag.FlagSet
 }
 
@@ -55,6 +57,7 @@ func (f *listFlags) bind(c *contextFlags, fs *pflag.FlagSet) {
 	f.ctx, f.flagSet = c, fs
 	f.sel.bind(fs)
 	fs.BoolVar(&f.hideValues, "hide-values", false, "leave values out (also: hk config set hide-values true)")
+	f.search.bind(fs, "only secrets whose key contains TEXT")
 }
 
 // hide resolves the flag over the config file: an explicit flag wins either
@@ -69,13 +72,14 @@ func (f *listFlags) hide(g *globals) bool {
 func newSecretsListCmd(g *globals, c *contextFlags) *cobra.Command {
 	var flags listFlags
 	cmd := &cobra.Command{
-		Use:     "list [--path PATH]... [-r]",
+		Use:     "list [--path PATH]... [-r] [--search TEXT] [--limit N] [--cursor CURSOR]",
 		Aliases: []string{"ls"},
 		Short:   "List secrets with their version, comment and value",
 		Long: `Shows every readable secret in the --path folders, and with -r the folders
 beneath them; without --path, the root folder. Values are included unless
 --hide-values is given or the config sets hide-values; then only keys,
-versions and comments are fetched and the server never sends a value.`,
+versions and comments are fetched and the server never sends a value.
+--limit and --cursor page one folder's listing, so they take a single --path.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return flags.run(cmd, g) },
 	}
@@ -95,12 +99,19 @@ type listRow struct {
 }
 
 func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
-	ctx := cmd.Context()
-	client, err := g.client(ctx)
+	page, err := f.search.page.page()
 	if err != nil {
 		return err
 	}
 	paths, err := f.sel.selected()
+	if err != nil {
+		return err
+	}
+	if len(paths) > 1 && page != (api.Page{}) {
+		return errors.New("--limit and --cursor page one folder's listing, so give a single --path")
+	}
+	ctx := cmd.Context()
+	client, err := g.client(ctx)
 	if err != nil {
 		return err
 	}
@@ -113,14 +124,16 @@ func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
 	// The listing carries the version, comment and who touched it last; the
 	// export call carries the values. With --hide-values only the first is
 	// made, so no value crosses the wire.
-	var rows []listRow
+	rows := []listRow{}
 	seen := map[api.Address]int{}
+	var end listEnd
 	for _, path := range paths {
-		secrets, err := client.ListSecrets(ctx, wc.scope, path, f.sel.recursive)
+		secrets, err := client.ListSecrets(ctx, wc.scope, api.SecretsQuery{Path: path, Recursive: f.sel.recursive, Search: f.search.search}, page)
 		if err != nil {
 			return err
 		}
-		for _, s := range secrets {
+		end = endOf("secrets", secrets, page)
+		for _, s := range secrets.Items {
 			if _, dup := seen[s.Address()]; dup {
 				continue // two --path values that overlap under -r
 			}
@@ -131,6 +144,14 @@ func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
 			})
 		}
 	}
+	if len(paths) > 1 {
+		// Several listings merged, overlaps dropped: every row is here, and
+		// the rows are the total.
+		n := len(rows)
+		end = listEnd{plural: "secrets", shown: n, total: &n}
+	}
+	// A page's values come from the export of its whole folder, the one
+	// call that fetches values, and only the page's rows take theirs.
 	if !hide {
 		values, err := client.ExportSecrets(ctx, wc.scope, paths, f.sel.recursive)
 		if err != nil {
@@ -142,12 +163,8 @@ func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
 			}
 		}
 	}
-	if rows == nil {
-		rows = []listRow{}
-	}
-
 	if g.json() {
-		return ui.JSON(cmd.OutOrStdout(), map[string]any{"secrets": rows})
+		return ui.JSON(cmd.OutOrStdout(), end.envelope(rows))
 	}
 	out := cmd.OutOrStdout()
 	// Column order: the address first, then the value beside it when shown,
@@ -166,6 +183,7 @@ func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
 		table = append(table, row)
 	}
 	_, _ = fmt.Fprintln(out, ui.Table(headers, table))
+	end.hint(cmd, nil)
 	return nil
 }
 

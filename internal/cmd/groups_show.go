@@ -12,11 +12,18 @@ import (
 )
 
 func newGroupsShowCmd(g *globals) *cobra.Command {
-	return &cobra.Command{
-		Use:   "show GROUP",
+	var flags searchPageFlags
+	cmd := &cobra.Command{
+		Use:   "show GROUP [--search TEXT] [--limit N] [--cursor CURSOR]",
 		Short: "Show a group's members and the projects it reaches",
-		Args:  cobra.ExactArgs(1),
+		Long: `Shows the group, its members and the projects it reaches. --search,
+--limit and --cursor page the members; the projects are always all shown.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			page, err := flags.page.page()
+			if err != nil {
+				return err
+			}
 			client, err := g.client(cmd.Context())
 			if err != nil {
 				return err
@@ -29,16 +36,22 @@ func newGroupsShowCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			members, err := client.ListGroupMembers(cmd.Context(), group.ID)
+			res, err := client.ListGroupMembers(cmd.Context(), group.ID, flags.search, page)
 			if err != nil {
 				return err
 			}
+			members, end := res.Items, endOf("members", res, page)
 			out := cmd.OutOrStdout()
 			if g.json() {
+				// The group itself, with its members' envelope beside its
+				// own fields.
+				env := end.envelope(members)
 				return ui.JSON(out, struct {
 					api.GroupDetail
-					Members []api.GroupMember `json:"members"`
-				}{GroupDetail: detail, Members: members})
+					Members    []api.GroupMember `json:"members"`
+					NextCursor any               `json:"nextCursor"`
+					TotalCount *int              `json:"totalCount"`
+				}{GroupDetail: detail, Members: members, NextCursor: env["nextCursor"], TotalCount: end.total})
 			}
 			_, _ = fmt.Fprintln(out, ui.Title.Render(ui.Clean(detail.Name))+" "+ui.Muted.Render(detail.Slug))
 			_, _ = fmt.Fprint(out, ui.KeyValues([][2]string{
@@ -51,9 +64,12 @@ func newGroupsShowCmd(g *globals) *cobra.Command {
 			_, _ = fmt.Fprintln(out, ui.Table([]string{"MEMBER", "TYPE", "ADDED"}, memberRows(members)))
 			_, _ = fmt.Fprintln(out, ui.Muted.Render("PROJECTS"))
 			_, _ = fmt.Fprintln(out, ui.Table([]string{"PROJECT", "ROLES"}, projectRows(detail.Projects)))
+			end.hint(cmd, args)
 			return nil
 		},
 	}
+	flags.bind(cmd.Flags(), "only members whose name (or a user's email) contains TEXT")
+	return cmd
 }
 
 // emptyCell renders a placeholder for an optional server string left blank.

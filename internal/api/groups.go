@@ -64,30 +64,34 @@ type GroupMember struct {
 	CreatedAt time.Time    `json:"createdAt"`
 }
 
-// ListGroups returns every group, following the cursor until the server has
-// no more pages.
-func (c *Client) ListGroups(ctx context.Context) ([]Group, error) {
-	return pages(func(cursor string) ([]Group, string, error) {
-		var page struct {
-			Groups     []Group `json:"groups"`
-			NextCursor string  `json:"nextCursor"`
+// ListGroups returns the part of the groups whose name or slug contains
+// search that p selects.
+func (c *Client) ListGroups(ctx context.Context, search string, p Page) (List[Group], error) {
+	return pages(p, func(q url.Values) ([]Group, string, *int, error) {
+		if search != "" {
+			q.Set("search", search)
 		}
-		err := c.do(ctx, http.MethodGet, "/api/v1/groups?"+listQuery(cursor).Encode(), nil, &page)
-		return page.Groups, page.NextCursor, err
+		var page struct {
+			Groups []Group `json:"groups"`
+			listPage
+		}
+		err := c.do(ctx, http.MethodGet, "/api/v1/groups?"+q.Encode(), nil, &page)
+		return page.Groups, page.NextCursor, page.TotalCount, err
 	})
 }
 
 // ListGroupRefs returns every group as a reference, for turning a slug into
 // the id a request names without reading the whole group.
 func (c *Client) ListGroupRefs(ctx context.Context) ([]GroupRef, error) {
-	return pages(func(cursor string) ([]GroupRef, string, error) {
+	list, err := pages(Page{}, func(q url.Values) ([]GroupRef, string, *int, error) {
 		var page struct {
-			Groups     []GroupRef `json:"groups"`
-			NextCursor string     `json:"nextCursor"`
+			Groups []GroupRef `json:"groups"`
+			listPage
 		}
-		err := c.do(ctx, http.MethodGet, "/api/v1/groups?"+listQuery(cursor).Encode(), nil, &page)
-		return page.Groups, page.NextCursor, err
+		err := c.do(ctx, http.MethodGet, "/api/v1/groups?"+q.Encode(), nil, &page)
+		return page.Groups, page.NextCursor, page.TotalCount, err
 	})
+	return list.Items, err
 }
 
 // GetGroup returns one group with the projects it reaches.
@@ -97,16 +101,19 @@ func (c *Client) GetGroup(ctx context.Context, id string) (GroupDetail, error) {
 	return g, err
 }
 
-// ListGroupMembers returns a group's members, following the cursor until the
-// server has no more pages.
-func (c *Client) ListGroupMembers(ctx context.Context, id string) ([]GroupMember, error) {
-	return pages(func(cursor string) ([]GroupMember, string, error) {
-		var page struct {
-			Members    []GroupMember `json:"members"`
-			NextCursor string        `json:"nextCursor"`
+// ListGroupMembers returns the part of a group's members whose name (or a
+// user's email) contains search that p selects.
+func (c *Client) ListGroupMembers(ctx context.Context, id, search string, p Page) (List[GroupMember], error) {
+	return pages(p, func(q url.Values) ([]GroupMember, string, *int, error) {
+		if search != "" {
+			q.Set("search", search)
 		}
-		err := c.do(ctx, http.MethodGet, "/api/v1/groups/"+url.PathEscape(id)+"/members?"+listQuery(cursor).Encode(), nil, &page)
-		return page.Members, page.NextCursor, err
+		var page struct {
+			Members []GroupMember `json:"members"`
+			listPage
+		}
+		err := c.do(ctx, http.MethodGet, "/api/v1/groups/"+url.PathEscape(id)+"/members?"+q.Encode(), nil, &page)
+		return page.Members, page.NextCursor, page.TotalCount, err
 	})
 }
 

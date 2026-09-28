@@ -15,6 +15,7 @@ import (
 )
 
 func newIdentitiesCmd(g *globals) *cobra.Command {
+	var flags searchPageFlags
 	cmd := &cobra.Command{
 		Use:     "identities",
 		Aliases: []string{"identity"},
@@ -25,8 +26,9 @@ add", then grant it a narrower rule with "hk members grant" where a role
 would be too broad. Commands take an identity by name, id or client id. Run
 without a subcommand, this lists them.`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error { return listIdentities(cmd, g) },
+		RunE: func(cmd *cobra.Command, _ []string) error { return listIdentities(cmd, g, &flags) },
 	}
+	flags.bind(cmd.Flags(), identitiesSearch)
 	cmd.AddCommand(
 		newIdentitiesListCmd(g),
 		newIdentitiesCreateCmd(g),
@@ -38,35 +40,44 @@ without a subcommand, this lists them.`,
 }
 
 func newIdentitiesListCmd(g *globals) *cobra.Command {
-	return &cobra.Command{
-		Use:     "list",
+	var flags searchPageFlags
+	cmd := &cobra.Command{
+		Use:     "list [--search TEXT] [--limit N] [--cursor CURSOR]",
 		Aliases: []string{"ls"},
 		Short:   "List identities with their client id and last login",
 		Args:    cobra.NoArgs,
-		RunE:    func(cmd *cobra.Command, _ []string) error { return listIdentities(cmd, g) },
+		RunE:    func(cmd *cobra.Command, _ []string) error { return listIdentities(cmd, g, &flags) },
 	}
+	flags.bind(cmd.Flags(), identitiesSearch)
+	return cmd
 }
 
-func listIdentities(cmd *cobra.Command, g *globals) error {
+// identitiesSearch is the identity --search usage.
+const identitiesSearch = "only identities whose name contains TEXT"
+
+func listIdentities(cmd *cobra.Command, g *globals, f *searchPageFlags) error {
+	page, err := f.page.page()
+	if err != nil {
+		return err
+	}
 	client, err := g.client(cmd.Context())
 	if err != nil {
 		return err
 	}
-	list, err := client.ListIdentities(cmd.Context())
+	res, err := client.ListIdentities(cmd.Context(), f.search, page)
 	if err != nil {
 		return err
 	}
-	if list == nil {
-		list = []api.Identity{}
-	}
+	list, end := res.Items, endOf("identities", res, page)
 	if g.json() {
-		return ui.JSON(cmd.OutOrStdout(), map[string]any{"identities": list})
+		return ui.JSON(cmd.OutOrStdout(), end.envelope(list))
 	}
 	rows := make([][]string, 0, len(list))
 	for _, i := range list {
 		rows = append(rows, []string{i.Name, i.ClientID, lastLogin(i)})
 	}
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"NAME", "CLIENT ID", "LAST LOGIN"}, rows))
+	end.hint(cmd, nil)
 	return nil
 }
 
@@ -224,10 +235,11 @@ func newIdentitiesRmCmd(g *globals) *cobra.Command {
 // resolveIdentity finds an identity by name, id or client id. Names are
 // matched exactly first, then case-insensitively when that is unambiguous.
 func resolveIdentity(ctx context.Context, client *api.Client, ref string) (api.Identity, error) {
-	list, err := client.ListIdentities(ctx)
+	all, err := client.ListIdentities(ctx, "", api.Page{})
 	if err != nil {
 		return api.Identity{}, err
 	}
+	list := all.Items
 	if _, err := uuid.Parse(ref); err == nil {
 		for _, i := range list {
 			if strings.EqualFold(i.ID, ref) || strings.EqualFold(i.ClientID, ref) {

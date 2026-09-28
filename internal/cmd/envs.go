@@ -67,11 +67,11 @@ func listEnvs(cmd *cobra.Command, g *globals, c *contextFlags) error {
 	}
 	rows := make([]envRow, len(envs))
 	for i, e := range envs {
-		secrets, err := client.ListSecrets(ctx, api.Scope{Project: p.ref, Environment: e.Slug}, "/", true)
+		secrets, err := client.ListSecrets(ctx, api.Scope{Project: p.ref, Environment: e.Slug}, api.SecretsQuery{Path: "/", Recursive: true}, api.Page{})
 		if err != nil {
 			return err
 		}
-		rows[i] = envRow{Environment: e, Secrets: len(secrets)}
+		rows[i] = envRow{Environment: e, Secrets: len(secrets.Items)}
 	}
 	if g.json() {
 		return ui.JSON(cmd.OutOrStdout(), map[string]any{"environments": rows})

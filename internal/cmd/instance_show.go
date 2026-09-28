@@ -28,14 +28,16 @@ func newInstanceShowCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			privileges, err := client.ListInstancePrivileges(ctx, "", "")
+			grants, err := client.ListInstancePrivileges(ctx, "", "", api.Page{})
 			if err != nil {
 				return err
 			}
-			users, err := client.ListUsers(ctx, api.ListUsersFilter{})
+			privileges := grants.Items
+			all, err := client.ListUsers(ctx, api.ListUsersFilter{}, api.Page{})
 			if err != nil {
 				return err
 			}
+			users := all.Items
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), map[string]any{
 					"status": st, "settings": settings, "privileges": privileges,

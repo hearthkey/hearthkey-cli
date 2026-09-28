@@ -13,6 +13,7 @@ import (
 
 func newRolesCmd(g *globals) *cobra.Command {
 	c := &contextFlags{}
+	var flags searchPageFlags
 	cmd := &cobra.Command{
 		Use:     "roles",
 		Aliases: []string{"role"},
@@ -28,9 +29,10 @@ that a project offers its own roles instead. A custom role is a JSON
 document, written with --file, taken from another role with --from, or
 edited in $EDITOR with --edit.`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error { return listRoles(cmd, g, c) },
+		RunE: func(cmd *cobra.Command, _ []string) error { return listRoles(cmd, g, c, &flags) },
 	}
 	c.bindProject(cmd.PersistentFlags())
+	flags.bind(cmd.Flags(), rolesSearch)
 	cmd.AddCommand(
 		newRolesListCmd(g, c),
 		newRolesShowCmd(g, c),
@@ -44,36 +46,45 @@ edited in $EDITOR with --edit.`,
 }
 
 func newRolesListCmd(g *globals, c *contextFlags) *cobra.Command {
-	return &cobra.Command{
-		Use:     "list",
+	var flags searchPageFlags
+	cmd := &cobra.Command{
+		Use:     "list [--search TEXT] [--limit N] [--cursor CURSOR]",
 		Aliases: []string{"ls"},
 		Short:   "List the project's roles, built-in ones first",
 		Args:    cobra.NoArgs,
-		RunE:    func(cmd *cobra.Command, _ []string) error { return listRoles(cmd, g, c) },
+		RunE:    func(cmd *cobra.Command, _ []string) error { return listRoles(cmd, g, c, &flags) },
 	}
+	flags.bind(cmd.Flags(), rolesSearch)
+	return cmd
 }
 
-func listRoles(cmd *cobra.Command, g *globals, c *contextFlags) error {
+// rolesSearch is the role --search usage.
+const rolesSearch = "only roles whose name or slug contains TEXT"
+
+func listRoles(cmd *cobra.Command, g *globals, c *contextFlags, f *searchPageFlags) error {
+	page, err := f.page.page()
+	if err != nil {
+		return err
+	}
 	ctx := cmd.Context()
 	client, p, err := g.projectFor(ctx, c)
 	if err != nil {
 		return err
 	}
-	roles, err := client.ListRoles(ctx, p.ref)
+	res, err := client.ListRoles(ctx, p.ref, f.search, page)
 	if err != nil {
 		return err
 	}
-	if roles == nil {
-		roles = []api.Role{}
-	}
+	roles, end := res.Items, endOf("roles", res, page)
 	if g.json() {
-		return ui.JSON(cmd.OutOrStdout(), map[string]any{"roles": roles})
+		return ui.JSON(cmd.OutOrStdout(), end.envelope(roles))
 	}
 	rows := make([][]string, 0, len(roles))
 	for _, r := range roles {
 		rows = append(rows, []string{r.Slug, r.Name, roleKind(r), ruleCount(r), assignedCount(r), hiddenCell(r)})
 	}
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"SLUG", "NAME", "KIND", "RULES", "ASSIGNED", "HIDDEN"}, rows))
+	end.hint(cmd, nil)
 	return nil
 }
 
@@ -116,11 +127,11 @@ func hiddenCell(r api.Role) string {
 // findRole finds one of a project's roles by slug, built-ins included, which
 // is how show and --from reach them.
 func findRole(ctx context.Context, client *api.Client, project, slug string) (api.Role, error) {
-	roles, err := client.ListRoles(ctx, project)
+	roles, err := client.ListRoles(ctx, project, "", api.Page{})
 	if err != nil {
 		return api.Role{}, err
 	}
-	for _, r := range roles {
+	for _, r := range roles.Items {
 		if r.Slug == slug {
 			return r, nil
 		}

@@ -42,7 +42,7 @@ func TestMembersList(t *testing.T) {
 		t.Fatal(err)
 	}
 	var list map[string][]map[string]any
-	if err := json.Unmarshal([]byte(out), &list); err != nil || len(list["memberships"]) != 5 {
+	if err := json.Unmarshal(envelopeRows(t, out, "memberships"), &list); err != nil || len(list["memberships"]) != 5 {
 		t.Fatalf("json: %v\n%s", err, out)
 	}
 }
@@ -72,7 +72,7 @@ func TestMembersListInvitedUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	var list map[string][]map[string]any
-	if err := json.Unmarshal([]byte(out), &list); err != nil {
+	if err := json.Unmarshal(envelopeRows(t, out, "memberships"), &list); err != nil {
 		t.Fatalf("json: %v\n%s", err, out)
 	}
 	found := false

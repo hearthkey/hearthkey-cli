@@ -87,16 +87,20 @@ func (r RoleRequest) body() map[string]any {
 	return body
 }
 
-// ListRoles returns a project's roles, the built-ins first, following the
-// cursor until the server has no more pages.
-func (c *Client) ListRoles(ctx context.Context, project string) ([]Role, error) {
-	return pages(func(cursor string) ([]Role, string, error) {
-		var page struct {
-			Roles      []Role `json:"roles"`
-			NextCursor string `json:"nextCursor"`
+// ListRoles returns the part of a project's roles whose name or slug
+// contains search that p selects: the built-ins first, in their fixed order,
+// then the custom roles by slug.
+func (c *Client) ListRoles(ctx context.Context, project, search string, p Page) (List[Role], error) {
+	return pages(p, func(q url.Values) ([]Role, string, *int, error) {
+		if search != "" {
+			q.Set("search", search)
 		}
-		err := c.do(ctx, http.MethodGet, projectRoute(project, "/roles?"+listQuery(cursor).Encode()), nil, &page)
-		return page.Roles, page.NextCursor, err
+		var page struct {
+			Roles []Role `json:"roles"`
+			listPage
+		}
+		err := c.do(ctx, http.MethodGet, projectRoute(project, "/roles?"+q.Encode()), nil, &page)
+		return page.Roles, page.NextCursor, page.TotalCount, err
 	})
 }
 

@@ -45,17 +45,21 @@ grant" names the environment a rule is about, not one to act in.`,
 
 // memberListFlags are shared by "hk members" and "hk members list".
 type memberListFlags struct {
-	kind string
+	kind   string
+	role   string
+	search searchPageFlags
 }
 
 func (f *memberListFlags) bind(fs *pflag.FlagSet) {
 	fs.StringVar(&f.kind, "type", "", "only members of this kind: user, identity or group")
+	fs.StringVar(&f.role, "role", "", "only members holding the role SLUG, directly or through a group")
+	f.search.bind(fs, "only members whose name, email or group slug contains TEXT")
 }
 
 func newMembersListCmd(g *globals, c *contextFlags) *cobra.Command {
 	var flags memberListFlags
 	cmd := &cobra.Command{
-		Use:     "list [--type user|identity|group]",
+		Use:     "list [--type user|identity|group] [--role SLUG] [--search TEXT] [--limit N] [--cursor CURSOR]",
 		Aliases: []string{"ls"},
 		Short:   "List the project's members, their roles and their privileges",
 		Args:    cobra.NoArgs,
@@ -71,26 +75,30 @@ func (f *memberListFlags) run(cmd *cobra.Command, g *globals, c *contextFlags) e
 	default:
 		return fmt.Errorf("--type takes user, identity or group, not %q", f.kind)
 	}
+	page, err := f.search.page.page()
+	if err != nil {
+		return err
+	}
 	ctx := cmd.Context()
 	client, p, err := g.projectFor(ctx, c)
 	if err != nil {
 		return err
 	}
-	members, err := client.ListMemberships(ctx, p.ref, f.kind)
+	filter := api.MembershipsFilter{Type: f.kind, Search: f.search.search, Role: normalizeRoleSlug(f.role)}
+	res, err := client.ListMemberships(ctx, p.ref, filter, page)
 	if err != nil {
 		return err
 	}
-	if members == nil {
-		members = []api.Membership{}
-	}
+	members, end := res.Items, endOf("memberships", res, page)
 	if g.json() {
-		return ui.JSON(cmd.OutOrStdout(), map[string]any{"memberships": members})
+		return ui.JSON(cmd.OutOrStdout(), end.envelope(members))
 	}
 	rows := make([][]string, 0, len(members))
 	for _, m := range members {
 		rows = append(rows, []string{m.Subject.Type, memberListName(m), memberRoles(m), memberPrivileges(m), memberVia(m)})
 	}
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"TYPE", "NAME", "ROLES", "PRIVILEGES", "VIA"}, rows))
+	end.hint(cmd, nil)
 	return nil
 }
 

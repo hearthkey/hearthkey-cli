@@ -46,19 +46,20 @@ someone by email; the account starts "invited" until they accept the link.`,
 
 // listUsersFlags are shared by "hk users" and "hk users list".
 type listUsersFlags struct {
-	status, role, search string
+	status, role string
+	search       searchPageFlags
 }
 
 func (f *listUsersFlags) bind(fs *pflag.FlagSet) {
 	fs.StringVar(&f.status, "status", "", "filter by status: invited, active or disabled")
 	fs.StringVar(&f.role, "role", "", "filter by instance role: admin or member")
-	fs.StringVar(&f.search, "search", "", "filter by name or email")
+	f.search.bind(fs, "only users whose name or email contains TEXT")
 }
 
 func newUsersListCmd(g *globals) *cobra.Command {
 	var flags listUsersFlags
 	cmd := &cobra.Command{
-		Use:     "list [--status invited|active|disabled] [--role admin|member] [--search TEXT]",
+		Use:     "list [--status invited|active|disabled] [--role admin|member] [--search TEXT] [--limit N] [--cursor CURSOR]",
 		Aliases: []string{"ls"},
 		Short:   "List users with their role, status, second factor and last login",
 		Args:    cobra.NoArgs,
@@ -69,25 +70,28 @@ func newUsersListCmd(g *globals) *cobra.Command {
 }
 
 func (f *listUsersFlags) run(cmd *cobra.Command, g *globals) error {
+	page, err := f.search.page.page()
+	if err != nil {
+		return err
+	}
 	client, err := g.client(cmd.Context())
 	if err != nil {
 		return err
 	}
-	list, err := client.ListUsers(cmd.Context(), api.ListUsersFilter{Status: f.status, Role: f.role, Search: f.search})
+	res, err := client.ListUsers(cmd.Context(), api.ListUsersFilter{Status: f.status, Role: f.role, Search: f.search.search}, page)
 	if err != nil {
 		return err
 	}
-	if list == nil {
-		list = []api.AdminUser{}
-	}
+	list, end := res.Items, endOf("users", res, page)
 	if g.json() {
-		return ui.JSON(cmd.OutOrStdout(), map[string]any{"users": list})
+		return ui.JSON(cmd.OutOrStdout(), end.envelope(list))
 	}
 	rows := make([][]string, 0, len(list))
 	for _, u := range list {
 		rows = append(rows, []string{u.Name, u.Email, u.InstanceRole, u.Status, mfaColumn(u.MFA), lastLoginColumn(u.LastLoginAt)})
 	}
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"NAME", "EMAIL", "ROLE", "STATUS", "2-STEP", "LAST LOGIN"}, rows))
+	end.hint(cmd, nil)
 	return nil
 }
 
@@ -159,11 +163,11 @@ func resolveUser(ctx context.Context, client *api.Client, ref string) (api.Admin
 			return api.AdminUser{}, err
 		}
 	}
-	list, err := client.ListUsers(ctx, api.ListUsersFilter{Search: ref})
+	list, err := client.ListUsers(ctx, api.ListUsersFilter{Search: ref}, api.Page{})
 	if err != nil {
 		return api.AdminUser{}, err
 	}
-	for _, u := range list {
+	for _, u := range list.Items {
 		if strings.EqualFold(u.Email, ref) {
 			return u, nil
 		}

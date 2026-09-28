@@ -377,13 +377,20 @@ func (c *Client) IdentityLogin(ctx context.Context, clientID, clientSecret strin
 	return t, err
 }
 
-// ListIdentities returns every identity in name order.
-func (c *Client) ListIdentities(ctx context.Context) ([]Identity, error) {
-	var res struct {
-		Identities []Identity `json:"identities"`
-	}
-	err := c.do(ctx, http.MethodGet, "/api/v1/identities", nil, &res)
-	return res.Identities, err
+// ListIdentities returns the part of the identities whose name contains
+// search that p selects, in name order.
+func (c *Client) ListIdentities(ctx context.Context, search string, p Page) (List[Identity], error) {
+	return pages(p, func(q url.Values) ([]Identity, string, *int, error) {
+		if search != "" {
+			q.Set("search", search)
+		}
+		var page struct {
+			Identities []Identity `json:"identities"`
+			listPage
+		}
+		err := c.do(ctx, http.MethodGet, "/api/v1/identities?"+q.Encode(), nil, &page)
+		return page.Identities, page.NextCursor, page.TotalCount, err
+	})
 }
 
 // CreateIdentity creates an identity with no access and returns its

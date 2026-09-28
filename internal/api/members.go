@@ -137,20 +137,35 @@ func (r PrivilegeRequest) body() map[string]any {
 	return body
 }
 
-// ListMemberships returns a project's members. kind is "user", "identity",
-// "group" or empty for all of them; it follows the cursor to the last page.
-func (c *Client) ListMemberships(ctx context.Context, project, kind string) ([]Membership, error) {
-	return pages(func(cursor string) ([]Membership, string, error) {
-		q := listQuery(cursor)
-		if kind != "" {
-			q.Set("type", kind)
+// MembershipsFilter narrows a project's member list. Type is "user",
+// "identity", "group" or empty for all of them; Search matches a user's name
+// or email, an identity's name or a group's name or slug; Role is a role slug
+// the member holds directly or through a group.
+type MembershipsFilter struct {
+	Type   string
+	Search string
+	Role   string
+}
+
+// ListMemberships returns the part of a project's members that f and p
+// select.
+func (c *Client) ListMemberships(ctx context.Context, project string, f MembershipsFilter, p Page) (List[Membership], error) {
+	return pages(p, func(q url.Values) ([]Membership, string, *int, error) {
+		if f.Type != "" {
+			q.Set("type", f.Type)
+		}
+		if f.Search != "" {
+			q.Set("search", f.Search)
+		}
+		if f.Role != "" {
+			q.Set("role", f.Role)
 		}
 		var page struct {
 			Memberships []Membership `json:"memberships"`
-			NextCursor  string       `json:"nextCursor"`
+			listPage
 		}
 		err := c.do(ctx, http.MethodGet, projectRoute(project, "/memberships?"+q.Encode()), nil, &page)
-		return page.Memberships, page.NextCursor, err
+		return page.Memberships, page.NextCursor, page.TotalCount, err
 	})
 }
 
@@ -175,16 +190,17 @@ func (c *Client) DeleteMembership(ctx context.Context, project, id string) error
 	return c.do(ctx, http.MethodDelete, projectRoute(project, "/memberships/"+url.PathEscape(id)), nil, nil)
 }
 
-// ListPrivileges returns one membership's additional privileges.
-func (c *Client) ListPrivileges(ctx context.Context, project, membership string) ([]Privilege, error) {
-	return pages(func(cursor string) ([]Privilege, string, error) {
+// ListPrivileges returns the part of one membership's additional
+// privileges that p selects.
+func (c *Client) ListPrivileges(ctx context.Context, project, membership string, p Page) (List[Privilege], error) {
+	return pages(p, func(q url.Values) ([]Privilege, string, *int, error) {
 		var page struct {
 			Privileges []Privilege `json:"privileges"`
-			NextCursor string      `json:"nextCursor"`
+			listPage
 		}
-		path := projectRoute(project, "/memberships/"+url.PathEscape(membership)+"/privileges?"+listQuery(cursor).Encode())
+		path := projectRoute(project, "/memberships/"+url.PathEscape(membership)+"/privileges?"+q.Encode())
 		err := c.do(ctx, http.MethodGet, path, nil, &page)
-		return page.Privileges, page.NextCursor, err
+		return page.Privileges, page.NextCursor, page.TotalCount, err
 	})
 }
 

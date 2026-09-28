@@ -207,7 +207,7 @@ func TestIdentitiesCommands(t *testing.T) {
 	}
 	out, _ = run(t, "", "identities", "-o", "json")
 	var list map[string][]map[string]any
-	if err := json.Unmarshal([]byte(out), &list); err != nil || len(list["identities"]) != 1 || list["identities"][0]["name"] != "Jellyfin Server" {
+	if err := json.Unmarshal(envelopeRows(t, out, "identities"), &list); err != nil || len(list["identities"]) != 1 || list["identities"][0]["name"] != "Jellyfin Server" {
 		t.Fatalf("list json: %v %q", err, out)
 	}
 	if _, has := list["identities"][0]["allowPatterns"]; has {

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/hearthkey/hearthkey-cli/internal/api"
 	"github.com/hearthkey/hearthkey-cli/internal/config"
@@ -13,7 +14,7 @@ import (
 )
 
 func newProjectsCmd(g *globals) *cobra.Command {
-	var all bool
+	var flags listProjectsFlags
 	cmd := &cobra.Command{
 		Use:     "projects",
 		Aliases: []string{"project"},
@@ -22,9 +23,9 @@ func newProjectsCmd(g *globals) *cobra.Command {
 machine identities who may reach them. Run without a subcommand, this lists
 the ones you belong to.`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error { return listProjects(cmd, g, all) },
+		RunE: func(cmd *cobra.Command, _ []string) error { return flags.run(cmd, g) },
 	}
-	cmd.Flags().BoolVar(&all, "all", false, "every project on the instance, with who is a member (instance admins only)")
+	flags.bind(cmd.Flags())
 	cmd.AddCommand(
 		newProjectsListCmd(g),
 		newProjectsCreateCmd(g),
@@ -41,33 +42,49 @@ the ones you belong to.`,
 }
 
 func newProjectsListCmd(g *globals) *cobra.Command {
-	var all bool
+	var flags listProjectsFlags
 	cmd := &cobra.Command{
-		Use:     "list [--all]",
+		Use:     "list [--all] [--search TEXT] [--limit N] [--cursor CURSOR]",
 		Aliases: []string{"ls"},
 		Short:   "List your projects",
 		Args:    cobra.NoArgs,
-		RunE:    func(cmd *cobra.Command, _ []string) error { return listProjects(cmd, g, all) },
+		RunE:    func(cmd *cobra.Command, _ []string) error { return flags.run(cmd, g) },
 	}
-	cmd.Flags().BoolVar(&all, "all", false, "every project on the instance, with who is a member (instance admins only)")
+	flags.bind(cmd.Flags())
 	return cmd
 }
 
-func listProjects(cmd *cobra.Command, g *globals, all bool) error {
+// listProjectsFlags are shared by "hk projects" and "hk projects list".
+type listProjectsFlags struct {
+	all    bool
+	search string
+	page   pageFlags
+}
+
+func (f *listProjectsFlags) bind(fs *pflag.FlagSet) {
+	fs.BoolVar(&f.all, "all", false, "every project on the instance, with who is a member (instance admins only)")
+	fs.StringVar(&f.search, "search", "", "only projects whose name or slug contains TEXT")
+	f.page.bind(fs)
+}
+
+func (f *listProjectsFlags) run(cmd *cobra.Command, g *globals) error {
+	page, err := f.page.page()
+	if err != nil {
+		return err
+	}
+	all := f.all
 	ctx := cmd.Context()
 	client, err := g.client(ctx)
 	if err != nil {
 		return err
 	}
-	list, err := client.ListProjects(ctx, all)
+	res, err := client.ListProjects(ctx, api.ProjectsFilter{All: all, Search: f.search}, page)
 	if err != nil {
 		return err
 	}
-	if list == nil {
-		list = []api.Project{}
-	}
+	list, end := res.Items, endOf("projects", res, page)
 	if g.json() {
-		return ui.JSON(cmd.OutOrStdout(), map[string]any{"projects": list})
+		return ui.JSON(cmd.OutOrStdout(), end.envelope(list))
 	}
 
 	def, hasDefault := g.localProject(nil)
@@ -107,6 +124,7 @@ func listProjects(cmd *cobra.Command, g *globals, all bool) error {
 	if marked {
 		_, _ = fmt.Fprintln(out, "* default project")
 	}
+	end.hint(cmd, nil)
 	return nil
 }
 

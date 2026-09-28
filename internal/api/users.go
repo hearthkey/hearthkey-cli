@@ -163,11 +163,9 @@ type ListUsersFilter struct {
 	Search string
 }
 
-// ListUsers lists users, following the cursor until the server has no more
-// pages.
-func (c *Client) ListUsers(ctx context.Context, f ListUsersFilter) ([]AdminUser, error) {
-	return pages(func(cursor string) ([]AdminUser, string, error) {
-		q := listQuery(cursor)
+// ListUsers returns the part of the users that f and p select.
+func (c *Client) ListUsers(ctx context.Context, f ListUsersFilter, p Page) (List[AdminUser], error) {
+	return pages(p, func(q url.Values) ([]AdminUser, string, *int, error) {
 		if f.Status != "" {
 			q.Set("status", f.Status)
 		}
@@ -178,11 +176,11 @@ func (c *Client) ListUsers(ctx context.Context, f ListUsersFilter) ([]AdminUser,
 			q.Set("search", f.Search)
 		}
 		var page struct {
-			Users      []AdminUser `json:"users"`
-			NextCursor string      `json:"nextCursor"`
+			Users []AdminUser `json:"users"`
+			listPage
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/users?"+q.Encode(), nil, &page)
-		return page.Users, page.NextCursor, err
+		return page.Users, page.NextCursor, page.TotalCount, err
 	})
 }
 

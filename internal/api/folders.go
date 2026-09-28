@@ -31,21 +31,31 @@ type Folder struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
-// ListFolders lists project's folders under path, and with recursive
-// everything beneath them too. It follows the cursor until the server has
-// no more pages. The folder calls take a project rather than a Scope: the
-// tree is the project's, and none of its routes names an environment.
-func (c *Client) ListFolders(ctx context.Context, project, path string, recursive bool) ([]Folder, error) {
-	return pages(func(cursor string) ([]Folder, string, error) {
-		q := listQuery(cursor)
-		q.Set("path", path)
-		q.Set("recursive", strconv.FormatBool(recursive))
+// FoldersQuery is what a folder listing covers: the folders under Path, and
+// with Recursive everything beneath them too, narrowed to the names that
+// contain Search.
+type FoldersQuery struct {
+	Path      string
+	Recursive bool
+	Search    string
+}
+
+// ListFolders lists the part of project's folders that f and p select. The
+// folder calls take a project rather than a Scope: the tree is the
+// project's, and none of its routes names an environment.
+func (c *Client) ListFolders(ctx context.Context, project string, f FoldersQuery, p Page) (List[Folder], error) {
+	return pages(p, func(q url.Values) ([]Folder, string, *int, error) {
+		q.Set("path", f.Path)
+		q.Set("recursive", strconv.FormatBool(f.Recursive))
+		if f.Search != "" {
+			q.Set("search", f.Search)
+		}
 		var page struct {
-			Folders    []Folder `json:"folders"`
-			NextCursor string   `json:"nextCursor"`
+			Folders []Folder `json:"folders"`
+			listPage
 		}
 		err := c.do(ctx, http.MethodGet, projectRoute(project, "/folders?"+q.Encode()), nil, &page)
-		return page.Folders, page.NextCursor, err
+		return page.Folders, page.NextCursor, page.TotalCount, err
 	})
 }
 

@@ -176,20 +176,30 @@ const (
 	ErrSecretExists            = "secret_exists"
 )
 
-// ListSecrets lists the secrets of one folder, without values, and with
-// recursive everything beneath it too. It follows the cursor until the
-// server has no more pages.
-func (c *Client) ListSecrets(ctx context.Context, s Scope, path string, recursive bool) ([]Secret, error) {
-	return pages(func(cursor string) ([]Secret, string, error) {
-		q := listQuery(cursor)
-		q.Set("path", path)
-		q.Set("recursive", strconv.FormatBool(recursive))
+// SecretsQuery is what a secret listing covers: the secrets of the folder
+// at Path, and with Recursive everything beneath it too, narrowed to the
+// keys that contain Search.
+type SecretsQuery struct {
+	Path      string
+	Recursive bool
+	Search    string
+}
+
+// ListSecrets lists the part of one environment's secrets that f and p
+// select, without values.
+func (c *Client) ListSecrets(ctx context.Context, s Scope, f SecretsQuery, p Page) (List[Secret], error) {
+	return pages(p, func(q url.Values) ([]Secret, string, *int, error) {
+		q.Set("path", f.Path)
+		q.Set("recursive", strconv.FormatBool(f.Recursive))
+		if f.Search != "" {
+			q.Set("search", f.Search)
+		}
 		var page struct {
-			Secrets    []Secret `json:"secrets"`
-			NextCursor string   `json:"nextCursor"`
+			Secrets []Secret `json:"secrets"`
+			listPage
 		}
 		err := c.do(ctx, http.MethodGet, s.path("/secrets?"+q.Encode()), nil, &page)
-		return page.Secrets, page.NextCursor, err
+		return page.Secrets, page.NextCursor, page.TotalCount, err
 	})
 }
 
@@ -230,15 +240,16 @@ func (c *Client) ExportSecrets(ctx context.Context, s Scope, paths []string, rec
 	if paths == nil {
 		paths = []string{}
 	}
-	return pages(func(cursor string) ([]ExportedSecret, string, error) {
+	list, err := pages(Page{}, func(q url.Values) ([]ExportedSecret, string, *int, error) {
 		var page struct {
-			Secrets    []ExportedSecret `json:"secrets"`
-			NextCursor string           `json:"nextCursor"`
+			Secrets []ExportedSecret `json:"secrets"`
+			listPage
 		}
 		body := map[string]any{"paths": paths, "recursive": recursive}
-		err := c.do(ctx, http.MethodPost, s.path("/secrets:export?"+listQuery(cursor).Encode()), body, &page)
-		return page.Secrets, page.NextCursor, err
+		err := c.do(ctx, http.MethodPost, s.path("/secrets:export?"+q.Encode()), body, &page)
+		return page.Secrets, page.NextCursor, page.TotalCount, err
 	})
+	return list.Items, err
 }
 
 // MoveSecrets moves the named keys from one folder to another, within the
@@ -266,8 +277,10 @@ type OverviewEnvironment struct {
 // environment slug, 0 where that environment keeps nothing in it, and a
 // missing or nil entry means the caller may not describe that environment.
 type OverviewFolder struct {
-	Name   string          `json:"name"`
-	Counts map[string]*int `json:"counts"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Counts      map[string]*int `json:"counts"`
 }
 
 // OverviewKey is one key immediately under an overview's path, without its
@@ -279,28 +292,69 @@ type OverviewKey struct {
 }
 
 // Overview is one folder's secrets:overview, across every environment of
-// the project, without fetching a value.
+// the project, without fetching a value. Its rows are the folders, then the
+// keys; FolderCount, KeyCount and TotalCount count them across every page,
+// and NextCursor is where the rows a Page left out start.
 type Overview struct {
 	Path         string                `json:"path"`
 	Environments []OverviewEnvironment `json:"environments"`
 	Folders      []OverviewFolder      `json:"folders"`
 	Keys         []OverviewKey         `json:"keys"`
+	FolderCount  *int                  `json:"folderCount"`
+	KeyCount     *int                  `json:"keyCount"`
+	TotalCount   *int                  `json:"totalCount"`
+	NextCursor   string                `json:"nextCursor"`
 }
 
-// SecretsOverview lists path's keys and immediate subfolders, across every
-// environment of project, without fetching a value. Unlike the other secret
-// calls it spans the whole project, not one environment, so it takes a
-// project rather than a Scope, as the folder calls do.
-func (c *Client) SecretsOverview(ctx context.Context, project, path string) (Overview, error) {
-	q := url.Values{}
-	if path != "" {
-		q.Set("path", path)
-	}
-	p := projectRoute(project, "/secrets:overview")
-	if len(q) > 0 {
-		p += "?" + q.Encode()
-	}
+// overviewRow is one row of an overview page: a folder or a key.
+type overviewRow struct {
+	folder *OverviewFolder
+	key    *OverviewKey
+}
+
+// SecretsOverview lists the part of path's keys and immediate subfolders
+// that p selects, across every environment of project, without fetching a
+// value. It pages like any list, the folders first, and the pages are
+// merged back into one Overview. Unlike the other secret calls it spans the
+// whole project, not one environment, so it takes a project rather than a
+// Scope, as the folder calls do.
+func (c *Client) SecretsOverview(ctx context.Context, project, path string, p Page) (Overview, error) {
 	var ov Overview
-	err := c.do(ctx, http.MethodGet, p, nil, &ov)
-	return ov, err
+	list, err := pages(p, func(q url.Values) ([]overviewRow, string, *int, error) {
+		if path != "" {
+			q.Set("path", path)
+		}
+		var page Overview
+		if err := c.do(ctx, http.MethodGet, projectRoute(project, "/secrets:overview?"+q.Encode()), nil, &page); err != nil {
+			return nil, "", nil, err
+		}
+		ov.Path, ov.Environments = page.Path, page.Environments
+		if page.FolderCount != nil {
+			ov.FolderCount = page.FolderCount
+		}
+		if page.KeyCount != nil {
+			ov.KeyCount = page.KeyCount
+		}
+		rows := make([]overviewRow, 0, len(page.Folders)+len(page.Keys))
+		for i := range page.Folders {
+			rows = append(rows, overviewRow{folder: &page.Folders[i]})
+		}
+		for i := range page.Keys {
+			rows = append(rows, overviewRow{key: &page.Keys[i]})
+		}
+		return rows, page.NextCursor, page.TotalCount, nil
+	})
+	if err != nil {
+		return Overview{}, err
+	}
+	ov.Folders, ov.Keys = []OverviewFolder{}, []OverviewKey{}
+	for _, row := range list.Items {
+		if row.folder != nil {
+			ov.Folders = append(ov.Folders, *row.folder)
+		} else {
+			ov.Keys = append(ov.Keys, *row.key)
+		}
+	}
+	ov.TotalCount, ov.NextCursor = list.TotalCount, list.NextCursor
+	return ov, nil
 }

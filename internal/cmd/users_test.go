@@ -308,7 +308,7 @@ func TestUsersCommands(t *testing.T) {
 		t.Fatalf("list filtered: %v\n%s", err, out)
 	}
 	var filtered map[string][]map[string]any
-	if err := json.Unmarshal([]byte(out), &filtered); err != nil || len(filtered["users"]) != 2 { // erik + the admin invite
+	if err := json.Unmarshal(envelopeRows(t, out, "users"), &filtered); err != nil || len(filtered["users"]) != 2 { // erik + the admin invite
 		t.Fatalf("list --role admin: %v %q", err, out)
 	}
 

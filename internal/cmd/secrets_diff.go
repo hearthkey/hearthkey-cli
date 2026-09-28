@@ -100,7 +100,7 @@ type diffKeyInfo struct {
 // subfolder when recursive is set, and returns the top overview (for the
 // environments it lists) alongside every key found.
 func gatherDiffKeys(ctx context.Context, client *api.Client, project, path string, envs [2]string, recursive bool) (api.Overview, []diffKeyInfo, error) {
-	ov, err := client.SecretsOverview(ctx, project, path)
+	ov, err := client.SecretsOverview(ctx, project, path, api.Page{})
 	if err != nil {
 		return api.Overview{}, nil, err
 	}

@@ -140,9 +140,9 @@ func findUserByEmail(ctx context.Context, client *api.Client, email string) (str
 // needs no instance permission; one that is not comes from the instance
 // list.
 func findGroup(ctx context.Context, client *api.Client, project, slug string) (api.GroupRef, error) {
-	members, err := client.ListMemberships(ctx, project, api.PrincipalGroup)
+	members, err := client.ListMemberships(ctx, project, api.MembershipsFilter{Type: api.PrincipalGroup}, api.Page{})
 	if err == nil {
-		for _, m := range members {
+		for _, m := range members.Items {
 			if m.Group != nil && m.Group.Slug == slug {
 				return *m.Group, nil
 			}
@@ -163,11 +163,11 @@ func findGroup(ctx context.Context, client *api.Client, project, slug string) (a
 // findMembership finds one principal's membership of a project. Everything
 // but "members add" acts on a membership that already exists.
 func findMembership(ctx context.Context, client *api.Client, project string, p principal) (api.Membership, error) {
-	list, err := client.ListMemberships(ctx, project, p.Type)
+	list, err := client.ListMemberships(ctx, project, api.MembershipsFilter{Type: p.Type}, api.Page{})
 	if err != nil {
 		return api.Membership{}, err
 	}
-	for _, m := range list {
+	for _, m := range list.Items {
 		if m.Subject.ID == p.ID {
 			return m, nil
 		}
@@ -219,10 +219,11 @@ func resolveRoles(ctx context.Context, client *api.Client, project string, names
 		req := api.RoleAssignmentRequest{Role: slug, TemporaryRange: temporary}
 		if !builtInRole(slug) {
 			if roles == nil {
-				var err error
-				if roles, err = client.ListRoles(ctx, project); err != nil {
+				list, err := client.ListRoles(ctx, project, "", api.Page{})
+				if err != nil {
 					return nil, err
 				}
+				roles = list.Items
 			}
 			id, err := customRoleID(roles, slug)
 			if err != nil {

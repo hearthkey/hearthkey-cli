@@ -43,22 +43,29 @@ type Project struct {
 	UpdatedAt    time.Time     `json:"updatedAt"`
 }
 
-// ListProjects returns the caller's projects, following the cursor until
-// the server has no more pages. With all, every project on the instance is
-// returned instead, including deleted ones, and a project the caller does
-// not belong to comes back with no roles.
-func (c *Client) ListProjects(ctx context.Context, all bool) ([]Project, error) {
-	return pages(func(cursor string) ([]Project, string, error) {
-		q := listQuery(cursor)
-		if all {
+// ProjectsFilter narrows GET /projects. All widens it to every project on
+// the instance, deleted ones included, where a project the caller does not
+// belong to comes back with no roles; Search matches a name or slug.
+type ProjectsFilter struct {
+	All    bool
+	Search string
+}
+
+// ListProjects returns the part of the caller's projects that p selects.
+func (c *Client) ListProjects(ctx context.Context, f ProjectsFilter, p Page) (List[Project], error) {
+	return pages(p, func(q url.Values) ([]Project, string, *int, error) {
+		if f.All {
 			q.Set("all", "true")
 		}
+		if f.Search != "" {
+			q.Set("search", f.Search)
+		}
 		var page struct {
-			Projects   []Project `json:"projects"`
-			NextCursor string    `json:"nextCursor"`
+			Projects []Project `json:"projects"`
+			listPage
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/projects?"+q.Encode(), nil, &page)
-		return page.Projects, page.NextCursor, err
+		return page.Projects, page.NextCursor, page.TotalCount, err
 	})
 }
 
@@ -255,30 +262,66 @@ const pageLimit = 1000
 // handing out cursors cannot spin the CLI forever.
 const maxPages = 100
 
-// listQuery is the paging half of a list request.
-func listQuery(cursor string) url.Values {
-	q := url.Values{"limit": {strconv.Itoa(pageLimit)}}
-	if cursor != "" {
-		q.Set("cursor", cursor)
-	}
-	return q
+// Page chooses part of a list: where it starts and how many rows it holds.
+// The zero Page is the whole list.
+type Page struct {
+	// Cursor is a nextCursor an earlier listing returned; empty is the
+	// first row.
+	Cursor string
+	// Limit is the most rows to return; 0 is every row.
+	Limit int
 }
 
-// pages collects every page of a list, so no caller is silently handed the
-// first hundred rows of what it asked for.
-func pages[T any](fetch func(cursor string) ([]T, string, error)) ([]T, error) {
-	var out []T
-	cursor := ""
+// List is the rows a Page selected and where the list goes on from there.
+type List[T any] struct {
+	Items []T
+	// NextCursor is where the rows left start, empty when there are none.
+	NextCursor string
+	// TotalCount is the server's count of the rows the same query returns
+	// across every page, or nil when it did not say.
+	TotalCount *int
+}
+
+// pages collects a list page by page from where p starts, following
+// nextCursor until the list ends or p.Limit rows have arrived. It never asks
+// for more rows than it still needs, so a limited listing ends on a cursor
+// the server issued. fetch makes one request with q, which carries limit
+// and cursor, and returns that page's rows, its nextCursor and its
+// totalCount. The query callers add to q is theirs; paging is only here.
+func pages[T any](p Page, fetch func(q url.Values) ([]T, string, *int, error)) (List[T], error) {
+	out := List[T]{Items: []T{}}
+	cursor := p.Cursor
 	for i := 0; i < maxPages; i++ {
-		items, next, err := fetch(cursor)
-		if err != nil {
-			return nil, err
+		limit := pageLimit
+		if p.Limit > 0 && p.Limit-len(out.Items) < limit {
+			limit = p.Limit - len(out.Items)
 		}
-		out = append(out, items...)
+		q := url.Values{"limit": {strconv.Itoa(limit)}}
+		if cursor != "" {
+			q.Set("cursor", cursor)
+		}
+		items, next, total, err := fetch(q)
+		if err != nil {
+			return List[T]{}, err
+		}
+		out.Items = append(out.Items, items...)
+		if total != nil {
+			out.TotalCount = total
+		}
 		if next == "" || next == cursor {
 			return out, nil
 		}
 		cursor = next
+		if p.Limit > 0 && len(out.Items) >= p.Limit {
+			out.NextCursor = next
+			return out, nil
+		}
 	}
-	return nil, fmt.Errorf("the server is still paging after %d requests", maxPages)
+	return List[T]{}, fmt.Errorf("the server is still paging after %d requests", maxPages)
+}
+
+// listPage is the paging half of every list response.
+type listPage struct {
+	NextCursor string `json:"nextCursor"`
+	TotalCount *int   `json:"totalCount"`
 }

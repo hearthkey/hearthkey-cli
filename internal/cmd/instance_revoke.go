@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/hearthkey/hearthkey-cli/internal/api"
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
@@ -42,10 +43,11 @@ func newInstanceRevokeCmd(g *globals) *cobra.Command {
 				}
 				subjectType, subjectID, subjectName = "group", gr.ID, "group "+gr.Slug
 			}
-			held, err := client.ListInstancePrivileges(cmd.Context(), subjectType, subjectID)
+			list, err := client.ListInstancePrivileges(cmd.Context(), subjectType, subjectID, api.Page{})
 			if err != nil {
 				return err
 			}
+			held := list.Items
 			if len(held) == 0 {
 				return fmt.Errorf("nothing to revoke: %s holds no project-create grant", ui.Clean(subjectName))
 			}
