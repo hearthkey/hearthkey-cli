@@ -113,8 +113,11 @@ func finishLogin(cmd *cobra.Command, client *api.Client, res api.LoginResult, to
 	if err != nil {
 		return api.Session{}, err
 	}
-	_, _ = fmt.Fprintln(cmd.ErrOrStderr(), ui.Muted.Render(fmt.Sprintf(
-		"That recovery code is spent; %d left. `hk account mfa recovery-codes regenerate` issues a new set.", used.RecoveryCodesRemaining)))
+	spent := "That recovery code is spent."
+	if used.RecoveryCodesRemaining != nil {
+		spent = fmt.Sprintf("That recovery code is spent; %d left.", *used.RecoveryCodesRemaining)
+	}
+	_, _ = fmt.Fprintln(cmd.ErrOrStderr(), ui.Muted.Render(spent+" `hk account mfa recovery-codes regenerate` issues a new set."))
 	return used.Session, nil
 }
 

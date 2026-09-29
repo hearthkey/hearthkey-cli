@@ -17,7 +17,7 @@ func groupsServer(t *testing.T) *httptest.Server {
 	t.Helper()
 
 	type member struct {
-		id, kind, refID, refName, refStatus, createdAt string
+		id, kind, refID, refName, refEmail, refStatus, createdAt string
 	}
 	type group struct {
 		id, name, slug, description string
@@ -30,10 +30,10 @@ func groupsServer(t *testing.T) *httptest.Server {
 		id: "g-1", name: "Platform", slug: "platform", description: "Infra folks",
 		createdAt: "2026-09-01T00:00:00.000Z", updatedAt: "2026-09-01T00:00:00.000Z",
 		members: []*member{
-			{id: "m-1", kind: "user", refID: "u-1", refName: "Dana Okafor", refStatus: "active", createdAt: "2026-09-01T00:00:00.000Z"},
+			{id: "m-1", kind: "user", refID: "u-1", refName: "Dana Okafor", refEmail: "dana@example.com", refStatus: "active", createdAt: "2026-09-01T00:00:00.000Z"},
 			// Sam has not accepted the invitation yet: no name, C13's NAME
 			// fallback to "invited" is what a table shows instead.
-			{id: "m-2", kind: "user", refID: "u-2", refName: "", refStatus: "invited", createdAt: "2026-09-05T00:00:00.000Z"},
+			{id: "m-2", kind: "user", refID: "u-2", refName: "", refEmail: "sam@example.com", refStatus: "invited", createdAt: "2026-09-05T00:00:00.000Z"},
 		},
 		projects: []map[string]any{{
 			"id": "p-1", "slug": "homelab", "name": "Homelab",
@@ -72,10 +72,11 @@ func groupsServer(t *testing.T) *httptest.Server {
 		}
 	}
 	memberJSON := func(m *member) map[string]any {
-		row := map[string]any{"id": m.id, "createdAt": m.createdAt, "user": nil, "identity": nil}
+		row := map[string]any{"id": m.id, "subject": map[string]string{"type": m.kind, "id": m.refID},
+			"createdAt": m.createdAt, "user": nil, "identity": nil}
 		ref := map[string]any{"id": m.refID, "name": m.refName}
 		if m.kind == "user" {
-			ref["photoUrl"] = nil
+			ref["email"], ref["photoUrl"] = m.refEmail, nil
 			status := m.refStatus
 			if status == "" {
 				status = "active"
@@ -203,7 +204,7 @@ func groupsServer(t *testing.T) *httptest.Server {
 			var found bool
 			for _, u := range users {
 				if u["id"] == body.Subject.ID {
-					m.refID, m.refName, found = u["id"], u["name"], true
+					m.refID, m.refName, m.refEmail, found = u["id"], u["name"], u["email"], true
 				}
 			}
 			if !found {

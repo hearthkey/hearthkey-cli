@@ -27,41 +27,55 @@ type Status struct {
 	MailConfigured bool `json:"mailConfigured"`
 	// PasskeysAvailable is whether the server can register passkeys.
 	PasskeysAvailable bool `json:"passkeysAvailable"`
+	// Mail is how outbound mail leaves: "smtp", or "log" when there is no
+	// relay and a message only reaches the server log.
+	Mail string `json:"mail"`
 }
 
 // User is a user account as the server returns it. DisplayName is derived
 // from the two names by the server.
 type User struct {
-	ID          string    `json:"id"`
-	Email       string    `json:"email"`
-	FirstName   string    `json:"firstName"`
-	LastName    string    `json:"lastName"`
-	DisplayName string    `json:"displayName"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID          string `json:"id"`
+	Email       string `json:"email"`
+	FirstName   string `json:"firstName"`
+	LastName    string `json:"lastName"`
+	DisplayName string `json:"displayName"`
+	// PhotoURL is null when the user has no photo.
+	PhotoURL  *string   `json:"photoUrl"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // Session is what setup and login return: a bearer token and who it is for.
+// The token is absent only from a session issued as a browser cookie, which
+// this CLI never asks for.
 type Session struct {
-	Token     string    `json:"token"`
+	Token     string    `json:"token,omitempty"`
 	ExpiresAt time.Time `json:"expiresAt"`
 	User      User      `json:"user"`
 }
 
 // Me describes the principal behind the client's token.
 type Me struct {
-	Type        PrincipalType `json:"type"`
-	ID          string        `json:"id"`
-	Name        string        `json:"name"`
-	Email       string        `json:"email,omitempty"`
-	DisplayName string        `json:"displayName,omitempty"`
-	ClientID    string        `json:"clientId,omitempty"`
+	Type PrincipalType `json:"type"`
+	ID   string        `json:"id"`
+	Name string        `json:"name"`
+	// Email and the names are set for users.
+	Email       string `json:"email,omitempty"`
+	FirstName   string `json:"firstName,omitempty"`
+	LastName    string `json:"lastName,omitempty"`
+	DisplayName string `json:"displayName,omitempty"`
 	// InstanceRole is "admin" or "member"; identities have none.
 	InstanceRole InstanceRole `json:"instanceRole,omitempty"`
+	// Locale is the language a user chose, null when they chose none.
+	Locale *string `json:"locale"`
+	// PhotoURL is a user's photo, null when they have none and for an
+	// identity, which has no profile.
+	PhotoURL *string `json:"photoUrl"`
+	// ClientID is set for identities.
+	ClientID string `json:"clientId,omitempty"`
 	// AuthMethods is how this session proved who it is, in the order it did.
-	AuthMethods       []string  `json:"authMethods,omitempty"`
-	PhotoURL          string    `json:"photoUrl,omitempty"`
-	Locale            string    `json:"locale,omitempty"`
+	AuthMethods       []string  `json:"authMethods"`
 	CanCreateProjects bool      `json:"canCreateProjects"`
 	TokenExpiresAt    time.Time `json:"tokenExpiresAt"`
 }
@@ -163,8 +177,9 @@ type CLILoginPoll struct {
 }
 
 // RecoverySession is a session finished with a recovery code, which says
-// how many of the account's codes are left afterwards.
+// how many of the account's codes are left afterwards. Only the recovery
+// route sets RecoveryCodesRemaining, so it is nil from any other.
 type RecoverySession struct {
 	Session
-	RecoveryCodesRemaining int `json:"recoveryCodesRemaining"`
+	RecoveryCodesRemaining *int `json:"recoveryCodesRemaining,omitempty"`
 }

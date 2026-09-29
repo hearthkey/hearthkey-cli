@@ -10,10 +10,11 @@ import "time"
 // grant, who made it, a match from /directory) to a caller who has no
 // business with their whole record: a name, an address and a photo.
 type PersonRef struct {
-	ID       string     `json:"id"`
-	Email    string     `json:"email"`
-	Name     string     `json:"name"`
-	PhotoURL string     `json:"photoUrl"`
+	ID    string `json:"id"`
+	Email string `json:"email"`
+	Name  string `json:"name"`
+	// PhotoURL is null when the person has no photo.
+	PhotoURL *string    `json:"photoUrl"`
 	Status   UserStatus `json:"status"`
 }
 

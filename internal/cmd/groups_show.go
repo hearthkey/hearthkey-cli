@@ -116,8 +116,8 @@ func roleLabels(roles []api.RoleAssignment) string {
 // temporary.
 func groupRoleLabel(r api.RoleAssignment) string {
 	name := r.Role
-	if r.CustomRoleSlug != "" {
-		name = r.CustomRoleSlug
+	if r.CustomRoleSlug != nil && *r.CustomRoleSlug != "" {
+		name = *r.CustomRoleSlug
 	}
 	if r.IsTemporary {
 		name += " (temporary)"

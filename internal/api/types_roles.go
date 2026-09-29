@@ -22,7 +22,7 @@ type Rule struct {
 // through show, --from and --file.
 type Role struct {
 	// ID is null for a built-in role.
-	ID            string          `json:"id"`
+	ID            *string         `json:"id"`
 	Slug          string          `json:"slug"`
 	Name          string          `json:"name"`
 	Description   string          `json:"description"`
@@ -30,10 +30,11 @@ type Role struct {
 	Permissions   json.RawMessage `json:"permissions"`
 	AssignedCount int             `json:"assignedCount"`
 	Hidden        bool            `json:"hidden"`
-	// HiddenBy is "instance", "project" or empty; built-in roles only.
-	HiddenBy  string    `json:"hiddenBy"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	// HiddenBy is "instance", "project" or null; built-in roles only. The
+	// two times are null for a built-in role too.
+	HiddenBy  *string    `json:"hiddenBy"`
+	CreatedAt *time.Time `json:"createdAt"`
+	UpdatedAt *time.Time `json:"updatedAt"`
 }
 
 // Rules decodes the permissions document for display.

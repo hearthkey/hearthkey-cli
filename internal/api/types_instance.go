@@ -31,8 +31,9 @@ type InstancePrivilege struct {
 	Group       *GroupSubject `json:"group"`
 	Permissions []Rule        `json:"permissions"`
 	TemporaryWindow
-	CreatedBy PersonRef `json:"createdBy"`
-	CreatedAt time.Time `json:"createdAt"`
+	// CreatedBy is null when whoever made the grant is gone.
+	CreatedBy *PersonRef `json:"createdBy"`
+	CreatedAt time.Time  `json:"createdAt"`
 }
 
 // GrantInstancePrivilegeRequest creates one grant.

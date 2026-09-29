@@ -6,20 +6,21 @@ import (
 )
 
 // RoleAssignment is one role a membership holds. Role is a built-in slug or
-// "custom", and a custom role names itself in CustomRoleSlug.
+// "custom", and a custom role names itself in CustomRoleID and
+// CustomRoleSlug, both null for a built-in one.
 type RoleAssignment struct {
-	ID             string `json:"id"`
-	Role           string `json:"role"`
-	CustomRoleID   string `json:"customRoleId"`
-	CustomRoleSlug string `json:"customRoleSlug"`
+	ID             string  `json:"id"`
+	Role           string  `json:"role"`
+	CustomRoleID   *string `json:"customRoleId"`
+	CustomRoleSlug *string `json:"customRoleSlug"`
 	TemporaryWindow
 }
 
 // Slug names the role a person would type: the built-in slug, or the custom
 // role's own.
 func (r RoleAssignment) Slug() string {
-	if r.Role == RoleCustom && r.CustomRoleSlug != "" {
-		return r.CustomRoleSlug
+	if r.Role == RoleCustom && r.CustomRoleSlug != nil && *r.CustomRoleSlug != "" {
+		return *r.CustomRoleSlug
 	}
 	return r.Role
 }
@@ -69,6 +70,8 @@ type Privilege struct {
 	Slug        string          `json:"slug"`
 	Permissions json.RawMessage `json:"permissions"`
 	TemporaryWindow
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // Rules decodes the privilege's permissions document.

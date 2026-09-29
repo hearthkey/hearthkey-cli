@@ -34,7 +34,7 @@ func newInstancePrivilegesCmd(g *globals) *cobra.Command {
 			}
 			rows := make([][]string, 0, len(list))
 			for _, p := range list {
-				rows = append(rows, []string{string(p.Subject.Type), privilegeSubjectName(p), "project-create", privilegeUntil(p), p.CreatedBy.DisplayName()})
+				rows = append(rows, []string{string(p.Subject.Type), privilegeSubjectName(p), "project-create", privilegeUntil(p), privilegeGrantedBy(p)})
 			}
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"TYPE", "NAME", "PRIVILEGE", "UNTIL", "GRANTED BY"}, rows))
 			end.hint(cmd, nil)
@@ -54,6 +54,15 @@ func privilegeSubjectName(p api.InstancePrivilege) string {
 	default:
 		return p.Subject.ID
 	}
+}
+
+// privilegeGrantedBy is the GRANTED BY column: who made the grant, or a
+// placeholder when the server no longer knows.
+func privilegeGrantedBy(p api.InstancePrivilege) string {
+	if p.CreatedBy == nil {
+		return ui.Dim("-")
+	}
+	return p.CreatedBy.DisplayName()
 }
 
 func privilegeUntil(p api.InstancePrivilege) string {

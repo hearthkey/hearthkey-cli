@@ -40,7 +40,7 @@ who wrote the version and when.`,
 			}
 			// A value the caller may not read is left out of the response;
 			// printing nothing would look like an empty secret.
-			if v.SecretValueHidden {
+			if v.SecretValueHidden || v.Value == nil {
 				return fmt.Errorf("you may see that %s exists but not read its value", addr)
 			}
 			out := cmd.OutOrStdout()
@@ -48,9 +48,9 @@ who wrote the version and when.`,
 				return ui.JSON(out, v)
 			}
 			if f, ok := out.(*os.File); ok && term.IsTerminal(f.Fd()) {
-				_, _ = fmt.Fprintln(out, ui.Escape(v.Value))
+				_, _ = fmt.Fprintln(out, ui.Escape(*v.Value))
 			} else {
-				_, _ = fmt.Fprint(out, v.Value)
+				_, _ = fmt.Fprint(out, *v.Value)
 			}
 			return nil
 		},

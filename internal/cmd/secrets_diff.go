@@ -194,9 +194,9 @@ func buildDiffRow(ctx context.Context, client *api.Client, project string, envs 
 		va, erra := client.GetSecret(ctx, api.Scope{Project: project, Environment: envs[0]}, addr, 0)
 		vb, errb := client.GetSecret(ctx, api.Scope{Project: project, Environment: envs[1]}, addr, 0)
 		switch {
-		case erra != nil || errb != nil || va.SecretValueHidden || vb.SecretValueHidden:
+		case erra != nil || errb != nil || va.SecretValueHidden || vb.SecretValueHidden || va.Value == nil || vb.Value == nil:
 			row.note = "present"
-		case va.Value == vb.Value:
+		case *va.Value == *vb.Value:
 			row.note = "same value"
 		default:
 			row.note = "values differ"

@@ -40,6 +40,7 @@ type GroupDetail struct {
 // Identity is set.
 type GroupMember struct {
 	ID        string       `json:"id"`
+	Subject   Principal    `json:"subject"`
 	User      *PersonRef   `json:"user"`
 	Identity  *IdentityRef `json:"identity"`
 	CreatedAt time.Time    `json:"createdAt"`

@@ -139,7 +139,7 @@ func TestSecretsOverviewPages(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 	if got := names(ov); got != "a(id-a) b(id-b) c(id-c) K1 K2" || ov.Path != "/api" || len(ov.Environments) != 1 ||
-		ov.NextCursor != nil || ov.TotalCount != 5 || *ov.FolderCount != 3 || *ov.KeyCount != 2 || ov.Offset != 0 || ov.PrevCursor != nil {
+		ov.NextCursor != nil || ov.TotalCount != 5 || ov.FolderCount != 3 || ov.KeyCount != 2 || ov.Offset != 0 || ov.PrevCursor != nil {
 		t.Fatalf("merged overview: %s %+v", got, ov)
 	}
 

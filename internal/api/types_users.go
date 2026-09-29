@@ -26,7 +26,7 @@ type AdminUser struct {
 	LastName          string       `json:"lastName"`
 	DisplayName       string       `json:"displayName"`
 	Name              string       `json:"name"`
-	PhotoURL          string       `json:"photoUrl"`
+	PhotoURL          *string      `json:"photoUrl"`
 	Status            UserStatus   `json:"status"`
 	InstanceRole      InstanceRole `json:"instanceRole"`
 	CanCreateProjects bool         `json:"canCreateProjects"`

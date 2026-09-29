@@ -118,7 +118,7 @@ func hiddenCell(r api.Role) string {
 	switch {
 	case !r.Hidden:
 		return ui.Dim("-")
-	case r.HiddenBy == "instance":
+	case r.HiddenBy != nil && *r.HiddenBy == "instance":
 		return "hidden (instance)"
 	}
 	return "hidden"

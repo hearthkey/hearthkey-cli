@@ -178,12 +178,7 @@ func (c *Client) SecretsOverview(ctx context.Context, project, path string, p Pa
 			return nil, PageInfo{}, err
 		}
 		ov.Path, ov.Environments = page.Path, page.Environments
-		if page.FolderCount != nil {
-			ov.FolderCount = page.FolderCount
-		}
-		if page.KeyCount != nil {
-			ov.KeyCount = page.KeyCount
-		}
+		ov.FolderCount, ov.KeyCount = page.FolderCount, page.KeyCount
 		rows := make([]overviewRow, 0, len(page.Folders)+len(page.Keys))
 		for i := range page.Folders {
 			rows = append(rows, overviewRow{folder: &page.Folders[i]})

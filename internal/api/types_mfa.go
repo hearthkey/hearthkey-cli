@@ -7,7 +7,7 @@ import (
 // TOTPDetails is when the account's authenticator app was confirmed and
 // last used; a nil TOTPDetails means there is no app.
 type TOTPDetails struct {
-	ConfirmedAt time.Time  `json:"confirmedAt"`
+	ConfirmedAt *time.Time `json:"confirmedAt"`
 	LastUsedAt  *time.Time `json:"lastUsedAt"`
 }
 

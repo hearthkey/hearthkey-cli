@@ -30,9 +30,9 @@ type AccountProject struct {
 // Account is GET /account: the caller's own record.
 type Account struct {
 	User              AdminUser        `json:"user"`
-	Locale            string           `json:"locale"`
+	Locale            *string          `json:"locale"`
 	PendingEmail      *PendingEmail    `json:"pendingEmail"`
-	PasswordChangedAt time.Time        `json:"passwordChangedAt"`
+	PasswordChangedAt *time.Time       `json:"passwordChangedAt"`
 	Groups            []GroupRef       `json:"groups"`
 	Projects          []AccountProject `json:"projects"`
 }
@@ -62,14 +62,14 @@ type Photo struct {
 // AccountSession is one live token of the account (GET /account/sessions).
 // Named apart from Session, which is what a login or setup returns.
 type AccountSession struct {
-	ID          string    `json:"id"`
-	Kind        string    `json:"kind"` // "browser" or "cli"
-	Label       string    `json:"label"`
-	UserAgent   string    `json:"userAgent"`
-	CreatedFrom string    `json:"createdFrom"`
-	AuthMethods []string  `json:"authMethods"`
-	Current     bool      `json:"current"`
-	CreatedAt   time.Time `json:"createdAt"`
-	LastUsedAt  time.Time `json:"lastUsedAt"`
-	ExpiresAt   time.Time `json:"expiresAt"`
+	ID          string     `json:"id"`
+	Kind        string     `json:"kind"` // "browser" or "cli"
+	Label       string     `json:"label"`
+	UserAgent   string     `json:"userAgent"`
+	CreatedFrom string     `json:"createdFrom"`
+	AuthMethods []string   `json:"authMethods"`
+	Current     bool       `json:"current"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	LastUsedAt  *time.Time `json:"lastUsedAt"`
+	ExpiresAt   time.Time  `json:"expiresAt"`
 }

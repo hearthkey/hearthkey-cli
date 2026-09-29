@@ -25,8 +25,9 @@ func (s Secret) Address() Address { return Address{Path: s.Path, Key: s.Key} }
 // SecretValue is a secret with the value of one version.
 type SecretValue struct {
 	Secret
-	// Value is absent when SecretValueHidden is set.
-	Value          string    `json:"value"`
+	// Value is absent when SecretValueHidden is set, never an empty string
+	// standing in for one the caller may not read.
+	Value          *string   `json:"value,omitempty"`
 	CurrentVersion int       `json:"currentVersion"`
 	VersionAt      time.Time `json:"versionAt"`
 	CreatedBy      Principal `json:"createdBy"`
@@ -37,7 +38,7 @@ type SecretValue struct {
 type SecretWrite struct {
 	Secret
 	Warnings       []ErrorBody `json:"warnings,omitempty"`
-	CreatedFolders []string    `json:"createdFolders,omitempty"`
+	CreatedFolders []string    `json:"createdFolders"`
 }
 
 // SecretVersion is one history entry.
@@ -136,7 +137,7 @@ type Overview struct {
 	Environments []OverviewEnvironment `json:"environments"`
 	Folders      []OverviewFolder      `json:"folders"`
 	Keys         []OverviewKey         `json:"keys"`
-	FolderCount  *int                  `json:"folderCount"`
-	KeyCount     *int                  `json:"keyCount"`
+	FolderCount  int                   `json:"folderCount"`
+	KeyCount     int                   `json:"keyCount"`
 	PageInfo
 }

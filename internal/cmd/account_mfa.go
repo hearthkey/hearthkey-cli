@@ -83,7 +83,10 @@ func totpRow(t *api.TOTPDetails) string {
 	if t == nil {
 		return ui.Dim("not set")
 	}
-	row := "added " + t.ConfirmedAt.Local().Format("2006-01-02")
+	row := "set"
+	if t.ConfirmedAt != nil {
+		row = "added " + t.ConfirmedAt.Local().Format("2006-01-02")
+	}
 	if t.LastUsedAt == nil {
 		return row + ", never used"
 	}

@@ -89,17 +89,17 @@ func printAccount(w io.Writer, a api.Account, recoveryCodes int) {
 // contract carries no locale names to look one up by (only "hk account
 // show lists them" in the design's prose), so this prints the code itself
 // rather than inventing a name table.
-func accountLanguage(locale string) string {
-	if locale == "" {
+func accountLanguage(locale *string) string {
+	if locale == nil || *locale == "" {
 		return ui.Dim("not set")
 	}
-	return locale
+	return *locale
 }
 
 // accountPhoto reports whether a photo is set. The contract has no
 // per-photo timestamp to show it was "updated" on, unlike C05's sample.
-func accountPhoto(photoURL string) string {
-	if photoURL == "" {
+func accountPhoto(photoURL *string) string {
+	if photoURL == nil || *photoURL == "" {
 		return ui.Dim("not set")
 	}
 	return "set"

@@ -15,20 +15,25 @@ type Environment struct {
 }
 
 // Project is a project as the server returns it. Roles and ViaGroups are
-// the caller's own access to it.
+// the caller's own access to it; MFARequired is whether EnforceMFA refuses
+// the caller's own session.
 type Project struct {
 	ID           string        `json:"id"`
 	Name         string        `json:"name"`
 	Slug         string        `json:"slug"`
 	Description  string        `json:"description"`
 	EnforceMFA   bool          `json:"enforceMfa"`
+	MFARequired  bool          `json:"mfaRequired"`
 	Environments []Environment `json:"environments"`
 	Roles        []string      `json:"roles"`
 	ViaGroups    []string      `json:"viaGroups"`
 	IsMember     bool          `json:"isMember"`
 	DeletedAt    *time.Time    `json:"deletedAt"`
-	CreatedAt    time.Time     `json:"createdAt"`
-	UpdatedAt    time.Time     `json:"updatedAt"`
+	// Admins is who holds the admin role, set only on an instance admin's
+	// listing of every project and absent everywhere else.
+	Admins    *[]PersonRef `json:"admins,omitempty"`
+	CreatedAt time.Time    `json:"createdAt"`
+	UpdatedAt time.Time    `json:"updatedAt"`
 }
 
 // ProjectFilter narrows GET /projects. All widens it to every project on

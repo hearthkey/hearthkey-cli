@@ -98,7 +98,7 @@ func instanceServer(t *testing.T) (srv *httptest.Server, calls *instanceCalls) {
 			"temporaryAccessStartTime": "2026-09-20T15:47:00.000Z",
 			"temporaryAccessEndTime":   nil,
 			"expired":                  false,
-			"createdBy":                map[string]any{"id": "00000000-0000-0000-0000-000000000e01", "name": "Erik Steinke", "photoUrl": nil, "status": "active"},
+			"createdBy":                map[string]any{"id": "00000000-0000-0000-0000-000000000e01", "email": "erik@example.com", "name": "Erik Steinke", "photoUrl": nil, "status": "active"},
 			"createdAt":                "2026-09-20T15:47:00.000Z",
 		}
 		if p.temporaryRange != "" {
@@ -106,7 +106,7 @@ func instanceServer(t *testing.T) (srv *httptest.Server, calls *instanceCalls) {
 		}
 		if p.subjectType == "user" {
 			if u := findUser(p.subjectID); u != nil {
-				out["user"] = map[string]any{"id": u.id, "name": strings.TrimSpace(u.firstName + " " + u.lastName), "photoUrl": nil, "status": u.status}
+				out["user"] = map[string]any{"id": u.id, "email": u.email, "name": strings.TrimSpace(u.firstName + " " + u.lastName), "photoUrl": nil, "status": u.status}
 			}
 		} else {
 			for _, g := range groups {

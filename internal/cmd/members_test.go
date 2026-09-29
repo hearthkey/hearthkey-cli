@@ -55,7 +55,8 @@ func TestMembersListInvitedUser(t *testing.T) {
 	inProject(t, srv)
 
 	invited := membership("10000000-0000-0000-0000-000000000009", "user", "00000000-0000-0000-0000-000000000009", nil, 0, nil)
-	invited["user"] = map[string]any{"id": "00000000-0000-0000-0000-000000000009", "name": "", "status": "invited"}
+	invited["user"] = map[string]any{"id": "00000000-0000-0000-0000-000000000009", "email": "sam@example.com", "name": "",
+		"photoUrl": nil, "status": "invited"}
 	state.members = append(state.members, invited)
 
 	out, err := run(t, "", "members")

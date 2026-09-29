@@ -242,8 +242,8 @@ func resolveRoles(ctx context.Context, client *api.Client, project string, names
 // customRoleID finds the id of a custom role by its slug.
 func customRoleID(roles []api.Role, slug string) (string, error) {
 	for _, r := range roles {
-		if r.Slug == slug && !r.BuiltIn {
-			return r.ID, nil
+		if r.Slug == slug && !r.BuiltIn && r.ID != nil {
+			return *r.ID, nil
 		}
 	}
 	return "", fmt.Errorf("no role %q in this project; `hk roles` lists them", slug)

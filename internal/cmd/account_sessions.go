@@ -88,7 +88,7 @@ func listSessions(cmd *cobra.Command, g *globals) error {
 			id = "* " + id
 			marked = true
 		}
-		rows = append(rows, []string{id, s.Kind, signedInWith(s.AuthMethods), sessionLabel(s), s.CreatedFrom, relativeTime(s.LastUsedAt)})
+		rows = append(rows, []string{id, s.Kind, signedInWith(s.AuthMethods), sessionLabel(s), s.CreatedFrom, lastUsedColumn(s.LastUsedAt)})
 	}
 	out := cmd.OutOrStdout()
 	_, _ = fmt.Fprintln(out, ui.Table([]string{"ID", "KIND", "SIGNED IN WITH", "LABEL / BROWSER", "FROM", "LAST USED"}, rows))
