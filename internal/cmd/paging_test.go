@@ -41,12 +41,10 @@ func envelopeRows(t *testing.T, out, plural string) []byte {
 // than two (so a --limit of three spans two server pages), a cursor that is
 // the index of the next row, totalCount, and the page's offset and
 // prevCursor (the cursor of the limit rows before it, null on the first
-// page). It records every request. An older server, before offset and
-// prevCursor, is one with older set.
+// page). It records every request.
 type pagedServer struct {
 	*httptest.Server
 	requests []*url.URL
-	older    bool
 }
 
 // pagedRows are the three rows of each list, keyed by its plural.
@@ -99,15 +97,11 @@ func newPagedServer(t *testing.T) *pagedServer {
 			if end < len(all) {
 				next = "c" + strconv.Itoa(end)
 			}
-			body := map[string]any{plural: all[start:end], "nextCursor": next, "totalCount": len(all)}
-			if !s.older {
-				var prev any
-				if start > 0 {
-					prev = "c" + strconv.Itoa(max(start-limit, 0))
-				}
-				body["offset"], body["prevCursor"] = start, prev
+			var prev any
+			if start > 0 {
+				prev = "c" + strconv.Itoa(max(start-limit, 0))
 			}
-			writeJSON(w, body)
+			writeJSON(w, map[string]any{plural: all[start:end], "nextCursor": next, "totalCount": len(all), "offset": start, "prevCursor": prev})
 		}
 	}
 	mux := http.NewServeMux()
@@ -259,49 +253,6 @@ func TestListCursorStarts(t *testing.T) {
 	_, stderr, err = runSplit(t, "projects", "list", "--cursor", "c1", "--limit", "1001")
 	if err != nil || stderr != "" {
 		t.Fatalf("--limit 1001 from c1: %v\n%s", err, stderr)
-	}
-}
-
-// A server that gives no offset gets the hint as it was: a count of the
-// rows shown, and how many are left when that is known.
-func TestListHintWithoutOffset(t *testing.T) {
-	isolate(t)
-	srv := newPagedServer(t)
-	srv.older = true
-	loginAs(t, srv.URL, "tok-1")
-
-	for _, c := range []struct {
-		args []string
-		want string
-	}{
-		{[]string{"--limit", "2"}, "Showing 2 of 3 projects, 1 left. Next page:\n  hk projects list --limit 2 --no-color --cursor c2\n"},
-		{[]string{"--cursor", "c0", "--limit", "1"}, "Showing 1 more of 3 projects, and more are left. Next page:\n  hk projects list --limit 1 --no-color --cursor c1\n"},
-		{[]string{"--cursor", "c2", "--limit", "1"}, ""},
-	} {
-		_, stderr, err := runSplit(t, append([]string{"projects", "list"}, c.args...)...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if stderr != c.want {
-			t.Fatalf("%v stderr:\n%q\nwant\n%q", c.args, stderr, c.want)
-		}
-	}
-
-	// Its JSON says the offset is not known, except for a whole list.
-	for _, c := range []struct {
-		args   []string
-		offset string
-	}{{[]string{"--limit", "1"}, "null"}, {nil, "0"}} {
-		out, _, err := runSplit(t, append(append([]string{"projects", "list"}, c.args...), "-o", "json")...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var env map[string]json.RawMessage
-		_ = json.Unmarshal(envelopeRows(t, out, "projects"), &env)
-		_ = json.Unmarshal([]byte(out), &env)
-		if string(env["offset"]) != c.offset || string(env["prevCursor"]) != "null" {
-			t.Fatalf("%v -o json:\n%s", c.args, out)
-		}
 	}
 }
 

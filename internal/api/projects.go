@@ -281,8 +281,8 @@ type List[T any] struct {
 	// across every page, or nil when it did not say.
 	TotalCount *int
 	// Offset is how many rows come before the first of Items, as the first
-	// page fetched said, or nil when the server did not say.
-	Offset *int
+	// page fetched said.
+	Offset int
 	// PrevCursor, passed back as the Page's Cursor with the same Limit,
 	// selects the Limit rows before Items. It is the first page's own
 	// prevCursor, so it is only kept when that page was asked for the Page's
@@ -342,6 +342,6 @@ func pages[T any](p Page, fetch func(q url.Values) ([]T, listPage, error)) (List
 type listPage struct {
 	NextCursor string  `json:"nextCursor"`
 	TotalCount *int    `json:"totalCount"`
-	Offset     *int    `json:"offset"`
+	Offset     int     `json:"offset"`
 	PrevCursor *string `json:"prevCursor"`
 }

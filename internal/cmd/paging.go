@@ -59,19 +59,18 @@ type listEnd struct {
 	shown  int
 	next   string
 	total  *int
-	// offset is how many rows come before the first one shown, nil when
-	// the server did not say.
-	offset *int
+	// offset is how many rows come before the first one shown.
+	offset int
 	// prev is where the page before these rows starts, with the same
 	// --limit; empty when there is none or it is not known.
 	prev string
 	// fromCursor is set when the rows started at --cursor, so the rows
-	// before them are not known unless the server gave an offset.
+	// shown are not the whole list even when none are left.
 	fromCursor bool
 }
 
 // endOf describes where l stops. When the server gave no total and the
-// whole list arrived, the rows are the total, and they start at the first.
+// whole list arrived, the rows are the total.
 func endOf[T any](plural string, l api.List[T], p api.Page) listEnd {
 	end := listEnd{plural: plural, shown: len(l.Items), next: l.NextCursor, total: l.TotalCount,
 		offset: l.Offset, prev: l.PrevCursor, fromCursor: p.Cursor != ""}
@@ -79,23 +78,20 @@ func endOf[T any](plural string, l api.List[T], p api.Page) listEnd {
 		n := end.shown
 		end.total = &n
 	}
-	if end.offset == nil && end.total != nil && end.shown == *end.total && !end.fromCursor {
-		end.offset = new(int)
-	}
 	return end
 }
 
 // wholeList is the end of n rows a command gathered in full itself, from
 // several listings, so they are every row there is.
 func wholeList(plural string, n int) listEnd {
-	return listEnd{plural: plural, shown: n, total: &n, offset: new(int)}
+	return listEnd{plural: plural, shown: n, total: &n}
 }
 
 // envelope is what every list command prints for -o json: the rows under
 // their plural, the cursor the rest start at (null when there are none),
-// how many rows there are in all and how many come before these (each null
-// when the server did not say), and the cursor of the page before these
-// (null when there is none).
+// how many rows there are in all (null when the server did not say), how
+// many come before these, and the cursor of the page before these (null
+// when there is none).
 func (e listEnd) envelope(rows any) map[string]any {
 	out := map[string]any{e.plural: rows, "nextCursor": nil, "totalCount": e.total, "offset": e.offset, "prevCursor": nil}
 	if e.next != "" {
@@ -116,21 +112,11 @@ func (e listEnd) hint(cmd *cobra.Command, args []string) {
 	if e.next == "" && e.prev == "" {
 		return
 	}
-	var head string
-	switch {
-	case e.offset != nil && e.total != nil:
-		head = fmt.Sprintf("Showing %d–%d of %d %s.", *e.offset+1, *e.offset+e.shown, *e.total, e.plural)
-	case e.next == "" && e.total != nil:
-		head = fmt.Sprintf("Showing the last %d of %d %s.", e.shown, *e.total, e.plural)
-	case e.next == "":
-		head = fmt.Sprintf("Showing the last %d %s.", e.shown, e.plural)
-	case e.total != nil && !e.fromCursor && *e.total > e.shown:
-		head = fmt.Sprintf("Showing %d of %d %s, %d left.", e.shown, *e.total, e.plural, *e.total-e.shown)
-	case e.total != nil:
-		head = fmt.Sprintf("Showing %d more of %d %s, and more are left.", e.shown, *e.total, e.plural)
-	default:
-		head = fmt.Sprintf("Showing %d %s, and more are left.", e.shown, e.plural)
+	of := ""
+	if e.total != nil {
+		of = fmt.Sprintf(" of %d", *e.total)
 	}
+	head := fmt.Sprintf("Showing %d–%d%s %s.", e.offset+1, e.offset+e.shown, of, e.plural)
 	w := cmd.ErrOrStderr()
 	label := head + " "
 	for _, page := range []struct{ name, cursor string }{{"Previous page:", e.prev}, {"Next page:", e.next}} {

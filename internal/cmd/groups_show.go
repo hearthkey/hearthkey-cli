@@ -51,7 +51,7 @@ func newGroupsShowCmd(g *globals) *cobra.Command {
 					Members    []api.GroupMember `json:"members"`
 					NextCursor any               `json:"nextCursor"`
 					TotalCount *int              `json:"totalCount"`
-					Offset     *int              `json:"offset"`
+					Offset     int               `json:"offset"`
 					PrevCursor any               `json:"prevCursor"`
 				}{GroupDetail: detail, Members: members, NextCursor: env["nextCursor"], TotalCount: end.total,
 					Offset: end.offset, PrevCursor: env["prevCursor"]})

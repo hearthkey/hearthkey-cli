@@ -57,14 +57,14 @@ func TestPagesPosition(t *testing.T) {
 		if q.Get("cursor") == "n1" {
 			offset, prev = 41, str("p-later")
 		}
-		return listPage{NextCursor: "n1", Offset: &offset, PrevCursor: prev}
+		return listPage{NextCursor: "n1", Offset: offset, PrevCursor: prev}
 	}
 	fetch := func(q url.Values) ([]int, listPage, error) { return []int{1}, at(q), nil }
 	list, err := pages(Page{Cursor: "c", Limit: 2}, fetch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Items) != 2 || list.Offset == nil || *list.Offset != 40 || list.PrevCursor != "p-2" {
+	if len(list.Items) != 2 || list.Offset != 40 || list.PrevCursor != "p-2" {
 		t.Fatalf("limited: offset %v, prev %q", list.Offset, list.PrevCursor)
 	}
 
@@ -80,18 +80,11 @@ func TestPagesPosition(t *testing.T) {
 			}
 			return []int{1}, page, nil
 		})
-		if err != nil || list.PrevCursor != "" || list.Offset == nil || *list.Offset != 40 {
+		if err != nil || list.PrevCursor != "" || list.Offset != 40 {
 			t.Fatalf("%+v: %v, offset %v, prev %q", p, err, list.Offset, list.PrevCursor)
 		}
 	}
 
-	// An older server says neither.
-	list, err = pages(Page{Limit: 1}, func(url.Values) ([]int, listPage, error) {
-		return []int{1}, listPage{NextCursor: "n1"}, nil
-	})
-	if err != nil || list.Offset != nil || list.PrevCursor != "" {
-		t.Fatalf("older server: %v, offset %v, prev %q", err, list.Offset, list.PrevCursor)
-	}
 }
 
 // secrets:overview pages its rows, folders first, and the pages merge back
@@ -147,7 +140,7 @@ func TestSecretsOverviewPages(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 	if got := names(ov); got != "a(id-a) b(id-b) c(id-c) K1 K2" || ov.Path != "/api" || len(ov.Environments) != 1 ||
-		ov.NextCursor != "" || *ov.TotalCount != 5 || *ov.FolderCount != 3 || *ov.KeyCount != 2 || *ov.Offset != 0 || ov.PrevCursor != "" {
+		ov.NextCursor != "" || *ov.TotalCount != 5 || *ov.FolderCount != 3 || *ov.KeyCount != 2 || ov.Offset != 0 || ov.PrevCursor != "" {
 		t.Fatalf("merged overview: %s %+v", got, ov)
 	}
 
@@ -164,7 +157,7 @@ func TestSecretsOverviewPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := names(ov); got != "c(id-c) K1" || ov.Offset == nil || *ov.Offset != 2 || ov.PrevCursor != "c0" {
+	if got := names(ov); got != "c(id-c) K1" || ov.Offset != 2 || ov.PrevCursor != "c0" {
 		t.Fatalf("overview from c1: %s, offset %v, prev %q", got, ov.Offset, ov.PrevCursor)
 	}
 }

@@ -305,7 +305,7 @@ type Overview struct {
 	KeyCount     *int                  `json:"keyCount"`
 	TotalCount   *int                  `json:"totalCount"`
 	NextCursor   string                `json:"nextCursor"`
-	Offset       *int                  `json:"offset"`
+	Offset       int                   `json:"offset"`
 	PrevCursor   string                `json:"prevCursor"`
 }
 
