@@ -87,7 +87,7 @@ func (f *listFoldersFlags) run(cmd *cobra.Command, g *globals, c *contextFlags, 
 	if err != nil {
 		return err
 	}
-	res, err := client.ListFolders(ctx, p.ref, api.FoldersQuery{Path: path, Recursive: tree, Search: f.search}, page)
+	res, err := client.ListFolders(ctx, p.ref, api.FolderFilter{Path: path, Recursive: tree, Search: f.search}, page)
 	if err != nil {
 		return err
 	}
@@ -180,7 +180,7 @@ func pluralize(n int, word string) string {
 // list API describes a folder's contents, not the folder itself.
 func resolveFolder(ctx context.Context, client *api.Client, project, path string) (api.Folder, error) {
 	parent, name := splitFolderPath(path)
-	children, err := client.ListFolders(ctx, project, api.FoldersQuery{Path: parent}, api.Page{})
+	children, err := client.ListFolders(ctx, project, api.FolderFilter{Path: parent}, api.Page{})
 	if err != nil {
 		return api.Folder{}, err
 	}

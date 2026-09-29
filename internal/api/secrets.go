@@ -78,7 +78,7 @@ const (
 
 // ListSecrets lists the part of one environment's secrets that f and p
 // select, without values.
-func (c *Client) ListSecrets(ctx context.Context, s Scope, f SecretsQuery, p Page) (List[Secret], error) {
+func (c *Client) ListSecrets(ctx context.Context, s Scope, f SecretFilter, p Page) (List[Secret], error) {
 	return pages(p, func(q url.Values) ([]Secret, PageInfo, error) {
 		q.Set("path", f.Path)
 		q.Set("recursive", strconv.FormatBool(f.Recursive))

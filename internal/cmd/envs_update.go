@@ -21,7 +21,7 @@ func newEnvsUpdateCmd(g *globals, c *contextFlags) *cobra.Command {
 			if rewriteRules && !cmd.Flags().Changed("slug") {
 				return errors.New("--rewrite-rules only makes sense with --slug")
 			}
-			patch := api.EnvironmentPatch{RewriteRules: rewriteRules}
+			patch := api.UpdateEnvironmentRequest{RewriteRules: rewriteRules}
 			if cmd.Flags().Changed("name") {
 				patch.Name = &name
 			}

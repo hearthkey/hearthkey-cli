@@ -128,7 +128,7 @@ func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
 	seen := map[api.Address]int{}
 	var end listEnd
 	for _, path := range paths {
-		secrets, err := client.ListSecrets(ctx, wc.scope, api.SecretsQuery{Path: path, Recursive: f.sel.recursive, Search: f.search.search}, page)
+		secrets, err := client.ListSecrets(ctx, wc.scope, api.SecretFilter{Path: path, Recursive: f.sel.recursive, Search: f.search.search}, page)
 		if err != nil {
 			return err
 		}

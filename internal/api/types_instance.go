@@ -9,16 +9,16 @@ import (
 // shown by "hk instance show".
 type InstanceSettings struct {
 	ID                    string         `json:"id"`
-	RequireMfa            string         `json:"requireMfa"`
+	RequireMFA            string         `json:"requireMfa"`
 	HiddenBuiltInRoles    []string       `json:"hiddenBuiltInRoles"`
-	UsersWithoutMfa       int            `json:"usersWithoutMfa"`
+	UsersWithoutMFA       int            `json:"usersWithoutMfa"`
 	HiddenRoleAssignments map[string]int `json:"hiddenRoleAssignments"`
 }
 
 // UpdateInstanceSettingsRequest is a PATCH /instance/settings; a nil field
 // is left alone.
 type UpdateInstanceSettingsRequest struct {
-	RequireMfa         *string   `json:"requireMfa,omitempty"`
+	RequireMFA         *string   `json:"requireMfa,omitempty"`
 	HiddenBuiltInRoles *[]string `json:"hiddenBuiltInRoles,omitempty"`
 }
 

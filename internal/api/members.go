@@ -8,7 +8,7 @@ import (
 
 // ListMemberships returns the part of a project's members that f and p
 // select.
-func (c *Client) ListMemberships(ctx context.Context, project string, f MembershipsFilter, p Page) (List[Membership], error) {
+func (c *Client) ListMemberships(ctx context.Context, project string, f MembershipFilter, p Page) (List[Membership], error) {
 	return pages(p, func(q url.Values) ([]Membership, PageInfo, error) {
 		if f.Type != "" {
 			q.Set("type", f.Type)

@@ -56,7 +56,7 @@ func newEnvsMoveCmd(g *globals, c *contextFlags) *cobra.Command {
 					return fmt.Errorf("no environment %q in %s", ref, p.label)
 				}
 			}
-			e, err := client.UpdateEnvironment(cmd.Context(), p.ref, args[0], api.EnvironmentPatch{Position: &pos})
+			e, err := client.UpdateEnvironment(cmd.Context(), p.ref, args[0], api.UpdateEnvironmentRequest{Position: &pos})
 			if err != nil {
 				return err
 			}

@@ -37,17 +37,17 @@ type Account struct {
 	Projects          []AccountProject `json:"projects"`
 }
 
-// AccountUpdate is a PATCH /account request. A nil field leaves the
+// UpdateAccountRequest is a PATCH /account request. A nil field leaves the
 // existing value alone; DisplayName's pointer is what lets an explicit
 // empty string clear it rather than being read as "not given".
-type AccountUpdate struct {
+type UpdateAccountRequest struct {
 	FirstName   *string
 	LastName    *string
 	DisplayName *string
 	Locale      *string
 }
 
-func (u AccountUpdate) body() map[string]any {
+func (u UpdateAccountRequest) body() map[string]any {
 	body := map[string]any{}
 	if u.FirstName != nil {
 		body["firstName"] = *u.FirstName
@@ -64,8 +64,8 @@ func (u AccountUpdate) body() map[string]any {
 	return body
 }
 
-// PhotoResponse is what setting a photo returns.
-type PhotoResponse struct {
+// Photo is what setting a photo returns.
+type Photo struct {
 	PhotoURL string `json:"photoUrl"`
 }
 

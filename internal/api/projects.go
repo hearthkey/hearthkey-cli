@@ -14,7 +14,7 @@ func projectRoute(project, suffix string) string {
 }
 
 // ListProjects returns the part of the caller's projects that p selects.
-func (c *Client) ListProjects(ctx context.Context, f ProjectsFilter, p Page) (List[Project], error) {
+func (c *Client) ListProjects(ctx context.Context, f ProjectFilter, p Page) (List[Project], error) {
 	return pages(p, func(q url.Values) ([]Project, PageInfo, error) {
 		if f.All {
 			q.Set("all", "true")
@@ -47,7 +47,7 @@ func (c *Client) CreateEnvironment(ctx context.Context, project, slug, name stri
 }
 
 // UpdateEnvironment changes any of an environment's name, slug or position.
-func (c *Client) UpdateEnvironment(ctx context.Context, project, env string, patch EnvironmentPatch) (Environment, error) {
+func (c *Client) UpdateEnvironment(ctx context.Context, project, env string, patch UpdateEnvironmentRequest) (Environment, error) {
 	var e Environment
 	err := c.do(ctx, http.MethodPatch, projectRoute(project, "/environments/"+url.PathEscape(env)), patch.body(), &e)
 	return e, err
@@ -60,7 +60,7 @@ func (c *Client) DeleteEnvironment(ctx context.Context, project, env, confirm st
 }
 
 // CreateProject creates a project, needing the instance permission to do so.
-func (c *Client) CreateProject(ctx context.Context, req ProjectCreate) (Project, error) {
+func (c *Client) CreateProject(ctx context.Context, req CreateProjectRequest) (Project, error) {
 	var p Project
 	err := c.do(ctx, http.MethodPost, "/api/v1/projects", req.body(), &p)
 	return p, err
@@ -79,7 +79,7 @@ const ErrMFARequiredForProject = "mfa_required_for_project"
 
 // UpdateProject changes any of a project's name, slug, description or
 // enforceMfa.
-func (c *Client) UpdateProject(ctx context.Context, project string, patch ProjectPatch) (Project, error) {
+func (c *Client) UpdateProject(ctx context.Context, project string, patch UpdateProjectRequest) (Project, error) {
 	var p Project
 	err := c.do(ctx, http.MethodPatch, projectRoute(project, ""), patch.body(), &p)
 	return p, err

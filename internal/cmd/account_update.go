@@ -17,7 +17,7 @@ again. --language is one of the web UI's locales and affects the web UI
 only; this CLI stays in English.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			var req api.AccountUpdate
+			var req api.UpdateAccountRequest
 			if cmd.Flags().Changed("first-name") {
 				req.FirstName = &firstName
 			}

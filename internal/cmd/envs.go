@@ -67,7 +67,7 @@ func listEnvs(cmd *cobra.Command, g *globals, c *contextFlags) error {
 	}
 	rows := make([]envRow, len(envs))
 	for i, e := range envs {
-		secrets, err := client.ListSecrets(ctx, api.Scope{Project: p.ref, Environment: e.Slug}, api.SecretsQuery{Path: "/", Recursive: true}, api.Page{})
+		secrets, err := client.ListSecrets(ctx, api.Scope{Project: p.ref, Environment: e.Slug}, api.SecretFilter{Path: "/", Recursive: true}, api.Page{})
 		if err != nil {
 			return err
 		}

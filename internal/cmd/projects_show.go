@@ -43,7 +43,7 @@ func newProjectsShowCmd(g *globals) *cobra.Command {
 				{"name", p.Name},
 				{"description", orDim(p.Description)},
 				{"environments", strings.Join(envSlugs(p.Environments), ", ")},
-				{"enforce mfa", strconv.FormatBool(p.EnforceMfa)},
+				{"enforce mfa", strconv.FormatBool(p.EnforceMFA)},
 				{"your roles", roles},
 				{"via groups", via},
 				{"created", p.CreatedAt.Local().Format("2006-01-02")},

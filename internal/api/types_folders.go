@@ -23,24 +23,24 @@ type Folder struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
-// FoldersQuery is what a folder listing covers: the folders under Path, and
+// FolderFilter is what a folder listing covers: the folders under Path, and
 // with Recursive everything beneath them too, narrowed to the names that
 // contain Search.
-type FoldersQuery struct {
+type FolderFilter struct {
 	Path      string
 	Recursive bool
 	Search    string
 }
 
-// FolderPatch is a folder update, a rename and/or a move: a nil field
+// UpdateFolderRequest is a folder update, a rename and/or a move: a nil field
 // leaves it alone.
-type FolderPatch struct {
+type UpdateFolderRequest struct {
 	Name        *string
 	Description *string
 	ParentPath  *string
 }
 
-func (p FolderPatch) body() map[string]any {
+func (p UpdateFolderRequest) body() map[string]any {
 	body := map[string]any{}
 	if p.Name != nil {
 		body["name"] = *p.Name

@@ -18,7 +18,7 @@ func newProjectsUpdateCmd(g *globals) *cobra.Command {
 		Short: "Change a project's name, slug, description or MFA requirement",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			patch := api.ProjectPatch{}
+			patch := api.UpdateProjectRequest{}
 			if cmd.Flags().Changed("name") {
 				patch.Name = &name
 			}
@@ -29,9 +29,9 @@ func newProjectsUpdateCmd(g *globals) *cobra.Command {
 				patch.Description = &description
 			}
 			if cmd.Flags().Changed("enforce-mfa") {
-				patch.EnforceMfa = &enforceMfa
+				patch.EnforceMFA = &enforceMfa
 			}
-			if patch.Name == nil && patch.Slug == nil && patch.Description == nil && patch.EnforceMfa == nil {
+			if patch.Name == nil && patch.Slug == nil && patch.Description == nil && patch.EnforceMFA == nil {
 				return errors.New("nothing to change: pass --name, --slug, --description or --enforce-mfa")
 			}
 			client, err := g.client(cmd.Context())

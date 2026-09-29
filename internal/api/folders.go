@@ -14,7 +14,7 @@ const ErrFolderNotEmpty = "folder_not_empty"
 // ListFolders lists the part of project's folders that f and p select. The
 // folder calls take a project rather than a Scope: the tree is the
 // project's, and none of its routes names an environment.
-func (c *Client) ListFolders(ctx context.Context, project string, f FoldersQuery, p Page) (List[Folder], error) {
+func (c *Client) ListFolders(ctx context.Context, project string, f FolderFilter, p Page) (List[Folder], error) {
 	return pages(p, func(q url.Values) ([]Folder, PageInfo, error) {
 		q.Set("path", f.Path)
 		q.Set("recursive", strconv.FormatBool(f.Recursive))
@@ -41,7 +41,7 @@ func (c *Client) CreateFolder(ctx context.Context, project, parentPath, name, de
 }
 
 // UpdateFolder renames and/or moves a folder, addressed by id.
-func (c *Client) UpdateFolder(ctx context.Context, project, id string, patch FolderPatch) (Folder, error) {
+func (c *Client) UpdateFolder(ctx context.Context, project, id string, patch UpdateFolderRequest) (Folder, error) {
 	var f Folder
 	err := c.do(ctx, http.MethodPatch, projectRoute(project, "/folders/"+url.PathEscape(id)), patch.body(), &f)
 	return f, err

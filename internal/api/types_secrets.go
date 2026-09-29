@@ -89,10 +89,10 @@ func (r PutSecretRequest) body() map[string]any {
 	return body
 }
 
-// SecretsQuery is what a secret listing covers: the secrets of the folder
+// SecretFilter is what a secret listing covers: the secrets of the folder
 // at Path, and with Recursive everything beneath it too, narrowed to the
 // keys that contain Search.
-type SecretsQuery struct {
+type SecretFilter struct {
 	Path      string
 	Recursive bool
 	Search    string

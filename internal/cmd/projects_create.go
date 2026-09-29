@@ -29,7 +29,7 @@ admins have it, and anyone an admin has granted it with "hk instance grant".`,
 			if len(envFlags) > 0 && envsFrom != "" {
 				return errors.New("give --env or --envs-from, not both")
 			}
-			req := api.ProjectCreate{Name: args[0], Slug: slug, Description: description, EnvironmentsFrom: envsFrom}
+			req := api.CreateProjectRequest{Name: args[0], Slug: slug, Description: description, EnvironmentsFrom: envsFrom}
 			for _, raw := range envFlags {
 				e, err := parseEnvFlag(raw)
 				if err != nil {
@@ -78,15 +78,15 @@ admins have it, and anyone an admin has granted it with "hk instance grant".`,
 
 // parseEnvFlag reads one --env value: SLUG or SLUG=NAME. The name defaults
 // to the slug.
-func parseEnvFlag(raw string) (api.EnvironmentCreate, error) {
+func parseEnvFlag(raw string) (api.NewEnvironmentRequest, error) {
 	slug, name, found := strings.Cut(raw, "=")
 	if slug == "" {
-		return api.EnvironmentCreate{}, fmt.Errorf("--env %q: give a slug, as in dev or dev=Development", raw)
+		return api.NewEnvironmentRequest{}, fmt.Errorf("--env %q: give a slug, as in dev or dev=Development", raw)
 	}
 	if !found || name == "" {
 		name = slug
 	}
-	return api.EnvironmentCreate{Slug: slug, Name: name}, nil
+	return api.NewEnvironmentRequest{Slug: slug, Name: name}, nil
 }
 
 // projectCreatePermissionHint adds who to ask to the server's refusal, so a

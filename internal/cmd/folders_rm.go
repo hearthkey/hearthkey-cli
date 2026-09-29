@@ -38,7 +38,7 @@ environment included.`,
 			}
 			var descendants []api.Folder
 			if recursive {
-				list, err := client.ListFolders(cmd.Context(), p.ref, api.FoldersQuery{Path: path, Recursive: true}, api.Page{})
+				list, err := client.ListFolders(cmd.Context(), p.ref, api.FolderFilter{Path: path, Recursive: true}, api.Page{})
 				if err != nil {
 					return err
 				}

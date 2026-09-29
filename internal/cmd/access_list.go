@@ -120,7 +120,7 @@ func resolveAccess(ctx context.Context, client *api.Client, project string, memb
 		via        string
 	}{{member.ID, "direct"}}
 	if len(member.ViaGroups) > 0 {
-		groups, err := client.ListMemberships(ctx, project, api.MembershipsFilter{Type: api.PrincipalGroup}, api.Page{})
+		groups, err := client.ListMemberships(ctx, project, api.MembershipFilter{Type: api.PrincipalGroup}, api.Page{})
 		if err != nil {
 			return nil, err
 		}

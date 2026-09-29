@@ -84,7 +84,7 @@ func (f *memberListFlags) run(cmd *cobra.Command, g *globals, c *contextFlags) e
 	if err != nil {
 		return err
 	}
-	filter := api.MembershipsFilter{Type: f.kind, Search: f.search.search, Role: normalizeRoleSlug(f.role)}
+	filter := api.MembershipFilter{Type: f.kind, Search: f.search.search, Role: normalizeRoleSlug(f.role)}
 	res, err := client.ListMemberships(ctx, p.ref, filter, page)
 	if err != nil {
 		return err

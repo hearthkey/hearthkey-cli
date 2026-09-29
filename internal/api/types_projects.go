@@ -21,7 +21,7 @@ type Project struct {
 	Name         string        `json:"name"`
 	Slug         string        `json:"slug"`
 	Description  string        `json:"description"`
-	EnforceMfa   bool          `json:"enforceMfa"`
+	EnforceMFA   bool          `json:"enforceMfa"`
 	Environments []Environment `json:"environments"`
 	Roles        []string      `json:"roles"`
 	ViaGroups    []string      `json:"viaGroups"`
@@ -31,24 +31,24 @@ type Project struct {
 	UpdatedAt    time.Time     `json:"updatedAt"`
 }
 
-// ProjectsFilter narrows GET /projects. All widens it to every project on
+// ProjectFilter narrows GET /projects. All widens it to every project on
 // the instance, deleted ones included, where a project the caller does not
 // belong to comes back with no roles; Search matches a name or slug.
-type ProjectsFilter struct {
+type ProjectFilter struct {
 	All    bool
 	Search string
 }
 
-// EnvironmentPatch is an environment update: a nil field leaves it alone.
+// UpdateEnvironmentRequest is an environment update: a nil field leaves it alone.
 // RewriteRules only has an effect alongside Slug.
-type EnvironmentPatch struct {
+type UpdateEnvironmentRequest struct {
 	Name         *string
 	Slug         *string
 	Position     *int
 	RewriteRules bool
 }
 
-func (p EnvironmentPatch) body() map[string]any {
+func (p UpdateEnvironmentRequest) body() map[string]any {
 	body := map[string]any{}
 	if p.Name != nil {
 		body["name"] = *p.Name
@@ -65,24 +65,24 @@ func (p EnvironmentPatch) body() map[string]any {
 	return body
 }
 
-// ProjectCreate is what POST /projects accepts. Slug is optional: the server
+// CreateProjectRequest is what POST /projects accepts. Slug is optional: the server
 // derives it from Name when it is empty. Environments and EnvironmentsFrom
 // are mutually exclusive; with neither, the server's own defaults apply.
-type ProjectCreate struct {
+type CreateProjectRequest struct {
 	Name             string
 	Slug             string
 	Description      string
-	Environments     []EnvironmentCreate
+	Environments     []NewEnvironmentRequest
 	EnvironmentsFrom string
 }
 
-// EnvironmentCreate is one environment named in a ProjectCreate.
-type EnvironmentCreate struct {
+// NewEnvironmentRequest is one environment named in a CreateProjectRequest.
+type NewEnvironmentRequest struct {
 	Name string
 	Slug string
 }
 
-func (r ProjectCreate) body() map[string]any {
+func (r CreateProjectRequest) body() map[string]any {
 	body := map[string]any{"name": r.Name}
 	if r.Slug != "" {
 		body["slug"] = r.Slug
@@ -103,15 +103,15 @@ func (r ProjectCreate) body() map[string]any {
 	return body
 }
 
-// ProjectPatch is a project update: a nil field leaves it alone.
-type ProjectPatch struct {
+// UpdateProjectRequest is a project update: a nil field leaves it alone.
+type UpdateProjectRequest struct {
 	Name        *string
 	Slug        *string
 	Description *string
-	EnforceMfa  *bool
+	EnforceMFA  *bool
 }
 
-func (p ProjectPatch) body() map[string]any {
+func (p UpdateProjectRequest) body() map[string]any {
 	body := map[string]any{}
 	if p.Name != nil {
 		body["name"] = *p.Name
@@ -122,8 +122,8 @@ func (p ProjectPatch) body() map[string]any {
 	if p.Description != nil {
 		body["description"] = *p.Description
 	}
-	if p.EnforceMfa != nil {
-		body["enforceMfa"] = *p.EnforceMfa
+	if p.EnforceMFA != nil {
+		body["enforceMfa"] = *p.EnforceMFA
 	}
 	return body
 }

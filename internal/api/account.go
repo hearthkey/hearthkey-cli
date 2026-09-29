@@ -16,7 +16,7 @@ func (c *Client) GetAccount(ctx context.Context) (Account, error) {
 
 // UpdateAccount changes whichever fields u sets and returns the updated
 // account.
-func (c *Client) UpdateAccount(ctx context.Context, u AccountUpdate) (Account, error) {
+func (c *Client) UpdateAccount(ctx context.Context, u UpdateAccountRequest) (Account, error) {
 	var a Account
 	err := c.do(ctx, http.MethodPatch, "/api/v1/account", u.body(), &a)
 	return a, err
@@ -25,8 +25,8 @@ func (c *Client) UpdateAccount(ctx context.Context, u AccountUpdate) (Account, e
 // SetAccountPhoto uploads a new profile photo: the raw image bytes, with
 // the content type sniffed locally rather than guessed from a file name.
 // The server crops it square from the centre and scales it.
-func (c *Client) SetAccountPhoto(ctx context.Context, contentType string, data []byte) (PhotoResponse, error) {
-	var res PhotoResponse
+func (c *Client) SetAccountPhoto(ctx context.Context, contentType string, data []byte) (Photo, error) {
+	var res Photo
 	_, err := c.doBytes(ctx, http.MethodPut, "/api/v1/account/photo", contentType, bytes.NewReader(data), &res)
 	return res, err
 }

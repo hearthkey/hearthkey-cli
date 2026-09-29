@@ -140,7 +140,7 @@ func findUserByEmail(ctx context.Context, client *api.Client, email string) (str
 // needs no instance permission; one that is not comes from the instance
 // list.
 func findGroup(ctx context.Context, client *api.Client, project, slug string) (api.GroupRef, error) {
-	members, err := client.ListMemberships(ctx, project, api.MembershipsFilter{Type: api.PrincipalGroup}, api.Page{})
+	members, err := client.ListMemberships(ctx, project, api.MembershipFilter{Type: api.PrincipalGroup}, api.Page{})
 	if err == nil {
 		for _, m := range members.Items {
 			if m.Group != nil && m.Group.Slug == slug {
@@ -163,7 +163,7 @@ func findGroup(ctx context.Context, client *api.Client, project, slug string) (a
 // findMembership finds one principal's membership of a project. Everything
 // but "members add" acts on a membership that already exists.
 func findMembership(ctx context.Context, client *api.Client, project string, p principal) (api.Membership, error) {
-	list, err := client.ListMemberships(ctx, project, api.MembershipsFilter{Type: p.Type}, api.Page{})
+	list, err := client.ListMemberships(ctx, project, api.MembershipFilter{Type: p.Type}, api.Page{})
 	if err != nil {
 		return api.Membership{}, err
 	}

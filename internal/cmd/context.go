@@ -157,7 +157,7 @@ func (g *globals) resolveProject(ctx context.Context, client *api.Client, c *con
 	if p, ok := g.localProject(c); ok {
 		return p, nil
 	}
-	list, err := client.ListProjects(ctx, api.ProjectsFilter{}, api.Page{})
+	list, err := client.ListProjects(ctx, api.ProjectFilter{}, api.Page{})
 	if err != nil {
 		return projectRef{}, err
 	}

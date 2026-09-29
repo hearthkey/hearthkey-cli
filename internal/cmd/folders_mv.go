@@ -38,7 +38,7 @@ The secrets every environment keeps in it go along with it.`,
 			}
 			fromParent, _ := splitFolderPath(from)
 			toParent, toName := splitFolderPath(to)
-			patch := api.FolderPatch{}
+			patch := api.UpdateFolderRequest{}
 			if toName != folder.Name {
 				patch.Name = &toName
 			}

@@ -63,14 +63,14 @@ func setRequireMFA(cmd *cobra.Command, g *globals, client *api.Client, level str
 	if err := confirm(yes, requireMFAPrompt(level), desc); err != nil {
 		return err
 	}
-	settings, err := client.UpdateInstanceSettings(ctx, api.UpdateInstanceSettingsRequest{RequireMfa: &level})
+	settings, err := client.UpdateInstanceSettings(ctx, api.UpdateInstanceSettingsRequest{RequireMFA: &level})
 	if err != nil {
 		return err
 	}
 	if g.json() {
 		return ui.JSON(cmd.OutOrStdout(), settings)
 	}
-	ui.Successf(cmd.OutOrStdout(), "require-mfa = %s", settings.RequireMfa)
+	ui.Successf(cmd.OutOrStdout(), "require-mfa = %s", settings.RequireMFA)
 	return nil
 }
 
@@ -94,7 +94,7 @@ func describeUsersWithoutMFA(cmd *cobra.Command, client *api.Client, level strin
 	if err != nil {
 		return err
 	}
-	filter := api.ListUsersFilter{Status: "active"}
+	filter := api.UserFilter{Status: "active"}
 	if level == "admins" {
 		filter.Role = "admin"
 	}
@@ -103,7 +103,7 @@ func describeUsersWithoutMFA(cmd *cobra.Command, client *api.Client, level strin
 		return err
 	}
 	users := list.Items
-	if settings.UsersWithoutMfa == 0 {
+	if settings.UsersWithoutMFA == 0 {
 		return nil
 	}
 	var without []string
@@ -113,7 +113,7 @@ func describeUsersWithoutMFA(cmd *cobra.Command, client *api.Client, level strin
 		}
 	}
 	out := cmd.OutOrStdout()
-	_, _ = fmt.Fprintf(out, "%d of %d active users have no second step and will be asked to set one up the next time they sign in:\n", settings.UsersWithoutMfa, len(users))
+	_, _ = fmt.Fprintf(out, "%d of %d active users have no second step and will be asked to set one up the next time they sign in:\n", settings.UsersWithoutMFA, len(users))
 	if len(without) > 0 {
 		_, _ = fmt.Fprintln(out, "  "+ui.Clean(strings.Join(without, ", ")))
 	}

@@ -70,7 +70,7 @@ acts in everywhere else; it needs grant-privileges in each project named.`,
 				if err != nil {
 					return err
 				}
-				req.Projects = append(req.Projects, api.ProjectGrant{Project: pg.project, Roles: pg.roles})
+				req.Projects = append(req.Projects, api.ProjectGrantRequest{Project: pg.project, Roles: pg.roles})
 				parsed = append(parsed, pg)
 			}
 			res, err := client.InviteUser(cmd.Context(), req)

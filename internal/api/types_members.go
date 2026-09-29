@@ -116,11 +116,11 @@ func (r PrivilegeRequest) body() map[string]any {
 	return body
 }
 
-// MembershipsFilter narrows a project's member list. Type is "user",
+// MembershipFilter narrows a project's member list. Type is "user",
 // "identity", "group" or empty for all of them; Search matches a user's name
 // or email, an identity's name or a group's name or slug; Role is a role slug
 // the member holds directly or through a group.
-type MembershipsFilter struct {
+type MembershipFilter struct {
 	Type   string
 	Search string
 	Role   string

@@ -38,19 +38,19 @@ type AdminUser struct {
 	UpdatedAt         time.Time  `json:"updatedAt"`
 }
 
-// ProjectGrant is one project and the roles to grant on invite.
-type ProjectGrant struct {
+// ProjectGrantRequest is one project and the roles to grant on invite.
+type ProjectGrantRequest struct {
 	Project string   `json:"project"`
 	Roles   []string `json:"roles"`
 }
 
 // InviteUserRequest creates a user.
 type InviteUserRequest struct {
-	Email        string         `json:"email"`
-	InstanceRole string         `json:"instanceRole"`
-	Groups       []string       `json:"groups"`
-	Projects     []ProjectGrant `json:"projects"`
-	SendMail     bool           `json:"sendMail"`
+	Email        string                `json:"email"`
+	InstanceRole string                `json:"instanceRole"`
+	Groups       []string              `json:"groups"`
+	Projects     []ProjectGrantRequest `json:"projects"`
+	SendMail     bool                  `json:"sendMail"`
 }
 
 // LinkResult is resend-invite and reset-password: a one-time link, when it
@@ -77,8 +77,8 @@ type UpdateUserRequest struct {
 	Email        *string `json:"email,omitempty"`
 }
 
-// ListUsersFilter narrows GET /users; an empty field means unfiltered.
-type ListUsersFilter struct {
+// UserFilter narrows GET /users; an empty field means unfiltered.
+type UserFilter struct {
 	Status string
 	Role   string
 	Search string

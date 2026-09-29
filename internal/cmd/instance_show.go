@@ -33,7 +33,7 @@ func newInstanceShowCmd(g *globals) *cobra.Command {
 				return err
 			}
 			privileges := grants.Items
-			all, err := client.ListUsers(ctx, api.ListUsersFilter{}, api.Page{})
+			all, err := client.ListUsers(ctx, api.UserFilter{}, api.Page{})
 			if err != nil {
 				return err
 			}
@@ -48,7 +48,7 @@ func newInstanceShowCmd(g *globals) *cobra.Command {
 				{"public url", publicURLColumn(st)},
 				{"mail", mailColumn(st)},
 				{"passkeys", passkeysColumn(st)},
-				{"require-mfa", settings.RequireMfa},
+				{"require-mfa", settings.RequireMFA},
 				{"hidden-roles", hiddenRolesColumn(settings.HiddenBuiltInRoles)},
 				{"may create projects", mayCreateProjectsColumn(privileges)},
 				{"users", userCountsColumn(users)},

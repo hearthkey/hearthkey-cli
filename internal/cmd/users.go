@@ -78,7 +78,7 @@ func (f *listUsersFlags) run(cmd *cobra.Command, g *globals) error {
 	if err != nil {
 		return err
 	}
-	res, err := client.ListUsers(cmd.Context(), api.ListUsersFilter{Status: f.status, Role: f.role, Search: f.search.search}, page)
+	res, err := client.ListUsers(cmd.Context(), api.UserFilter{Status: f.status, Role: f.role, Search: f.search.search}, page)
 	if err != nil {
 		return err
 	}
@@ -163,7 +163,7 @@ func resolveUser(ctx context.Context, client *api.Client, ref string) (api.Admin
 			return api.AdminUser{}, err
 		}
 	}
-	list, err := client.ListUsers(ctx, api.ListUsersFilter{Search: ref}, api.Page{})
+	list, err := client.ListUsers(ctx, api.UserFilter{Search: ref}, api.Page{})
 	if err != nil {
 		return api.AdminUser{}, err
 	}

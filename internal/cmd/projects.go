@@ -78,7 +78,7 @@ func (f *listProjectsFlags) run(cmd *cobra.Command, g *globals) error {
 	if err != nil {
 		return err
 	}
-	res, err := client.ListProjects(ctx, api.ProjectsFilter{All: all, Search: f.search}, page)
+	res, err := client.ListProjects(ctx, api.ProjectFilter{All: all, Search: f.search}, page)
 	if err != nil {
 		return err
 	}

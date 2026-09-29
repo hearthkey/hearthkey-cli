@@ -1,8 +1,9 @@
 package api
 
-// PermissionCheck asks whether one principal may do one thing. Environment,
-// SecretPath and SecretName are the resource, for a subject that has one.
-type PermissionCheck struct {
+// PermissionCheckRequest asks whether one principal may do one thing.
+// Environment, SecretPath and SecretName are the resource, for a subject
+// that has one.
+type PermissionCheckRequest struct {
 	Subject     Principal `json:"subject"`
 	On          string    `json:"on"`
 	Action      string    `json:"action"`

@@ -80,7 +80,7 @@ secret-folders check takes none.`,
 			if env == "" && takesEnv {
 				return cannotCheck(g.noEnvironment(ctx, client, p))
 			}
-			res, err := client.CheckPermission(ctx, p.ref, api.PermissionCheck{
+			res, err := client.CheckPermission(ctx, p.ref, api.PermissionCheckRequest{
 				Subject: resolved.Principal, On: subject, Action: action,
 				Environment: env, SecretPath: path, SecretName: name,
 			})

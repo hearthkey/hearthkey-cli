@@ -13,7 +13,7 @@ func (c *Client) InviteUser(ctx context.Context, req InviteUserRequest) (InviteR
 		req.Groups = []string{}
 	}
 	if req.Projects == nil {
-		req.Projects = []ProjectGrant{}
+		req.Projects = []ProjectGrantRequest{}
 	}
 	var res InviteResult
 	err := c.do(ctx, http.MethodPost, "/api/v1/users", req, &res)
@@ -47,7 +47,7 @@ func (c *Client) DeleteUser(ctx context.Context, id, confirmEmail string) error 
 }
 
 // ListUsers returns the part of the users that f and p select.
-func (c *Client) ListUsers(ctx context.Context, f ListUsersFilter, p Page) (List[AdminUser], error) {
+func (c *Client) ListUsers(ctx context.Context, f UserFilter, p Page) (List[AdminUser], error) {
 	return pages(p, func(q url.Values) ([]AdminUser, PageInfo, error) {
 		if f.Status != "" {
 			q.Set("status", f.Status)
