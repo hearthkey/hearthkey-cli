@@ -91,7 +91,7 @@ func (f *listFoldersFlags) run(cmd *cobra.Command, g *globals, c *contextFlags, 
 	if err != nil {
 		return err
 	}
-	folders, end := res.Items, endOf("folders", res, page)
+	folders, end := res.Items, endOf("folders", res)
 	if g.json() {
 		return ui.JSON(cmd.OutOrStdout(), end.envelope(folders))
 	}

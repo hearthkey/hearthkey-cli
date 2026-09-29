@@ -75,7 +75,7 @@ func listRoles(cmd *cobra.Command, g *globals, c *contextFlags, f *searchPageFla
 	if err != nil {
 		return err
 	}
-	roles, end := res.Items, endOf("roles", res, page)
+	roles, end := res.Items, endOf("roles", res)
 	if g.json() {
 		return ui.JSON(cmd.OutOrStdout(), end.envelope(roles))
 	}

@@ -278,8 +278,8 @@ type List[T any] struct {
 	// NextCursor is where the rows left start, empty when there are none.
 	NextCursor string
 	// TotalCount is the server's count of the rows the same query returns
-	// across every page, or nil when it did not say.
-	TotalCount *int
+	// across every page.
+	TotalCount int
 	// Offset is how many rows come before the first of Items, as the first
 	// page fetched said.
 	Offset int
@@ -322,9 +322,7 @@ func pages[T any](p Page, fetch func(q url.Values) ([]T, listPage, error)) (List
 			}
 		}
 		out.Items = append(out.Items, items...)
-		if page.TotalCount != nil {
-			out.TotalCount = page.TotalCount
-		}
+		out.TotalCount = page.TotalCount
 		next := page.NextCursor
 		if next == "" || next == cursor {
 			return out, nil
@@ -341,7 +339,7 @@ func pages[T any](p Page, fetch func(q url.Values) ([]T, listPage, error)) (List
 // listPage is the paging half of every list response.
 type listPage struct {
 	NextCursor string  `json:"nextCursor"`
-	TotalCount *int    `json:"totalCount"`
+	TotalCount int     `json:"totalCount"`
 	Offset     int     `json:"offset"`
 	PrevCursor *string `json:"prevCursor"`
 }

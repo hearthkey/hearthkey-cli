@@ -40,7 +40,7 @@ func newGroupsShowCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			members, end := res.Items, endOf("members", res, page)
+			members, end := res.Items, endOf("members", res)
 			out := cmd.OutOrStdout()
 			if g.json() {
 				// The group itself, with its members' envelope beside its
@@ -50,7 +50,7 @@ func newGroupsShowCmd(g *globals) *cobra.Command {
 					api.GroupDetail
 					Members    []api.GroupMember `json:"members"`
 					NextCursor any               `json:"nextCursor"`
-					TotalCount *int              `json:"totalCount"`
+					TotalCount int               `json:"totalCount"`
 					Offset     int               `json:"offset"`
 					PrevCursor any               `json:"prevCursor"`
 				}{GroupDetail: detail, Members: members, NextCursor: env["nextCursor"], TotalCount: end.total,

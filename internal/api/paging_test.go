@@ -17,9 +17,8 @@ func TestPagesLimit(t *testing.T) {
 	var asked []string
 	fetch := func(q url.Values) ([]int, listPage, error) {
 		asked = append(asked, q.Get("limit")+"@"+q.Get("cursor"))
-		total := 2500
 		n, _ := strconv.Atoi(q.Get("limit"))
-		return make([]int, n), listPage{NextCursor: "next-" + q.Get("limit"), TotalCount: &total}, nil
+		return make([]int, n), listPage{NextCursor: "next-" + q.Get("limit"), TotalCount: 2500}, nil
 	}
 	list, err := pages(Page{Limit: 1500, Cursor: "start"}, fetch)
 	if err != nil {
@@ -28,7 +27,7 @@ func TestPagesLimit(t *testing.T) {
 	if got := strings.Join(asked, " "); got != "1000@start 500@next-1000" {
 		t.Fatalf("asked for %s", got)
 	}
-	if len(list.Items) != 1500 || list.NextCursor != "next-500" || list.TotalCount == nil || *list.TotalCount != 2500 {
+	if len(list.Items) != 1500 || list.NextCursor != "next-500" || list.TotalCount != 2500 {
 		t.Fatalf("list: %d rows, cursor %q, total %v", len(list.Items), list.NextCursor, list.TotalCount)
 	}
 
@@ -37,11 +36,11 @@ func TestPagesLimit(t *testing.T) {
 	list, err = pages(Page{}, func(q url.Values) ([]int, listPage, error) {
 		asked = append(asked, q.Get("cursor"))
 		if q.Get("cursor") == "" {
-			return []int{1}, listPage{NextCursor: "c1"}, nil
+			return []int{1}, listPage{NextCursor: "c1", TotalCount: 2}, nil
 		}
-		return []int{2}, listPage{}, nil
+		return []int{2}, listPage{TotalCount: 2}, nil
 	})
-	if err != nil || len(list.Items) != 2 || list.NextCursor != "" || list.TotalCount != nil || len(asked) != 2 {
+	if err != nil || len(list.Items) != 2 || list.NextCursor != "" || list.TotalCount != 2 || len(asked) != 2 {
 		t.Fatalf("whole list: %v %+v %v", err, list, asked)
 	}
 }
@@ -140,7 +139,7 @@ func TestSecretsOverviewPages(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 	if got := names(ov); got != "a(id-a) b(id-b) c(id-c) K1 K2" || ov.Path != "/api" || len(ov.Environments) != 1 ||
-		ov.NextCursor != "" || *ov.TotalCount != 5 || *ov.FolderCount != 3 || *ov.KeyCount != 2 || ov.Offset != 0 || ov.PrevCursor != "" {
+		ov.NextCursor != "" || ov.TotalCount != 5 || *ov.FolderCount != 3 || *ov.KeyCount != 2 || ov.Offset != 0 || ov.PrevCursor != "" {
 		t.Fatalf("merged overview: %s %+v", got, ov)
 	}
 

@@ -65,7 +65,7 @@ func listGroups(cmd *cobra.Command, g *globals, f *searchPageFlags) error {
 	if err != nil {
 		return err
 	}
-	list, end := res.Items, endOf("groups", res, page)
+	list, end := res.Items, endOf("groups", res)
 	if g.json() {
 		return ui.JSON(cmd.OutOrStdout(), end.envelope(list))
 	}

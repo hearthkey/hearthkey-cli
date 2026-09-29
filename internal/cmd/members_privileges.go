@@ -42,7 +42,7 @@ removes it, because who had access last week is a question worth asking.`,
 			if err != nil {
 				return err
 			}
-			privileges, end := res.Items, endOf("privileges", res, page)
+			privileges, end := res.Items, endOf("privileges", res)
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), end.envelope(privileges))
 			}

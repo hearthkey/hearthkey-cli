@@ -89,7 +89,7 @@ func (f *memberListFlags) run(cmd *cobra.Command, g *globals, c *contextFlags) e
 	if err != nil {
 		return err
 	}
-	members, end := res.Items, endOf("memberships", res, page)
+	members, end := res.Items, endOf("memberships", res)
 	if g.json() {
 		return ui.JSON(cmd.OutOrStdout(), end.envelope(members))
 	}

@@ -303,7 +303,7 @@ type Overview struct {
 	Keys         []OverviewKey         `json:"keys"`
 	FolderCount  *int                  `json:"folderCount"`
 	KeyCount     *int                  `json:"keyCount"`
-	TotalCount   *int                  `json:"totalCount"`
+	TotalCount   int                   `json:"totalCount"`
 	NextCursor   string                `json:"nextCursor"`
 	Offset       int                   `json:"offset"`
 	PrevCursor   string                `json:"prevCursor"`

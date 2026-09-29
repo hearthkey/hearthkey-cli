@@ -82,7 +82,7 @@ func (f *listUsersFlags) run(cmd *cobra.Command, g *globals) error {
 	if err != nil {
 		return err
 	}
-	list, end := res.Items, endOf("users", res, page)
+	list, end := res.Items, endOf("users", res)
 	if g.json() {
 		return ui.JSON(cmd.OutOrStdout(), end.envelope(list))
 	}

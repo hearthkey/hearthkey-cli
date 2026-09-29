@@ -132,7 +132,7 @@ func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
 		if err != nil {
 			return err
 		}
-		end = endOf("secrets", secrets, page)
+		end = endOf("secrets", secrets)
 		for _, s := range secrets.Items {
 			if _, dup := seen[s.Address()]; dup {
 				continue // two --path values that overlap under -r
