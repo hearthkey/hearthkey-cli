@@ -147,8 +147,7 @@ func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
 	if len(paths) > 1 {
 		// Several listings merged, overlaps dropped: every row is here, and
 		// the rows are the total.
-		n := len(rows)
-		end = listEnd{plural: "secrets", shown: n, total: &n}
+		end = wholeList("secrets", len(rows))
 	}
 	// A page's values come from the export of its whole folder, the one
 	// call that fetches values, and only the page's rows take theirs.

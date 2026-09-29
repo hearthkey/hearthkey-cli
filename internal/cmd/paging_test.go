@@ -14,21 +14,23 @@ import (
 )
 
 // envelopeRows checks that out is a list command's JSON envelope, the rows
-// under plural beside nextCursor and totalCount and nothing else, and
-// returns it with only the rows left, for a test that goes on to read them.
+// under plural beside nextCursor, totalCount, offset and prevCursor and
+// nothing else, and returns it with only the rows left, for a test that goes
+// on to read them.
 func envelopeRows(t *testing.T, out, plural string) []byte {
 	t.Helper()
 	var env map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(out), &env); err != nil {
 		t.Fatalf("not a JSON object: %v\n%s", err, out)
 	}
-	for _, key := range []string{plural, "nextCursor", "totalCount"} {
+	keys := []string{plural, "nextCursor", "totalCount", "offset", "prevCursor"}
+	for _, key := range keys {
 		if _, ok := env[key]; !ok {
 			t.Fatalf("envelope has no %q:\n%s", key, out)
 		}
 	}
-	if len(env) != 3 {
-		t.Fatalf("envelope has more than %s, nextCursor and totalCount:\n%s", plural, out)
+	if len(env) != len(keys) {
+		t.Fatalf("envelope has more than %s:\n%s", strings.Join(keys, ", "), out)
 	}
 	rows, _ := json.Marshal(map[string]json.RawMessage{plural: env[plural]})
 	return rows
@@ -37,10 +39,14 @@ func envelopeRows(t *testing.T, out, plural string) []byte {
 // pagedServer serves every list route a list command reads, three rows
 // each, paged the way the contract says: at most limit rows and never more
 // than two (so a --limit of three spans two server pages), a cursor that is
-// the index of the next row, and totalCount. It records every request.
+// the index of the next row, totalCount, and the page's offset and
+// prevCursor (the cursor of the limit rows before it, null on the first
+// page). It records every request. An older server, before offset and
+// prevCursor, is one with older set.
 type pagedServer struct {
 	*httptest.Server
 	requests []*url.URL
+	older    bool
 }
 
 // pagedRows are the three rows of each list, keyed by its plural.
@@ -93,7 +99,15 @@ func newPagedServer(t *testing.T) *pagedServer {
 			if end < len(all) {
 				next = "c" + strconv.Itoa(end)
 			}
-			writeJSON(w, map[string]any{plural: all[start:end], "nextCursor": next, "totalCount": len(all)})
+			body := map[string]any{plural: all[start:end], "nextCursor": next, "totalCount": len(all)}
+			if !s.older {
+				var prev any
+				if start > 0 {
+					prev = "c" + strconv.Itoa(max(start-limit, 0))
+				}
+				body["offset"], body["prevCursor"] = start, prev
+			}
+			writeJSON(w, body)
 		}
 	}
 	mux := http.NewServeMux()
@@ -179,7 +193,7 @@ func TestListLimitSpansPages(t *testing.T) {
 	if !strings.Contains(stdout, "projects-2") || strings.Contains(stdout, "projects-3") || strings.Contains(stdout, "Showing") {
 		t.Fatalf("stdout:\n%s", stdout)
 	}
-	wantHint := "Showing 2 of 3 projects, 1 left. Next page:\n  hk projects --limit 2 --no-color --search 'a b' --cursor c2\n"
+	wantHint := "Showing 1–2 of 3 projects. Next page:\n  hk projects --limit 2 --no-color --search 'a b' --cursor c2\n"
 	if stderr != wantHint {
 		t.Fatalf("stderr:\n%q\nwant\n%q", stderr, wantHint)
 	}
@@ -188,13 +202,16 @@ func TestListLimitSpansPages(t *testing.T) {
 	}
 }
 
-// --cursor starts where an earlier run stopped, and a page that starts part
-// way through cannot say how many rows are left, only that some are.
+// --cursor starts where an earlier run stopped, and the hint still names
+// the rows as a range, from the server's offset, with the page before them
+// when there is one and the page after when rows are left.
 func TestListCursorStarts(t *testing.T) {
 	isolate(t)
 	srv := newPagedServer(t)
 	loginAs(t, srv.URL, "tok-1")
 
+	// With no --limit the rest of the list is printed, and there is no one
+	// page before it.
 	stdout, stderr, err := runSplit(t, "projects", "list", "--cursor", "c1")
 	if err != nil {
 		t.Fatal(err)
@@ -206,16 +223,85 @@ func TestListCursorStarts(t *testing.T) {
 		t.Fatalf("from c1:\n%s\nstderr: %q", stdout, stderr)
 	}
 
-	_, stderr, err = runSplit(t, "projects", "list", "--all", "--cursor", "c0", "--limit", "1")
-	if err != nil {
-		t.Fatal(err)
+	cases := []struct {
+		args []string
+		want string
+	}{
+		// The first page, reached by a cursor: no page before it.
+		{[]string{"--all", "--cursor", "c0", "--limit", "1"},
+			"Showing 1–1 of 3 projects. Next page:\n  hk projects list --all --limit 1 --no-color --cursor c1\n"},
+		// Pages on both sides.
+		{[]string{"--all", "--cursor", "c1", "--limit", "1"},
+			"Showing 2–2 of 3 projects. Previous page:\n  hk projects list --all --limit 1 --no-color --cursor c0\n" +
+				"Next page:\n  hk projects list --all --limit 1 --no-color --cursor c2\n"},
+		// The last page: only the one before, whose cursor, though it is
+		// the first page, is passed on as the server gave it.
+		{[]string{"--cursor", "c2", "--limit", "2"},
+			"Showing 3–3 of 3 projects. Previous page:\n  hk projects list --limit 2 --no-color --cursor c0\n"},
 	}
-	if q := srv.last(t); q.Get("all") != "true" || q.Get("cursor") != "c0" {
-		t.Fatalf("--all query: %v", q)
+	for _, c := range cases {
+		stdout, stderr, err := runSplit(t, append([]string{"projects", "list"}, c.args...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stderr != c.want {
+			t.Fatalf("%v stderr:\n%q\nwant\n%q", c.args, stderr, c.want)
+		}
+		if strings.Contains(stdout, "Showing") || strings.Contains(stdout, "--cursor") {
+			t.Fatalf("%v stdout is not just the table:\n%s", c.args, stdout)
+		}
 	}
-	want := "Showing 1 more of 3 projects, and more are left. Next page:\n  hk projects list --all --limit 1 --no-color --cursor c1\n"
-	if stderr != want {
-		t.Fatalf("stderr:\n%q\nwant\n%q", stderr, want)
+	if q := srv.last(t); q.Get("cursor") != "c2" || q.Get("limit") != "2" {
+		t.Fatalf("last query: %v", q)
+	}
+
+	// A --limit past one server page has no single page before it either.
+	_, stderr, err = runSplit(t, "projects", "list", "--cursor", "c1", "--limit", "1001")
+	if err != nil || stderr != "" {
+		t.Fatalf("--limit 1001 from c1: %v\n%s", err, stderr)
+	}
+}
+
+// A server that gives no offset gets the hint as it was: a count of the
+// rows shown, and how many are left when that is known.
+func TestListHintWithoutOffset(t *testing.T) {
+	isolate(t)
+	srv := newPagedServer(t)
+	srv.older = true
+	loginAs(t, srv.URL, "tok-1")
+
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--limit", "2"}, "Showing 2 of 3 projects, 1 left. Next page:\n  hk projects list --limit 2 --no-color --cursor c2\n"},
+		{[]string{"--cursor", "c0", "--limit", "1"}, "Showing 1 more of 3 projects, and more are left. Next page:\n  hk projects list --limit 1 --no-color --cursor c1\n"},
+		{[]string{"--cursor", "c2", "--limit", "1"}, ""},
+	} {
+		_, stderr, err := runSplit(t, append([]string{"projects", "list"}, c.args...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stderr != c.want {
+			t.Fatalf("%v stderr:\n%q\nwant\n%q", c.args, stderr, c.want)
+		}
+	}
+
+	// Its JSON says the offset is not known, except for a whole list.
+	for _, c := range []struct {
+		args   []string
+		offset string
+	}{{[]string{"--limit", "1"}, "null"}, {nil, "0"}} {
+		out, _, err := runSplit(t, append(append([]string{"projects", "list"}, c.args...), "-o", "json")...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var env map[string]json.RawMessage
+		_ = json.Unmarshal(envelopeRows(t, out, "projects"), &env)
+		_ = json.Unmarshal([]byte(out), &env)
+		if string(env["offset"]) != c.offset || string(env["prevCursor"]) != "null" {
+			t.Fatalf("%v -o json:\n%s", c.args, out)
+		}
 	}
 }
 
@@ -269,9 +355,12 @@ func TestListCommandsPage(t *testing.T) {
 		var full struct {
 			NextCursor *string `json:"nextCursor"`
 			TotalCount int     `json:"totalCount"`
+			Offset     *int    `json:"offset"`
+			PrevCursor *string `json:"prevCursor"`
 		}
 		_ = json.Unmarshal([]byte(out), &full)
-		if rows, _ := env[c.plural].([]any); len(rows) != 3 || full.NextCursor != nil || full.TotalCount != 3 {
+		if rows, _ := env[c.plural].([]any); len(rows) != 3 || full.NextCursor != nil || full.TotalCount != 3 ||
+			full.Offset == nil || *full.Offset != 0 || full.PrevCursor != nil {
 			t.Fatalf("%s -o json:\n%s", name, out)
 		}
 		q := srv.last(t)
@@ -291,8 +380,25 @@ func TestListCommandsPage(t *testing.T) {
 			t.Fatalf("%s --limit 1: %v", name, err)
 		}
 		_ = json.Unmarshal([]byte(out), &full)
-		if full.NextCursor == nil || *full.NextCursor != "c1" || full.TotalCount != 3 {
+		if full.NextCursor == nil || *full.NextCursor != "c1" || full.TotalCount != 3 || full.Offset == nil || *full.Offset != 0 || full.PrevCursor != nil {
 			t.Fatalf("%s --limit 1 -o json:\n%s", name, out)
+		}
+
+		// The middle row, as JSON: where it is and the cursors on both sides.
+		out, _, err = runSplit(t, append(args, "--limit", "1", "--cursor", "c1", "-o", "json")...)
+		if err != nil {
+			t.Fatalf("%s --cursor c1: %v", name, err)
+		}
+		full = struct {
+			NextCursor *string `json:"nextCursor"`
+			TotalCount int     `json:"totalCount"`
+			Offset     *int    `json:"offset"`
+			PrevCursor *string `json:"prevCursor"`
+		}{}
+		_ = json.Unmarshal([]byte(out), &full)
+		if full.NextCursor == nil || *full.NextCursor != "c2" || full.Offset == nil || *full.Offset != 1 ||
+			full.PrevCursor == nil || *full.PrevCursor != "c0" {
+			t.Fatalf("%s --cursor c1 -o json:\n%s", name, out)
 		}
 
 		// One row, as text: the hint names this command again.
@@ -300,9 +406,20 @@ func TestListCommandsPage(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s --limit 1: %v", name, err)
 		}
-		if !strings.HasPrefix(stderr, "Showing 1 of 3 "+c.plural+", 2 left. Next page:\n  hk "+strings.Join(c.args[:1], " ")) ||
+		if !strings.HasPrefix(stderr, "Showing 1–1 of 3 "+c.plural+". Next page:\n  hk "+strings.Join(c.args[:1], " ")) ||
 			!strings.HasSuffix(stderr, "--cursor c1\n") || strings.Contains(stdout, "--cursor") {
 			t.Fatalf("%s --limit 1:\nstdout:\n%s\nstderr:\n%s", name, stdout, stderr)
+		}
+
+		// The middle row, as text: the range, then both commands.
+		stdout, stderr, err = runSplit(t, append(args, "--limit", "1", "--cursor", "c1")...)
+		if err != nil {
+			t.Fatalf("%s --cursor c1: %v", name, err)
+		}
+		lines := strings.Split(stderr, "\n")
+		if len(lines) != 5 || lines[0] != "Showing 2–2 of 3 "+c.plural+". Previous page:" || !strings.HasSuffix(lines[1], " --cursor c0") ||
+			lines[2] != "Next page:" || !strings.HasSuffix(lines[3], " --cursor c2") || strings.Contains(stdout, "--cursor") {
+			t.Fatalf("%s --cursor c1:\nstdout:\n%s\nstderr:\n%s", name, stdout, stderr)
 		}
 	}
 }
@@ -324,11 +441,11 @@ func TestGroupsShowPagesMembers(t *testing.T) {
 	if !strings.Contains(stdout, "member-2") || strings.Contains(stdout, "member-3") {
 		t.Fatalf("stdout:\n%s", stdout)
 	}
-	if want := "Showing 2 of 3 members, 1 left. Next page:\n  hk groups show groups-1 --limit 2 --no-color --search mem --cursor c2\n"; stderr != want {
+	if want := "Showing 1–2 of 3 members. Next page:\n  hk groups show groups-1 --limit 2 --no-color --search mem --cursor c2\n"; stderr != want {
 		t.Fatalf("stderr:\n%q\nwant\n%q", stderr, want)
 	}
 
-	out, _, err := runSplit(t, "groups", "show", "groups-1", "--limit", "2", "-o", "json")
+	out, _, err := runSplit(t, "groups", "show", "groups-1", "--limit", "2", "--cursor", "c1", "-o", "json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,9 +454,12 @@ func TestGroupsShowPagesMembers(t *testing.T) {
 		Members    []map[string]any `json:"members"`
 		NextCursor *string          `json:"nextCursor"`
 		TotalCount *int             `json:"totalCount"`
+		Offset     *int             `json:"offset"`
+		PrevCursor *string          `json:"prevCursor"`
 	}
 	if err := json.Unmarshal([]byte(out), &shown); err != nil || shown.Slug != "groups-1" || len(shown.Members) != 2 ||
-		shown.NextCursor == nil || *shown.NextCursor != "c2" || shown.TotalCount == nil || *shown.TotalCount != 3 {
+		shown.NextCursor != nil || shown.TotalCount == nil || *shown.TotalCount != 3 ||
+		shown.Offset == nil || *shown.Offset != 1 || shown.PrevCursor == nil || *shown.PrevCursor != "c0" {
 		t.Fatalf("groups show -o json: %v\n%s", err, out)
 	}
 }

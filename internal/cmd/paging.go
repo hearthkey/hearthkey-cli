@@ -51,51 +51,79 @@ func (l *limitValue) String() string     { return l.raw }
 func (l *limitValue) Set(s string) error { l.raw, l.set = s, true; return nil }
 func (l *limitValue) Type() string       { return "int" }
 
-// listEnd is where a list command's rows stop: what it printed, where the
-// rest start and how many there are in all.
+// listEnd is where a list command's rows stop: what it printed, where they
+// sit in the list, where the rest start and how many there are in all.
 type listEnd struct {
 	// plural names the rows, and is the JSON envelope's key for them.
 	plural string
 	shown  int
 	next   string
 	total  *int
+	// offset is how many rows come before the first one shown, nil when
+	// the server did not say.
+	offset *int
+	// prev is where the page before these rows starts, with the same
+	// --limit; empty when there is none or it is not known.
+	prev string
 	// fromCursor is set when the rows started at --cursor, so the rows
-	// before them are not known.
+	// before them are not known unless the server gave an offset.
 	fromCursor bool
 }
 
 // endOf describes where l stops. When the server gave no total and the
-// whole list arrived, the rows are the total.
+// whole list arrived, the rows are the total, and they start at the first.
 func endOf[T any](plural string, l api.List[T], p api.Page) listEnd {
-	end := listEnd{plural: plural, shown: len(l.Items), next: l.NextCursor, total: l.TotalCount, fromCursor: p.Cursor != ""}
+	end := listEnd{plural: plural, shown: len(l.Items), next: l.NextCursor, total: l.TotalCount,
+		offset: l.Offset, prev: l.PrevCursor, fromCursor: p.Cursor != ""}
 	if end.total == nil && end.next == "" && !end.fromCursor {
 		n := end.shown
 		end.total = &n
 	}
+	if end.offset == nil && end.total != nil && end.shown == *end.total && !end.fromCursor {
+		end.offset = new(int)
+	}
 	return end
 }
 
+// wholeList is the end of n rows a command gathered in full itself, from
+// several listings, so they are every row there is.
+func wholeList(plural string, n int) listEnd {
+	return listEnd{plural: plural, shown: n, total: &n, offset: new(int)}
+}
+
 // envelope is what every list command prints for -o json: the rows under
-// their plural, the cursor the rest start at (null when there are none) and
-// how many rows there are in all (null when the server did not say).
+// their plural, the cursor the rest start at (null when there are none),
+// how many rows there are in all and how many come before these (each null
+// when the server did not say), and the cursor of the page before these
+// (null when there is none).
 func (e listEnd) envelope(rows any) map[string]any {
-	out := map[string]any{e.plural: rows, "nextCursor": nil, "totalCount": e.total}
+	out := map[string]any{e.plural: rows, "nextCursor": nil, "totalCount": e.total, "offset": e.offset, "prevCursor": nil}
 	if e.next != "" {
 		out["nextCursor"] = e.next
+	}
+	if e.prev != "" {
+		out["prevCursor"] = e.prev
 	}
 	return out
 }
 
-// hint tells a person reading text output that rows are left, and the
-// command that prints the next page: this one again, with the arguments and
-// flags it was given and --cursor. It goes to standard error, so standard
-// output is only ever the table. It prints nothing when no rows are left.
+// hint tells a person reading text output which rows these are and the
+// commands that print the pages beside them: this one again, with the
+// arguments and flags it was given and --cursor. It goes to standard
+// error, so standard output is only ever the table. It prints nothing when
+// there is no page before or after.
 func (e listEnd) hint(cmd *cobra.Command, args []string) {
-	if e.next == "" {
+	if e.next == "" && e.prev == "" {
 		return
 	}
 	var head string
 	switch {
+	case e.offset != nil && e.total != nil:
+		head = fmt.Sprintf("Showing %d–%d of %d %s.", *e.offset+1, *e.offset+e.shown, *e.total, e.plural)
+	case e.next == "" && e.total != nil:
+		head = fmt.Sprintf("Showing the last %d of %d %s.", e.shown, *e.total, e.plural)
+	case e.next == "":
+		head = fmt.Sprintf("Showing the last %d %s.", e.shown, e.plural)
 	case e.total != nil && !e.fromCursor && *e.total > e.shown:
 		head = fmt.Sprintf("Showing %d of %d %s, %d left.", e.shown, *e.total, e.plural, *e.total-e.shown)
 	case e.total != nil:
@@ -104,14 +132,21 @@ func (e listEnd) hint(cmd *cobra.Command, args []string) {
 		head = fmt.Sprintf("Showing %d %s, and more are left.", e.shown, e.plural)
 	}
 	w := cmd.ErrOrStderr()
-	_, _ = fmt.Fprintln(w, ui.Muted.Render(head+" Next page:"))
-	_, _ = fmt.Fprintln(w, "  "+nextPageCommand(cmd, args, e.next))
+	label := head + " "
+	for _, page := range []struct{ name, cursor string }{{"Previous page:", e.prev}, {"Next page:", e.next}} {
+		if page.cursor == "" {
+			continue
+		}
+		_, _ = fmt.Fprintln(w, ui.Muted.Render(label+page.name))
+		_, _ = fmt.Fprintln(w, "  "+pageCommand(cmd, args, page.cursor))
+		label = ""
+	}
 }
 
-// nextPageCommand is cmd as it was run, with args and every flag that was
-// set except --cursor, and then --cursor next. Everything is quoted for a
+// pageCommand is cmd as it was run, with args and every flag that was set
+// except --cursor, and then --cursor cursor. Everything is quoted for a
 // POSIX shell, and the cursor, which the server chose, is cleaned first.
-func nextPageCommand(cmd *cobra.Command, args []string, next string) string {
+func pageCommand(cmd *cobra.Command, args []string, cursor string) string {
 	parts := append([]string{"hk"}, strings.Fields(cmd.CommandPath())[1:]...)
 	for _, a := range args {
 		parts = append(parts, shellQuote(a))
@@ -135,7 +170,7 @@ func nextPageCommand(cmd *cobra.Command, args []string, next string) string {
 			}
 		}
 	})
-	return strings.Join(append(parts, "--cursor", shellQuote(ui.Clean(next))), " ")
+	return strings.Join(append(parts, "--cursor", shellQuote(ui.Clean(cursor))), " ")
 }
 
 // shellQuote leaves a word made of characters no shell treats specially as

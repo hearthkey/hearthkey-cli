@@ -55,8 +55,7 @@ because it grants nothing; "hk members privileges" still shows it.`,
 				// The same envelope as every list, though these rules are
 				// composed here rather than paged by the server: nothing is
 				// ever left over, so there is never a cursor.
-				n := len(rules)
-				return ui.JSON(cmd.OutOrStdout(), listEnd{plural: "rules", shown: n, total: &n}.envelope(rules))
+				return ui.JSON(cmd.OutOrStdout(), wholeList("rules", len(rules)).envelope(rules))
 			}
 			rows := make([][]string, 0, len(rules))
 			for _, r := range rules {
