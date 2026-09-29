@@ -4,65 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"time"
 )
-
-// Group is an instance-level group of users and identities. InstanceRole,
-// when set, is held by everyone in the group; CanCreateProjects is the
-// resolved answer, as on a user.
-type Group struct {
-	ID                string    `json:"id"`
-	Name              string    `json:"name"`
-	Slug              string    `json:"slug"`
-	Description       string    `json:"description"`
-	InstanceRole      *string   `json:"instanceRole"`
-	CanCreateProjects bool      `json:"canCreateProjects"`
-	Source            string    `json:"source"`
-	MemberCount       int       `json:"memberCount"`
-	CreatedAt         time.Time `json:"createdAt"`
-	UpdatedAt         time.Time `json:"updatedAt"`
-}
-
-// GroupProject is one project a group reaches, with the roles it holds
-// there; RoleAssignment is the members area's.
-type GroupProject struct {
-	ID    string           `json:"id"`
-	Slug  string           `json:"slug"`
-	Name  string           `json:"name"`
-	Roles []RoleAssignment `json:"roles"`
-}
-
-// GroupDetail is a group together with the projects it reaches, as
-// GET /groups/{id} returns.
-type GroupDetail struct {
-	Group
-	Projects []GroupProject `json:"projects"`
-}
-
-// IdentityRef names a machine identity in a member list.
-type IdentityRef struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-// GroupRef is enough of a group to carry it in a membership or an instance
-// privilege, and to resolve a slug someone typed to the id a request needs,
-// for the areas that address a group without owning the groups area.
-type GroupRef struct {
-	ID          string `json:"id"`
-	Slug        string `json:"slug"`
-	Name        string `json:"name"`
-	MemberCount int    `json:"memberCount"`
-}
-
-// GroupMember is one row of a group's membership: exactly one of User and
-// Identity is set.
-type GroupMember struct {
-	ID        string       `json:"id"`
-	User      *PersonRef   `json:"user"`
-	Identity  *IdentityRef `json:"identity"`
-	CreatedAt time.Time    `json:"createdAt"`
-}
 
 // ListGroups returns the part of the groups whose name or slug contains
 // search that p selects.

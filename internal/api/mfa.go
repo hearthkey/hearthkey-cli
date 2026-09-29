@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"time"
 )
 
 // ErrMFARequired is the code this CLI fails a scripted login with when the
@@ -22,13 +21,6 @@ func (c *Client) FinishLoginTOTP(ctx context.Context, mfaToken, code string) (Se
 	return s, err
 }
 
-// RecoverySession is a session finished with a recovery code, which says
-// how many of the account's codes are left afterwards.
-type RecoverySession struct {
-	Session
-	RecoveryCodesRemaining int `json:"recoveryCodesRemaining"`
-}
-
 // FinishLoginRecovery finishes a login that needs a second step with one of
 // the account's recovery codes, which is spent in the process.
 func (c *Client) FinishLoginRecovery(ctx context.Context, mfaToken, code string) (RecoverySession, error) {
@@ -38,49 +30,11 @@ func (c *Client) FinishLoginRecovery(ctx context.Context, mfaToken, code string)
 	return s, err
 }
 
-// TOTPDetails is when the account's authenticator app was confirmed and
-// last used; a nil TOTPDetails means there is no app.
-type TOTPDetails struct {
-	ConfirmedAt time.Time  `json:"confirmedAt"`
-	LastUsedAt  *time.Time `json:"lastUsedAt"`
-}
-
-// Passkey is one registered credential of the account.
-type Passkey struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	// Synced is true for a credential the platform keeps in a keychain
-	// across devices, false for one bound to this device alone.
-	Synced     bool       `json:"synced"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	LastUsedAt *time.Time `json:"lastUsedAt"`
-}
-
-// MFAStatus is GET /account/mfa: what second steps the account has, and
-// what the instance asks of it. It is the long form of AccountMFA, the
-// two-field summary a user record carries.
-type MFAStatus struct {
-	Enabled           bool         `json:"enabled"`
-	RequiredByPolicy  bool         `json:"requiredByPolicy"`
-	PasskeysAvailable bool         `json:"passkeysAvailable"`
-	TOTP              *TOTPDetails `json:"totp"`
-	Passkeys          []Passkey    `json:"passkeys"`
-	// RecoveryCodesRemaining is how many single-use codes are left.
-	RecoveryCodesRemaining int `json:"recoveryCodesRemaining"`
-}
-
 // MFA returns the account's two-step verification.
 func (c *Client) MFA(ctx context.Context) (MFAStatus, error) {
 	var s MFAStatus
 	err := c.do(ctx, http.MethodGet, "/api/v1/account/mfa", nil, &s)
 	return s, err
-}
-
-// TOTPSetup is a new authenticator secret, waiting to be confirmed with a
-// code from the app it is put into. The URI is what a QR code carries.
-type TOTPSetup struct {
-	Secret     string `json:"secret"`
-	OTPAuthURI string `json:"otpauthUri"`
 }
 
 // StartTOTP issues a new authenticator secret. Nothing changes on the

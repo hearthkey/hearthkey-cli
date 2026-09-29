@@ -1,0 +1,144 @@
+package api
+
+import (
+	"time"
+)
+
+// Secret is one secret without its value.
+type Secret struct {
+	ID      string `json:"id"`
+	Key     string `json:"key"`
+	Path    string `json:"path"`
+	Comment string `json:"comment"`
+	Version int    `json:"version"`
+	// SecretValueHidden is a secret the caller may know about but not read.
+	SecretValueHidden bool      `json:"secretValueHidden"`
+	UpdatedBy         Principal `json:"updatedBy"`
+	UpdatedByName     string    `json:"updatedByName"`
+	CreatedAt         time.Time `json:"createdAt"`
+	UpdatedAt         time.Time `json:"updatedAt"`
+}
+
+// Address is where the secret lives.
+func (s Secret) Address() Address { return Address{Path: s.Path, Key: s.Key} }
+
+// SecretValue is a secret with the value of one version.
+type SecretValue struct {
+	Secret
+	// Value is absent when SecretValueHidden is set.
+	Value          string    `json:"value"`
+	CurrentVersion int       `json:"currentVersion"`
+	VersionAt      time.Time `json:"versionAt"`
+	CreatedBy      Principal `json:"createdBy"`
+}
+
+// SecretWrite is what a PUT returns: the secret, the key checks that fired
+// at warn level, and any folders created on the way.
+type SecretWrite struct {
+	Secret
+	Warnings       []Warning `json:"warnings,omitempty"`
+	CreatedFolders []string  `json:"createdFolders,omitempty"`
+}
+
+// SecretVersion is one history entry.
+type SecretVersion struct {
+	Version       int       `json:"version"`
+	CreatedBy     Principal `json:"createdBy"`
+	CreatedByName string    `json:"createdByName"`
+	CreatedAt     time.Time `json:"createdAt"`
+}
+
+// SecretVersions is a secret's history, newest first.
+type SecretVersions struct {
+	Key            string          `json:"key"`
+	Path           string          `json:"path"`
+	CurrentVersion int             `json:"currentVersion"`
+	Versions       []SecretVersion `json:"versions"`
+}
+
+// ExportedSecret is one row of an export: a current value and where it came
+// from.
+type ExportedSecret struct {
+	Key     string `json:"key"`
+	Path    string `json:"path"`
+	Value   string `json:"value"`
+	Version int    `json:"version"`
+}
+
+// PutSecretRequest is a write. A nil Comment leaves the existing comment
+// alone, and the two flags are sent only when they are set, so a server
+// never sees a field the command did not ask for.
+type PutSecretRequest struct {
+	Value               string
+	Comment             *string
+	AcknowledgeWarnings bool
+	CreateFolders       bool
+}
+
+func (r PutSecretRequest) body() map[string]any {
+	body := map[string]any{"value": r.Value}
+	if r.Comment != nil {
+		body["comment"] = *r.Comment
+	}
+	if r.AcknowledgeWarnings {
+		body["acknowledgeWarnings"] = true
+	}
+	if r.CreateFolders {
+		body["createFolders"] = true
+	}
+	return body
+}
+
+// SecretsQuery is what a secret listing covers: the secrets of the folder
+// at Path, and with Recursive everything beneath it too, narrowed to the
+// keys that contain Search.
+type SecretsQuery struct {
+	Path      string
+	Recursive bool
+	Search    string
+}
+
+// OverviewEnvironment is one environment column of a secrets overview:
+// whether the caller may see anything in it at all.
+type OverviewEnvironment struct {
+	Slug   string `json:"slug"`
+	Name   string `json:"name"`
+	Access bool   `json:"access"`
+}
+
+// OverviewFolder is one subfolder immediately under an overview's path.
+// The folder is the project's, so it is listed once; Counts are keyed by
+// environment slug, 0 where that environment keeps nothing in it, and a
+// missing or nil entry means the caller may not describe that environment.
+type OverviewFolder struct {
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Counts      map[string]*int `json:"counts"`
+}
+
+// OverviewKey is one key immediately under an overview's path, without its
+// value. Present is keyed by environment slug: true or false when the
+// caller may describe the key there, nil when they may not.
+type OverviewKey struct {
+	Key     string           `json:"key"`
+	Present map[string]*bool `json:"present"`
+}
+
+// Overview is one folder's secrets:overview, across every environment of
+// the project, without fetching a value. Its rows are the folders, then the
+// keys; FolderCount, KeyCount and TotalCount count them across every page,
+// NextCursor is where the rows a Page left out start, and Offset and
+// PrevCursor place the rows the way List's do.
+type Overview struct {
+	Path         string                `json:"path"`
+	Environments []OverviewEnvironment `json:"environments"`
+	Folders      []OverviewFolder      `json:"folders"`
+	Keys         []OverviewKey         `json:"keys"`
+	FolderCount  *int                  `json:"folderCount"`
+	KeyCount     *int                  `json:"keyCount"`
+	TotalCount   int                   `json:"totalCount"`
+	NextCursor   string                `json:"nextCursor"`
+	Offset       int                   `json:"offset"`
+	PrevCursor   string                `json:"prevCursor"`
+}

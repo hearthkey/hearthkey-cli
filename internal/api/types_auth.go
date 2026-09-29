@@ -1,0 +1,139 @@
+package api
+
+import (
+	"time"
+)
+
+// Status mirrors the server's GET /api/v1/status response.
+type Status struct {
+	Name     string `json:"name"`
+	Version  string `json:"version"`
+	Commit   string `json:"commit"`
+	Date     string `json:"date"`
+	Uptime   string `json:"uptime"`
+	Database string `json:"database"`
+	UI       string `json:"ui"`
+	// WebURL is where the web UI is served when it is not the API origin.
+	WebURL        string `json:"webUrl,omitempty"`
+	SetupRequired bool   `json:"setupRequired"`
+	// SetupTokenRequired is whether POST /setup also asks for the token the
+	// server derived from its root key. It never carries the token itself.
+	SetupTokenRequired bool `json:"setupTokenRequired"`
+	DataKeyVersion     int  `json:"dataKeyVersion"`
+	// PublicURL is the base a bare link from the server resolves against; empty
+	// until HEARTHKEY_PUBLIC_URL is set.
+	PublicURL string `json:"publicUrl"`
+	// MailConfigured is whether the server has an SMTP host to send through.
+	MailConfigured bool `json:"mailConfigured"`
+	// PasskeysAvailable is whether the server can register passkeys.
+	PasskeysAvailable bool `json:"passkeysAvailable"`
+}
+
+// User is a user account as the server returns it. DisplayName is derived
+// from the two names by the server.
+type User struct {
+	ID          string    `json:"id"`
+	Email       string    `json:"email"`
+	FirstName   string    `json:"firstName"`
+	LastName    string    `json:"lastName"`
+	DisplayName string    `json:"displayName"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+// Session is what setup and login return: a bearer token and who it is for.
+type Session struct {
+	Token     string    `json:"token"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	User      User      `json:"user"`
+}
+
+// Me describes the principal behind the client's token.
+type Me struct {
+	Type        string `json:"type"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Email       string `json:"email,omitempty"`
+	DisplayName string `json:"displayName,omitempty"`
+	ClientID    string `json:"clientId,omitempty"`
+	// InstanceRole is "admin" or "member"; identities have none.
+	InstanceRole string `json:"instanceRole,omitempty"`
+	// AuthMethods is how this session proved who it is, in the order it did.
+	AuthMethods       []string  `json:"authMethods,omitempty"`
+	PhotoURL          string    `json:"photoUrl,omitempty"`
+	Locale            string    `json:"locale,omitempty"`
+	CanCreateProjects bool      `json:"canCreateProjects"`
+	TokenExpiresAt    time.Time `json:"tokenExpiresAt"`
+}
+
+// SetupRequest creates the admin user.
+type SetupRequest struct {
+	Email     string `json:"email"`
+	Password  string `json:"password"`
+	FirstName string `json:"firstName"`
+	LastName  string `json:"lastName"`
+	// SetupToken is what a server started with HEARTHKEY_REQUIRE_SETUP_TOKEN
+	// asks for; omitted where the status says none is wanted.
+	SetupToken string `json:"setupToken,omitempty"`
+}
+
+// LoginResult is what a login answers with (P2 §6): a session, or the
+// second step the account has to take first, with the token that carries
+// the half-finished login into it.
+type LoginResult struct {
+	Session
+	// MFARequired means the account has a second step set up and must use
+	// one of Methods now.
+	MFARequired bool `json:"mfaRequired"`
+	// MFAEnrollmentRequired means the instance requires a second step and
+	// this account has none yet, so it must set one up to finish signing in.
+	MFAEnrollmentRequired bool     `json:"mfaEnrollmentRequired"`
+	MFAToken              string   `json:"mfaToken"`
+	Methods               []string `json:"methods"`
+	ExpiresIn             int      `json:"expiresIn"`
+}
+
+// Offers reports whether the half-finished login accepts a second step of
+// this kind ("totp", "recovery", "passkey").
+func (r LoginResult) Offers(method string) bool {
+	for _, m := range r.Methods {
+		if m == method {
+			return true
+		}
+	}
+	return false
+}
+
+// StepUpRequest answers a step_up_required challenge: a password, and a
+// code from an authenticator app when the challenge's params ask for one.
+type StepUpRequest struct {
+	Password string
+	Code     string
+}
+
+// CLILoginStart is the server's response to starting a browser login. The
+// secret proves ownership when polling; UserCode is printed for the person
+// to type into the approval page and is never put in the link.
+type CLILoginStart struct {
+	ID           string    `json:"id"`
+	Secret       string    `json:"secret"`
+	UserCode     string    `json:"userCode"`
+	ExpiresAt    time.Time `json:"expiresAt"`
+	PollInterval int       `json:"pollInterval"`
+}
+
+// CLILoginPoll is one poll of a pending browser login. Token, ExpiresAt and
+// User are set only when Status is "approved".
+type CLILoginPoll struct {
+	Status    string     `json:"status"`
+	Token     string     `json:"token,omitempty"`
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	User      *User      `json:"user,omitempty"`
+}
+
+// RecoverySession is a session finished with a recovery code, which says
+// how many of the account's codes are left afterwards.
+type RecoverySession struct {
+	Session
+	RecoveryCodesRemaining int `json:"recoveryCodesRemaining"`
+}

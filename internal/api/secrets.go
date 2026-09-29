@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // Scope is the project and environment a secret call acts in.
@@ -70,120 +69,12 @@ func (a Address) urlPath() string {
 	return b.String()
 }
 
-// Secret is one secret without its value.
-type Secret struct {
-	ID      string `json:"id"`
-	Key     string `json:"key"`
-	Path    string `json:"path"`
-	Comment string `json:"comment"`
-	Version int    `json:"version"`
-	// SecretValueHidden is a secret the caller may know about but not read.
-	SecretValueHidden bool      `json:"secretValueHidden"`
-	UpdatedBy         Principal `json:"updatedBy"`
-	UpdatedByName     string    `json:"updatedByName"`
-	CreatedAt         time.Time `json:"createdAt"`
-	UpdatedAt         time.Time `json:"updatedAt"`
-}
-
-// Address is where the secret lives.
-func (s Secret) Address() Address { return Address{Path: s.Path, Key: s.Key} }
-
-// Warning is a check the server applied and reported rather than refused,
-// in the shape of an error body.
-type Warning struct {
-	Code    string         `json:"code"`
-	Message string         `json:"message"`
-	Params  map[string]any `json:"params,omitempty"`
-}
-
-// Principal names who did something.
-type Principal struct {
-	Type string `json:"type"`
-	ID   string `json:"id"`
-}
-
-// SecretValue is a secret with the value of one version.
-type SecretValue struct {
-	Secret
-	// Value is absent when SecretValueHidden is set.
-	Value          string    `json:"value"`
-	CurrentVersion int       `json:"currentVersion"`
-	VersionAt      time.Time `json:"versionAt"`
-	CreatedBy      Principal `json:"createdBy"`
-}
-
-// SecretWrite is what a PUT returns: the secret, the key checks that fired
-// at warn level, and any folders created on the way.
-type SecretWrite struct {
-	Secret
-	Warnings       []Warning `json:"warnings,omitempty"`
-	CreatedFolders []string  `json:"createdFolders,omitempty"`
-}
-
-// SecretVersion is one history entry.
-type SecretVersion struct {
-	Version       int       `json:"version"`
-	CreatedBy     Principal `json:"createdBy"`
-	CreatedByName string    `json:"createdByName"`
-	CreatedAt     time.Time `json:"createdAt"`
-}
-
-// SecretVersions is a secret's history, newest first.
-type SecretVersions struct {
-	Key            string          `json:"key"`
-	Path           string          `json:"path"`
-	CurrentVersion int             `json:"currentVersion"`
-	Versions       []SecretVersion `json:"versions"`
-}
-
-// ExportedSecret is one row of an export: a current value and where it came
-// from.
-type ExportedSecret struct {
-	Key     string `json:"key"`
-	Path    string `json:"path"`
-	Value   string `json:"value"`
-	Version int    `json:"version"`
-}
-
-// PutSecretRequest is a write. A nil Comment leaves the existing comment
-// alone, and the two flags are sent only when they are set, so a server
-// never sees a field the command did not ask for.
-type PutSecretRequest struct {
-	Value               string
-	Comment             *string
-	AcknowledgeWarnings bool
-	CreateFolders       bool
-}
-
-func (r PutSecretRequest) body() map[string]any {
-	body := map[string]any{"value": r.Value}
-	if r.Comment != nil {
-		body["comment"] = *r.Comment
-	}
-	if r.AcknowledgeWarnings {
-		body["acknowledgeWarnings"] = true
-	}
-	if r.CreateFolders {
-		body["createFolders"] = true
-	}
-	return body
-}
-
 // Error codes the CLI knows a next step for.
 const (
 	ErrAcknowledgementRequired = "key_acknowledgement_required"
 	ErrFolderNotFound          = "folder_not_found"
 	ErrSecretExists            = "secret_exists"
 )
-
-// SecretsQuery is what a secret listing covers: the secrets of the folder
-// at Path, and with Recursive everything beneath it too, narrowed to the
-// keys that contain Search.
-type SecretsQuery struct {
-	Path      string
-	Recursive bool
-	Search    string
-}
 
 // ListSecrets lists the part of one environment's secrets that f and p
 // select, without values.
@@ -262,51 +153,6 @@ func (c *Client) MoveSecrets(ctx context.Context, s Scope, from, to string, keys
 	body := map[string]any{"from": from, "to": to, "keys": keys}
 	err = c.do(ctx, http.MethodPost, s.path("/secrets:move"), body, &res)
 	return res.Moved, err
-}
-
-// OverviewEnvironment is one environment column of a secrets overview:
-// whether the caller may see anything in it at all.
-type OverviewEnvironment struct {
-	Slug   string `json:"slug"`
-	Name   string `json:"name"`
-	Access bool   `json:"access"`
-}
-
-// OverviewFolder is one subfolder immediately under an overview's path.
-// The folder is the project's, so it is listed once; Counts are keyed by
-// environment slug, 0 where that environment keeps nothing in it, and a
-// missing or nil entry means the caller may not describe that environment.
-type OverviewFolder struct {
-	ID          string          `json:"id"`
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	Counts      map[string]*int `json:"counts"`
-}
-
-// OverviewKey is one key immediately under an overview's path, without its
-// value. Present is keyed by environment slug: true or false when the
-// caller may describe the key there, nil when they may not.
-type OverviewKey struct {
-	Key     string           `json:"key"`
-	Present map[string]*bool `json:"present"`
-}
-
-// Overview is one folder's secrets:overview, across every environment of
-// the project, without fetching a value. Its rows are the folders, then the
-// keys; FolderCount, KeyCount and TotalCount count them across every page,
-// NextCursor is where the rows a Page left out start, and Offset and
-// PrevCursor place the rows the way List's do.
-type Overview struct {
-	Path         string                `json:"path"`
-	Environments []OverviewEnvironment `json:"environments"`
-	Folders      []OverviewFolder      `json:"folders"`
-	Keys         []OverviewKey         `json:"keys"`
-	FolderCount  *int                  `json:"folderCount"`
-	KeyCount     *int                  `json:"keyCount"`
-	TotalCount   int                   `json:"totalCount"`
-	NextCursor   string                `json:"nextCursor"`
-	Offset       int                   `json:"offset"`
-	PrevCursor   string                `json:"prevCursor"`
 }
 
 // overviewRow is one row of an overview page: a folder or a key.
