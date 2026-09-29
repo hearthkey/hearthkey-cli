@@ -138,14 +138,18 @@ hk man                          # man page (fang)
 
 ## Paging
 
-Every list command prints the whole list by default, following the server's pages to the end. `--limit N` stops after N rows (however many server pages that takes) and `--cursor CURSOR` starts where an earlier run stopped. When rows are left, the table on standard output is followed, on standard error, by how many are left and the command that prints the next page, with every flag you gave and `--cursor`:
+Every list command prints the whole list by default, following the server's pages to the end. `--limit N` stops after N rows (however many server pages that takes) and `--cursor CURSOR` starts where an earlier run stopped. When there is a page before or after the rows shown, the table on standard output is followed, on standard error, by where those rows sit in the list and the commands that print the pages beside them, with every flag you gave and `--cursor`:
 
 ```
-Showing 50 of 132 projects, 82 left. Next page:
+Showing 51–100 of 132 projects. Previous page:
+  hk projects list --limit 50 --cursor eyJzIjoiYWxwaGEifQ
+Next page:
   hk projects list --limit 50 --cursor eyJzIjoiYmlsbGluZyJ9
 ```
 
-A cursor belongs to the filters it was issued under, so keep them the same; the printed command does. With `-o json` every list command prints `{"<rows>": [...], "nextCursor": "…" | null, "totalCount": 132}`, whether or not it was limited, and nothing on standard error. `hk groups show` puts `members`, `nextCursor` and `totalCount` beside the group's own fields, and `hk access list`, which composes its rules from several listings, prints `{"rules": [...], "nextCursor": null, "totalCount": n}` and takes no paging flags. `--search TEXT` narrows a listing on the server, so it is honest about rows on pages not yet fetched. `hk envs`, `hk account sessions` and `hk account passkeys` are short and unpaged.
+The range holds however the run started, `--cursor` included. The previous page is offered for a `--limit` of up to 1000, the most one server page holds; without `--limit`, or with a larger one, there is no single page before the rows, so only the next page is. A server that does not say where a page starts gets the older wording, `Showing 50 of 132 projects, 82 left.`
+
+A cursor belongs to the filters it was issued under, so keep them the same; the printed commands do. With `-o json` every list command prints `{"<rows>": [...], "nextCursor": "…" | null, "totalCount": 132, "offset": 50, "prevCursor": "…" | null}`, whether or not it was limited, and nothing on standard error; `offset` is how many rows come before the first one (null when the server did not say) and `prevCursor`, with the same `--limit`, starts the page before. `hk groups show` puts `members` and those four fields beside the group's own, and `hk access list`, which composes its rules from several listings, prints `{"rules": [...], "nextCursor": null, "totalCount": n, "offset": 0, "prevCursor": null}` and takes no paging flags. `--search TEXT` narrows a listing on the server, so it is honest about rows on pages not yet fetched. `hk envs`, `hk account sessions` and `hk account passkeys` are short and unpaged.
 
 ## Which project and environment
 
