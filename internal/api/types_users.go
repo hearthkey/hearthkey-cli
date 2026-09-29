@@ -20,22 +20,22 @@ func (m MFASummary) HasFactor() bool { return m.TOTP || m.Passkeys > 0 }
 // (GET /account). It is distinct from User, the smaller shape a login or
 // setup returns.
 type AdminUser struct {
-	ID                string     `json:"id"`
-	Email             string     `json:"email"`
-	FirstName         string     `json:"firstName"`
-	LastName          string     `json:"lastName"`
-	DisplayName       string     `json:"displayName"`
-	Name              string     `json:"name"`
-	PhotoURL          string     `json:"photoUrl"`
-	Status            string     `json:"status"`
-	InstanceRole      string     `json:"instanceRole"`
-	CanCreateProjects bool       `json:"canCreateProjects"`
-	MFA               MFASummary `json:"mfa"`
-	Groups            []GroupRef `json:"groups"`
-	InviteExpiresAt   *time.Time `json:"inviteExpiresAt"`
-	LastLoginAt       *time.Time `json:"lastLoginAt"`
-	CreatedAt         time.Time  `json:"createdAt"`
-	UpdatedAt         time.Time  `json:"updatedAt"`
+	ID                string       `json:"id"`
+	Email             string       `json:"email"`
+	FirstName         string       `json:"firstName"`
+	LastName          string       `json:"lastName"`
+	DisplayName       string       `json:"displayName"`
+	Name              string       `json:"name"`
+	PhotoURL          string       `json:"photoUrl"`
+	Status            UserStatus   `json:"status"`
+	InstanceRole      InstanceRole `json:"instanceRole"`
+	CanCreateProjects bool         `json:"canCreateProjects"`
+	MFA               MFASummary   `json:"mfa"`
+	Groups            []GroupRef   `json:"groups"`
+	InviteExpiresAt   *time.Time   `json:"inviteExpiresAt"`
+	LastLoginAt       *time.Time   `json:"lastLoginAt"`
+	CreatedAt         time.Time    `json:"createdAt"`
+	UpdatedAt         time.Time    `json:"updatedAt"`
 }
 
 // ProjectGrantRequest is one project and the roles to grant on invite.
@@ -76,16 +76,16 @@ type SendMailRequest struct {
 
 // UpdateUserRequest is a PATCH /users/{id}; a nil field is left alone.
 type UpdateUserRequest struct {
-	InstanceRole *string `json:"instanceRole,omitempty"`
-	Status       *string `json:"status,omitempty"`
-	FirstName    *string `json:"firstName,omitempty"`
-	LastName     *string `json:"lastName,omitempty"`
-	Email        *string `json:"email,omitempty"`
+	InstanceRole *InstanceRole `json:"instanceRole,omitempty"`
+	Status       *UserStatus   `json:"status,omitempty"`
+	FirstName    *string       `json:"firstName,omitempty"`
+	LastName     *string       `json:"lastName,omitempty"`
+	Email        *string       `json:"email,omitempty"`
 }
 
 // UserFilter narrows GET /users; an empty field means unfiltered.
 type UserFilter struct {
-	Status string
-	Role   string
+	Status UserStatus
+	Role   InstanceRole
 	Search string
 }

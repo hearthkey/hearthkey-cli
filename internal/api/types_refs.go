@@ -10,11 +10,11 @@ import "time"
 // grant, who made it, a match from /directory) to a caller who has no
 // business with their whole record: a name, an address and a photo.
 type PersonRef struct {
-	ID       string `json:"id"`
-	Email    string `json:"email"`
-	Name     string `json:"name"`
-	PhotoURL string `json:"photoUrl"`
-	Status   string `json:"status"`
+	ID       string     `json:"id"`
+	Email    string     `json:"email"`
+	Name     string     `json:"name"`
+	PhotoURL string     `json:"photoUrl"`
+	Status   UserStatus `json:"status"`
 }
 
 // DisplayName is what a table shows for the person: their name, or, before
@@ -25,7 +25,7 @@ func (r PersonRef) DisplayName() string {
 	if r.Name != "" {
 		return r.Name
 	}
-	if r.Status == "invited" {
+	if r.Status == UserInvited {
 		return "invited"
 	}
 	return r.ID
@@ -56,8 +56,8 @@ type GroupSubject struct {
 // Principal names who a row is about or who did something: a user, an
 // identity, or, as a subject only, a group.
 type Principal struct {
-	Type string `json:"type"`
-	ID   string `json:"id"`
+	Type PrincipalType `json:"type"`
+	ID   string        `json:"id"`
 }
 
 // TemporaryWindow is the five temporary fields a role assignment, an

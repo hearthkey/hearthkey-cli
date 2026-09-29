@@ -62,7 +62,7 @@ func (c *Client) ListGroupMembers(ctx context.Context, id, search string, p Page
 // CreateGroup creates a group. slug, description and instanceRole are sent
 // only when non-empty, so a slug is derived from the name and a group starts
 // with no instance role by default.
-func (c *Client) CreateGroup(ctx context.Context, name, slug, description, instanceRole string) (Group, error) {
+func (c *Client) CreateGroup(ctx context.Context, name, slug, description string, instanceRole InstanceRole) (Group, error) {
 	req := CreateGroupRequest{Name: name, Slug: slug, Description: description, InstanceRole: instanceRole}
 	var g Group
 	err := c.do(ctx, http.MethodPost, "/api/v1/groups", req, &g)
@@ -72,7 +72,7 @@ func (c *Client) CreateGroup(ctx context.Context, name, slug, description, insta
 // UpdateGroup patches a group; a nil argument leaves that field alone.
 // instanceRole follows the same rule as name and slug except that a pointer
 // to "" clears it (sends JSON null), since "" is never a valid instance role.
-func (c *Client) UpdateGroup(ctx context.Context, id string, name, slug, description, instanceRole *string) (Group, error) {
+func (c *Client) UpdateGroup(ctx context.Context, id string, name, slug, description *string, instanceRole *InstanceRole) (Group, error) {
 	req := UpdateGroupRequest{Name: name, Slug: slug, Description: description}
 	if instanceRole != nil {
 		role := instanceRole

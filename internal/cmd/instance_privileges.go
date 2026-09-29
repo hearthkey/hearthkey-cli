@@ -34,7 +34,7 @@ func newInstancePrivilegesCmd(g *globals) *cobra.Command {
 			}
 			rows := make([][]string, 0, len(list))
 			for _, p := range list {
-				rows = append(rows, []string{p.Subject.Type, privilegeSubjectName(p), "project-create", privilegeUntil(p), p.CreatedBy.DisplayName()})
+				rows = append(rows, []string{string(p.Subject.Type), privilegeSubjectName(p), "project-create", privilegeUntil(p), p.CreatedBy.DisplayName()})
 			}
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"TYPE", "NAME", "PRIVILEGE", "UNTIL", "GRANTED BY"}, rows))
 			end.hint(cmd, nil)

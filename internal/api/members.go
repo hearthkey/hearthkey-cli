@@ -11,7 +11,7 @@ import (
 func (c *Client) ListMemberships(ctx context.Context, project string, f MembershipFilter, p Page) (List[Membership], error) {
 	return pages(p, func(q url.Values) ([]Membership, PageInfo, error) {
 		if f.Type != "" {
-			q.Set("type", f.Type)
+			q.Set("type", string(f.Type))
 		}
 		if f.Search != "" {
 			q.Set("search", f.Search)

@@ -19,7 +19,8 @@ func newUsersUpdateCmd(g *globals) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var req api.UpdateUserRequest
 			if cmd.Flags().Changed("role") {
-				req.InstanceRole = &role
+				r := api.InstanceRole(role)
+				req.InstanceRole = &r
 			}
 			if cmd.Flags().Changed("first-name") {
 				req.FirstName = &firstName

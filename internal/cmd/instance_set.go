@@ -44,20 +44,21 @@ func newInstanceSetCmd(g *globals) *cobra.Command {
 	return cmd
 }
 
-func setRequireMFA(cmd *cobra.Command, g *globals, client *api.Client, level string, yes bool) error {
+func setRequireMFA(cmd *cobra.Command, g *globals, client *api.Client, value string, yes bool) error {
 	ctx := cmd.Context()
+	level := api.MFAPolicy(value)
 	switch level {
-	case "off", "admins", "everyone":
+	case api.MFAOff, api.MFAAdmins, api.MFAEveryone:
 	default:
-		return fmt.Errorf("require-mfa must be off, admins or everyone, got %q", level)
+		return fmt.Errorf("require-mfa must be off, admins or everyone, got %q", value)
 	}
-	if level != "off" {
+	if level != api.MFAOff {
 		if err := describeUsersWithoutMFA(cmd, client, level); err != nil {
 			return err
 		}
 	}
 	desc := "Nobody is signed out."
-	if level == "off" {
+	if level == api.MFAOff {
 		desc = "Nobody already required to set one up loses it until they remove their last factor themselves."
 	}
 	if err := confirm(yes, requireMFAPrompt(level), desc); err != nil {
@@ -74,11 +75,11 @@ func setRequireMFA(cmd *cobra.Command, g *globals, client *api.Client, level str
 	return nil
 }
 
-func requireMFAPrompt(level string) string {
+func requireMFAPrompt(level api.MFAPolicy) string {
 	switch level {
-	case "off":
+	case api.MFAOff:
 		return "Turn off required two-step verification?"
-	case "admins":
+	case api.MFAAdmins:
 		return "Require two-step verification for admins?"
 	default:
 		return "Require two-step verification for everyone?"
@@ -88,15 +89,15 @@ func requireMFAPrompt(level string) string {
 // describeUsersWithoutMFA prints, ahead of the confirmation, the count and
 // names C08 shows: the count scoped to level from the server, the names
 // from the active users the CLI already has to fetch for them.
-func describeUsersWithoutMFA(cmd *cobra.Command, client *api.Client, level string) error {
+func describeUsersWithoutMFA(cmd *cobra.Command, client *api.Client, level api.MFAPolicy) error {
 	ctx := cmd.Context()
 	settings, err := client.InstanceSettingsFor(ctx, level)
 	if err != nil {
 		return err
 	}
-	filter := api.UserFilter{Status: "active"}
-	if level == "admins" {
-		filter.Role = "admin"
+	filter := api.UserFilter{Status: api.UserActive}
+	if level == api.MFAAdmins {
+		filter.Role = api.InstanceAdmin
 	}
 	list, err := client.ListUsers(ctx, filter, api.Page{})
 	if err != nil {

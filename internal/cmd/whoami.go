@@ -42,7 +42,7 @@ func newWhoamiCmd(g *globals) *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			_, _ = fmt.Fprintln(out, ui.Title.Render(ui.Clean(me.Name))+" "+ui.Muted.Render("at "+g.serverURL()))
-			pairs := [][2]string{{"type", me.Type}, {"id", me.ID}}
+			pairs := [][2]string{{"type", string(me.Type)}, {"id", me.ID}}
 			if me.Email != "" {
 				pairs = append(pairs, [2]string{"email", me.Email})
 			}
@@ -50,7 +50,7 @@ func newWhoamiCmd(g *globals) *cobra.Command {
 				pairs = append(pairs, [2]string{"client id", me.ClientID})
 			}
 			if me.InstanceRole != "" {
-				pairs = append(pairs, [2]string{"instance role", me.InstanceRole})
+				pairs = append(pairs, [2]string{"instance role", string(me.InstanceRole)})
 			}
 			if signedIn := signInLabel(me); signedIn != "" {
 				pairs = append(pairs, [2]string{"signed in with", signedIn})

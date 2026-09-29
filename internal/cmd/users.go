@@ -78,7 +78,7 @@ func (f *listUsersFlags) run(cmd *cobra.Command, g *globals) error {
 	if err != nil {
 		return err
 	}
-	res, err := client.ListUsers(cmd.Context(), api.UserFilter{Status: f.status, Role: f.role, Search: f.search.search}, page)
+	res, err := client.ListUsers(cmd.Context(), api.UserFilter{Status: api.UserStatus(f.status), Role: api.InstanceRole(f.role), Search: f.search.search}, page)
 	if err != nil {
 		return err
 	}
@@ -88,7 +88,7 @@ func (f *listUsersFlags) run(cmd *cobra.Command, g *globals) error {
 	}
 	rows := make([][]string, 0, len(list))
 	for _, u := range list {
-		rows = append(rows, []string{u.Name, u.Email, u.InstanceRole, u.Status, mfaColumn(u.MFA), lastLoginColumn(u.LastLoginAt)})
+		rows = append(rows, []string{u.Name, u.Email, string(u.InstanceRole), string(u.Status), mfaColumn(u.MFA), lastLoginColumn(u.LastLoginAt)})
 	}
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"NAME", "EMAIL", "ROLE", "STATUS", "2-STEP", "LAST LOGIN"}, rows))
 	end.hint(cmd, nil)

@@ -70,7 +70,7 @@ func newMembersListCmd(g *globals, c *contextFlags) *cobra.Command {
 }
 
 func (f *memberListFlags) run(cmd *cobra.Command, g *globals, c *contextFlags) error {
-	switch f.kind {
+	switch api.PrincipalType(f.kind) {
 	case "", api.PrincipalUser, api.PrincipalIdentity, api.PrincipalGroup:
 	default:
 		return fmt.Errorf("--type takes user, identity or group, not %q", f.kind)
@@ -84,7 +84,7 @@ func (f *memberListFlags) run(cmd *cobra.Command, g *globals, c *contextFlags) e
 	if err != nil {
 		return err
 	}
-	filter := api.MembershipFilter{Type: f.kind, Search: f.search.search, Role: normalizeRoleSlug(f.role)}
+	filter := api.MembershipFilter{Type: api.PrincipalType(f.kind), Search: f.search.search, Role: normalizeRoleSlug(f.role)}
 	res, err := client.ListMemberships(ctx, p.ref, filter, page)
 	if err != nil {
 		return err
@@ -95,7 +95,7 @@ func (f *memberListFlags) run(cmd *cobra.Command, g *globals, c *contextFlags) e
 	}
 	rows := make([][]string, 0, len(members))
 	for _, m := range members {
-		rows = append(rows, []string{m.Subject.Type, memberListName(m), memberRoles(m), memberPrivileges(m), memberVia(m)})
+		rows = append(rows, []string{string(m.Subject.Type), memberListName(m), memberRoles(m), memberPrivileges(m), memberVia(m)})
 	}
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"TYPE", "NAME", "ROLES", "PRIVILEGES", "VIA"}, rows))
 	end.hint(cmd, nil)

@@ -40,9 +40,9 @@ func newSecretsHistoryCmd(g *globals, c *contextFlags) *cobra.Command {
 			for _, v := range h.Versions {
 				by := v.CreatedByName
 				if by == "" {
-					by = ui.Dim("(deleted " + v.CreatedBy.Type + ")")
+					by = ui.Dim("(deleted " + string(v.CreatedBy.Type) + ")")
 				}
-				rows = append(rows, []string{strconv.Itoa(v.Version), by, v.CreatedBy.Type, v.CreatedAt.Local().Format(time.RFC1123)})
+				rows = append(rows, []string{strconv.Itoa(v.Version), by, string(v.CreatedBy.Type), v.CreatedAt.Local().Format(time.RFC1123)})
 			}
 			out := cmd.OutOrStdout()
 			shown := api.Address{Path: h.Path, Key: h.Key}

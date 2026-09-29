@@ -9,7 +9,7 @@ import (
 // shown by "hk instance show".
 type InstanceSettings struct {
 	ID                    string         `json:"id"`
-	RequireMFA            string         `json:"requireMfa"`
+	RequireMFA            MFAPolicy      `json:"requireMfa"`
 	HiddenBuiltInRoles    []string       `json:"hiddenBuiltInRoles"`
 	UsersWithoutMFA       int            `json:"usersWithoutMfa"`
 	HiddenRoleAssignments map[string]int `json:"hiddenRoleAssignments"`
@@ -18,8 +18,8 @@ type InstanceSettings struct {
 // UpdateInstanceSettingsRequest is a PATCH /instance/settings; a nil field
 // is left alone.
 type UpdateInstanceSettingsRequest struct {
-	RequireMFA         *string   `json:"requireMfa,omitempty"`
-	HiddenBuiltInRoles *[]string `json:"hiddenBuiltInRoles,omitempty"`
+	RequireMFA         *MFAPolicy `json:"requireMfa,omitempty"`
+	HiddenBuiltInRoles *[]string  `json:"hiddenBuiltInRoles,omitempty"`
 }
 
 // InstancePrivilege is one grant of an instance permission to a user or

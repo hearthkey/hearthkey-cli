@@ -21,7 +21,7 @@ func newUsersEnableCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			status := "active"
+			status := api.UserActive
 			updated, err := client.UpdateUser(cmd.Context(), u.ID, api.UpdateUserRequest{Status: &status})
 			if err != nil {
 				return err

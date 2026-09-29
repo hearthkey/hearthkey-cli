@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/hearthkey/hearthkey-cli/internal/api"
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
@@ -30,7 +31,8 @@ func newGroupsUpdateCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			var namePtr, slugPtr, descPtr, rolePtr *string
+			var namePtr, slugPtr, descPtr *string
+			var rolePtr *api.InstanceRole
 			if fs.Changed("name") {
 				namePtr = &name
 			}
@@ -41,7 +43,7 @@ func newGroupsUpdateCmd(g *globals) *cobra.Command {
 				descPtr = &description
 			}
 			if fs.Changed("role") {
-				v := role
+				v := api.InstanceRole(role)
 				if v == "none" {
 					v = "" // UpdateGroup sends "" as a request to clear it
 				}

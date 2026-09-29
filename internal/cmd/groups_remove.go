@@ -73,11 +73,11 @@ func newGroupsRemoveCmd(g *globals) *cobra.Command {
 func findMember(members []api.GroupMember, p api.Principal) (api.GroupMember, bool) {
 	for _, m := range members {
 		switch p.Type {
-		case "user":
+		case api.PrincipalUser:
 			if m.User != nil && m.User.ID == p.ID {
 				return m, true
 			}
-		case "identity":
+		case api.PrincipalIdentity:
 			if m.Identity != nil && m.Identity.ID == p.ID {
 				return m, true
 			}

@@ -48,7 +48,7 @@ func newInstanceShowCmd(g *globals) *cobra.Command {
 				{"public url", publicURLColumn(st)},
 				{"mail", mailColumn(st)},
 				{"passkeys", passkeysColumn(st)},
-				{"require-mfa", settings.RequireMFA},
+				{"require-mfa", string(settings.RequireMFA)},
 				{"hidden-roles", hiddenRolesColumn(settings.HiddenBuiltInRoles)},
 				{"may create projects", mayCreateProjectsColumn(privileges)},
 				{"users", userCountsColumn(users)},

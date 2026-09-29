@@ -25,7 +25,7 @@ func newUsersDisableCmd(g *globals) *cobra.Command {
 			if err := confirm(yes, "Disable "+u.Email+"?", "They can no longer sign in until re-enabled; their access and history are kept."); err != nil {
 				return err
 			}
-			status := "disabled"
+			status := api.UserDisabled
 			updated, err := client.UpdateUser(cmd.Context(), u.ID, api.UpdateUserRequest{Status: &status})
 			if err != nil {
 				return err

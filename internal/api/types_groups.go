@@ -8,16 +8,16 @@ import (
 // when set, is held by everyone in the group; CanCreateProjects is the
 // resolved answer, as on a user.
 type Group struct {
-	ID                string    `json:"id"`
-	Name              string    `json:"name"`
-	Slug              string    `json:"slug"`
-	Description       string    `json:"description"`
-	InstanceRole      *string   `json:"instanceRole"`
-	CanCreateProjects bool      `json:"canCreateProjects"`
-	Source            string    `json:"source"`
-	MemberCount       int       `json:"memberCount"`
-	CreatedAt         time.Time `json:"createdAt"`
-	UpdatedAt         time.Time `json:"updatedAt"`
+	ID                string        `json:"id"`
+	Name              string        `json:"name"`
+	Slug              string        `json:"slug"`
+	Description       string        `json:"description"`
+	InstanceRole      *InstanceRole `json:"instanceRole"`
+	CanCreateProjects bool          `json:"canCreateProjects"`
+	Source            string        `json:"source"`
+	MemberCount       int           `json:"memberCount"`
+	CreatedAt         time.Time     `json:"createdAt"`
+	UpdatedAt         time.Time     `json:"updatedAt"`
 }
 
 // GroupProject is one project a group reaches, with the roles it holds
@@ -49,20 +49,20 @@ type GroupMember struct {
 // sent only when set, so a slug is derived from the name and a group starts
 // with no instance role.
 type CreateGroupRequest struct {
-	Name         string `json:"name"`
-	Slug         string `json:"slug,omitempty"`
-	Description  string `json:"description,omitempty"`
-	InstanceRole string `json:"instanceRole,omitempty"`
+	Name         string       `json:"name"`
+	Slug         string       `json:"slug,omitempty"`
+	Description  string       `json:"description,omitempty"`
+	InstanceRole InstanceRole `json:"instanceRole,omitempty"`
 }
 
 // UpdateGroupRequest patches a group: a nil field leaves it alone.
 // InstanceRole points at the new role, or at a nil one to take the role
 // away, which is sent as JSON null.
 type UpdateGroupRequest struct {
-	Name         *string  `json:"name,omitempty"`
-	Slug         *string  `json:"slug,omitempty"`
-	Description  *string  `json:"description,omitempty"`
-	InstanceRole **string `json:"instanceRole,omitempty"`
+	Name         *string        `json:"name,omitempty"`
+	Slug         *string        `json:"slug,omitempty"`
+	Description  *string        `json:"description,omitempty"`
+	InstanceRole **InstanceRole `json:"instanceRole,omitempty"`
 }
 
 // GroupMemberRequest adds a user or identity to a group.

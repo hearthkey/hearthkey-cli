@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/hearthkey/hearthkey-cli/internal/api"
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
@@ -22,7 +23,7 @@ func newGroupsCreateCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			group, err := client.CreateGroup(cmd.Context(), args[0], slug, description, role)
+			group, err := client.CreateGroup(cmd.Context(), args[0], slug, description, api.InstanceRole(role))
 			if err != nil {
 				return err
 			}

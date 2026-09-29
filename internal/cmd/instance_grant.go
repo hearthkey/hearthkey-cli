@@ -39,13 +39,13 @@ nobody else does until granted. --for takes the same durations as
 				if err != nil {
 					return err
 				}
-				req.Subject, subjectName = api.Principal{Type: "user", ID: u.ID}, u.Name
+				req.Subject, subjectName = api.Principal{Type: api.PrincipalUser, ID: u.ID}, u.Name
 			default:
 				gr, err := resolveGroupSlug(cmd.Context(), client, group)
 				if err != nil {
 					return err
 				}
-				req.Subject, subjectName = api.Principal{Type: "group", ID: gr.ID}, "group "+gr.Slug
+				req.Subject, subjectName = api.Principal{Type: api.PrincipalGroup, ID: gr.ID}, "group "+gr.Slug
 			}
 			priv, err := client.GrantInstancePrivilege(cmd.Context(), req)
 			if err != nil {

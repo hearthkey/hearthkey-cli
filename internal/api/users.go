@@ -50,10 +50,10 @@ func (c *Client) DeleteUser(ctx context.Context, id, confirmEmail string) error 
 func (c *Client) ListUsers(ctx context.Context, f UserFilter, p Page) (List[AdminUser], error) {
 	return pages(p, func(q url.Values) ([]AdminUser, PageInfo, error) {
 		if f.Status != "" {
-			q.Set("status", f.Status)
+			q.Set("status", string(f.Status))
 		}
 		if f.Role != "" {
-			q.Set("role", f.Role)
+			q.Set("role", string(f.Role))
 		}
 		if f.Search != "" {
 			q.Set("search", f.Search)

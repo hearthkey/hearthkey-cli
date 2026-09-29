@@ -54,9 +54,12 @@ func (p *principalFlags) bind(fs *pflag.FlagSet) {
 
 // given is the one flag that was set, as the type the API names and the
 // text the person typed.
-func (p *principalFlags) given() (kind, ref string, err error) {
+func (p *principalFlags) given() (kind api.PrincipalType, ref string, err error) {
 	set := 0
-	for _, f := range []struct{ kind, ref string }{
+	for _, f := range []struct {
+		kind api.PrincipalType
+		ref  string
+	}{
 		{api.PrincipalUser, p.user},
 		{api.PrincipalIdentity, p.identity},
 		{api.PrincipalGroup, p.group},

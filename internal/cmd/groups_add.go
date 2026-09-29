@@ -63,7 +63,7 @@ func resolveSubjects(ctx context.Context, client *api.Client, users, identities 
 		if err != nil {
 			return nil, nil, err
 		}
-		subjects = append(subjects, api.Principal{Type: "user", ID: id})
+		subjects = append(subjects, api.Principal{Type: api.PrincipalUser, ID: id})
 		labels = append(labels, u)
 	}
 	for _, i := range identities {
@@ -71,7 +71,7 @@ func resolveSubjects(ctx context.Context, client *api.Client, users, identities 
 		if err != nil {
 			return nil, nil, err
 		}
-		subjects = append(subjects, api.Principal{Type: "identity", ID: ident.ID})
+		subjects = append(subjects, api.Principal{Type: api.PrincipalIdentity, ID: ident.ID})
 		labels = append(labels, ident.Name)
 	}
 	return subjects, labels, nil

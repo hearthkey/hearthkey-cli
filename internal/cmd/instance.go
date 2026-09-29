@@ -70,11 +70,11 @@ func userCountsColumn(users []api.AdminUser) string {
 	var active, invited, disabled int
 	for _, u := range users {
 		switch u.Status {
-		case "active":
+		case api.UserActive:
 			active++
-		case "invited":
+		case api.UserInvited:
 			invited++
-		case "disabled":
+		case api.UserDisabled:
 			disabled++
 		}
 	}

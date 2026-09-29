@@ -80,11 +80,11 @@ func listGroups(cmd *cobra.Command, g *globals, f *searchPageFlags) error {
 
 // instanceRoleCell renders a group's instance role, or a placeholder when it
 // holds none.
-func instanceRoleCell(role *string) string {
+func instanceRoleCell(role *api.InstanceRole) string {
 	if role == nil || *role == "" {
 		return ui.Dim("none")
 	}
-	return *role
+	return string(*role)
 }
 
 // resolveGroup finds a group by slug or id: C01 documents GROUP as a slug,

@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/hearthkey/hearthkey-cli/internal/api"
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
@@ -30,8 +31,8 @@ func newUsersShowCmd(g *globals) *cobra.Command {
 			_, _ = fmt.Fprintln(out, ui.Title.Render(ui.Clean(u.Name)))
 			pairs := [][2]string{
 				{"email", u.Email},
-				{"role", u.InstanceRole},
-				{"status", u.Status},
+				{"role", string(u.InstanceRole)},
+				{"status", string(u.Status)},
 				{"2-step", mfaColumn(u.MFA)},
 			}
 			if len(u.Groups) > 0 {
@@ -42,7 +43,7 @@ func newUsersShowCmd(g *globals) *cobra.Command {
 				pairs = append(pairs, [2]string{"groups", strings.Join(slugs, ", ")})
 			}
 			pairs = append(pairs, [2]string{"may create projects", yesNo(u.CanCreateProjects)})
-			if u.Status == "invited" && u.InviteExpiresAt != nil {
+			if u.Status == api.UserInvited && u.InviteExpiresAt != nil {
 				pairs = append(pairs, [2]string{"invite expires", u.InviteExpiresAt.Local().Format("2006-01-02 15:04")})
 			}
 			pairs = append(pairs,

@@ -107,7 +107,7 @@ type PrivilegeRequest struct {
 // or email, an identity's name or a group's name or slug; Role is a role slug
 // the member holds directly or through a group.
 type MembershipFilter struct {
-	Type   string
+	Type   PrincipalType
 	Search string
 	Role   string
 }

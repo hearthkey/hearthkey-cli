@@ -9,10 +9,10 @@ import (
 // InstanceSettingsFor reads the settings scoped to the population a
 // require-mfa level of "admins" or "everyone" would apply to, for
 // usersWithoutMfa; "" reads them unscoped.
-func (c *Client) InstanceSettingsFor(ctx context.Context, level string) (InstanceSettings, error) {
+func (c *Client) InstanceSettingsFor(ctx context.Context, level MFAPolicy) (InstanceSettings, error) {
 	path := "/api/v1/instance/settings"
 	if level != "" {
-		path += "?for=" + url.QueryEscape(level)
+		path += "?for=" + url.QueryEscape(string(level))
 	}
 	var s InstanceSettings
 	err := c.do(ctx, http.MethodGet, path, nil, &s)
@@ -39,10 +39,10 @@ func ProjectCreatePermissions() []Rule {
 
 // ListInstancePrivileges lists the part of every grant, optionally narrowed
 // to one subject, that p selects; expired rows are included, marked.
-func (c *Client) ListInstancePrivileges(ctx context.Context, subjectType, subjectID string, p Page) (List[InstancePrivilege], error) {
+func (c *Client) ListInstancePrivileges(ctx context.Context, subjectType PrincipalType, subjectID string, p Page) (List[InstancePrivilege], error) {
 	return pages(p, func(q url.Values) ([]InstancePrivilege, PageInfo, error) {
 		if subjectType != "" {
-			q.Set("type", subjectType)
+			q.Set("type", string(subjectType))
 		}
 		if subjectID != "" {
 			q.Set("subjectId", subjectID)

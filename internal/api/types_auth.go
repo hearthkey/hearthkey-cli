@@ -50,14 +50,14 @@ type Session struct {
 
 // Me describes the principal behind the client's token.
 type Me struct {
-	Type        string `json:"type"`
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Email       string `json:"email,omitempty"`
-	DisplayName string `json:"displayName,omitempty"`
-	ClientID    string `json:"clientId,omitempty"`
+	Type        PrincipalType `json:"type"`
+	ID          string        `json:"id"`
+	Name        string        `json:"name"`
+	Email       string        `json:"email,omitempty"`
+	DisplayName string        `json:"displayName,omitempty"`
+	ClientID    string        `json:"clientId,omitempty"`
 	// InstanceRole is "admin" or "member"; identities have none.
-	InstanceRole string `json:"instanceRole,omitempty"`
+	InstanceRole InstanceRole `json:"instanceRole,omitempty"`
 	// AuthMethods is how this session proved who it is, in the order it did.
 	AuthMethods       []string  `json:"authMethods,omitempty"`
 	PhotoURL          string    `json:"photoUrl,omitempty"`

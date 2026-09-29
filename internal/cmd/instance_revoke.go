@@ -28,20 +28,21 @@ func newInstanceRevokeCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			var subjectType, subjectID, subjectName string
+			var subjectType api.PrincipalType
+			var subjectID, subjectName string
 			switch {
 			case user != "":
 				u, err := resolveUser(cmd.Context(), client, user)
 				if err != nil {
 					return err
 				}
-				subjectType, subjectID, subjectName = "user", u.ID, u.Name
+				subjectType, subjectID, subjectName = api.PrincipalUser, u.ID, u.Name
 			default:
 				gr, err := resolveGroupSlug(cmd.Context(), client, group)
 				if err != nil {
 					return err
 				}
-				subjectType, subjectID, subjectName = "group", gr.ID, "group "+gr.Slug
+				subjectType, subjectID, subjectName = api.PrincipalGroup, gr.ID, "group "+gr.Slug
 			}
 			list, err := client.ListInstancePrivileges(cmd.Context(), subjectType, subjectID, api.Page{})
 			if err != nil {
