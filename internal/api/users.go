@@ -23,14 +23,14 @@ func (c *Client) InviteUser(ctx context.Context, req InviteUserRequest) (InviteR
 // ResendInvite issues a new invite link for a still-invited user.
 func (c *Client) ResendInvite(ctx context.Context, id string, sendMail bool) (LinkResult, error) {
 	var res LinkResult
-	err := c.do(ctx, http.MethodPost, "/api/v1/users/"+url.PathEscape(id)+":resend-invite", map[string]any{"sendMail": sendMail}, &res)
+	err := c.do(ctx, http.MethodPost, "/api/v1/users/"+url.PathEscape(id)+":resend-invite", SendMailRequest{SendMail: sendMail}, &res)
 	return res, err
 }
 
 // ResetPassword issues a password reset link for a user.
 func (c *Client) ResetPassword(ctx context.Context, id string, sendMail bool) (LinkResult, error) {
 	var res LinkResult
-	err := c.do(ctx, http.MethodPost, "/api/v1/users/"+url.PathEscape(id)+":reset-password", map[string]any{"sendMail": sendMail}, &res)
+	err := c.do(ctx, http.MethodPost, "/api/v1/users/"+url.PathEscape(id)+":reset-password", SendMailRequest{SendMail: sendMail}, &res)
 	return res, err
 }
 

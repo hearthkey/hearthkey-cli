@@ -41,27 +41,17 @@ type Account struct {
 // existing value alone; DisplayName's pointer is what lets an explicit
 // empty string clear it rather than being read as "not given".
 type UpdateAccountRequest struct {
-	FirstName   *string
-	LastName    *string
-	DisplayName *string
-	Locale      *string
+	FirstName   *string `json:"firstName,omitempty"`
+	LastName    *string `json:"lastName,omitempty"`
+	DisplayName *string `json:"displayName,omitempty"`
+	Locale      *string `json:"locale,omitempty"`
 }
 
-func (u UpdateAccountRequest) body() map[string]any {
-	body := map[string]any{}
-	if u.FirstName != nil {
-		body["firstName"] = *u.FirstName
-	}
-	if u.LastName != nil {
-		body["lastName"] = *u.LastName
-	}
-	if u.DisplayName != nil {
-		body["displayName"] = *u.DisplayName
-	}
-	if u.Locale != nil {
-		body["locale"] = *u.Locale
-	}
-	return body
+// EmailChangeRequest starts a change of the account's email, proven with
+// the current password.
+type EmailChangeRequest struct {
+	NewEmail        string `json:"newEmail"`
+	CurrentPassword string `json:"currentPassword"`
 }
 
 // Photo is what setting a photo returns.

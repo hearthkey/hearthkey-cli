@@ -77,43 +77,29 @@ func (p Privilege) Rules() ([]Rule, error) { return DecodeRules(p.Permissions) }
 // RoleAssignmentRequest asks for one role, optionally for a while. A custom
 // role is Role "custom" with the role's id, as Infisical shapes it.
 type RoleAssignmentRequest struct {
-	Role           string
-	CustomRoleID   string
-	TemporaryRange string
+	Role           string `json:"role"`
+	CustomRoleID   string `json:"customRoleId,omitempty"`
+	TemporaryRange string `json:"temporaryRange,omitempty"`
 }
 
-func (r RoleAssignmentRequest) body() map[string]any {
-	body := map[string]any{"role": r.Role}
-	if r.CustomRoleID != "" {
-		body["customRoleId"] = r.CustomRoleID
-	}
-	if r.TemporaryRange != "" {
-		body["temporaryRange"] = r.TemporaryRange
-	}
-	return body
+// CreateMembershipRequest adds a user, identity or group to a project with
+// at least one role.
+type CreateMembershipRequest struct {
+	Subject Principal               `json:"subject"`
+	Roles   []RoleAssignmentRequest `json:"roles"`
 }
 
-func roleBodies(roles []RoleAssignmentRequest) []map[string]any {
-	out := make([]map[string]any, 0, len(roles))
-	for _, r := range roles {
-		out = append(out, r.body())
-	}
-	return out
+// UpdateMembershipRequest replaces the whole set of roles a membership
+// holds.
+type UpdateMembershipRequest struct {
+	Roles []RoleAssignmentRequest `json:"roles"`
 }
 
 // PrivilegeRequest creates an additional privilege.
 type PrivilegeRequest struct {
-	Slug           string
-	Permissions    json.RawMessage
-	TemporaryRange string
-}
-
-func (r PrivilegeRequest) body() map[string]any {
-	body := map[string]any{"slug": r.Slug, "permissions": r.Permissions}
-	if r.TemporaryRange != "" {
-		body["temporaryRange"] = r.TemporaryRange
-	}
-	return body
+	Slug           string          `json:"slug"`
+	Permissions    json.RawMessage `json:"permissions"`
+	TemporaryRange string          `json:"temporaryRange,omitempty"`
 }
 
 // MembershipFilter narrows a project's member list. Type is "user",

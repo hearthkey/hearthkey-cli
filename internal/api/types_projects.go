@@ -39,91 +39,53 @@ type ProjectFilter struct {
 	Search string
 }
 
-// UpdateEnvironmentRequest is an environment update: a nil field leaves it alone.
-// RewriteRules only has an effect alongside Slug.
+// CreateEnvironmentRequest adds an environment to a project. Name is sent
+// only when it is set, so the server names the environment after its slug;
+// a nil Position appends it.
+type CreateEnvironmentRequest struct {
+	Slug     string `json:"slug"`
+	Name     string `json:"name,omitempty"`
+	Position *int   `json:"position,omitempty"`
+}
+
+// UpdateEnvironmentRequest is an environment update: a nil field leaves it
+// alone. RewriteRules only has an effect alongside Slug, and is only sent
+// with it.
 type UpdateEnvironmentRequest struct {
-	Name         *string
-	Slug         *string
-	Position     *int
-	RewriteRules bool
+	Name         *string `json:"name,omitempty"`
+	Slug         *string `json:"slug,omitempty"`
+	Position     *int    `json:"position,omitempty"`
+	RewriteRules bool    `json:"rewriteRules,omitempty"`
 }
 
-func (p UpdateEnvironmentRequest) body() map[string]any {
-	body := map[string]any{}
-	if p.Name != nil {
-		body["name"] = *p.Name
-	}
-	if p.Slug != nil {
-		body["slug"] = *p.Slug
-		if p.RewriteRules {
-			body["rewriteRules"] = true
-		}
-	}
-	if p.Position != nil {
-		body["position"] = *p.Position
-	}
-	return body
-}
-
-// CreateProjectRequest is what POST /projects accepts. Slug is optional: the server
-// derives it from Name when it is empty. Environments and EnvironmentsFrom
-// are mutually exclusive; with neither, the server's own defaults apply.
+// CreateProjectRequest is what POST /projects accepts. Slug is optional:
+// the server derives it from Name when it is empty. Environments and
+// EnvironmentsFrom are mutually exclusive, and only EnvironmentsFrom is sent
+// when both are set; with neither, the server's own defaults apply.
 type CreateProjectRequest struct {
-	Name             string
-	Slug             string
-	Description      string
-	Environments     []NewEnvironmentRequest
-	EnvironmentsFrom string
+	Name             string                  `json:"name"`
+	Slug             string                  `json:"slug,omitempty"`
+	Description      string                  `json:"description,omitempty"`
+	Environments     []NewEnvironmentRequest `json:"environments,omitempty"`
+	EnvironmentsFrom string                  `json:"environmentsFrom,omitempty"`
 }
 
 // NewEnvironmentRequest is one environment named in a CreateProjectRequest.
 type NewEnvironmentRequest struct {
-	Name string
-	Slug string
-}
-
-func (r CreateProjectRequest) body() map[string]any {
-	body := map[string]any{"name": r.Name}
-	if r.Slug != "" {
-		body["slug"] = r.Slug
-	}
-	if r.Description != "" {
-		body["description"] = r.Description
-	}
-	switch {
-	case r.EnvironmentsFrom != "":
-		body["environmentsFrom"] = r.EnvironmentsFrom
-	case r.Environments != nil:
-		envs := make([]map[string]string, 0, len(r.Environments))
-		for _, e := range r.Environments {
-			envs = append(envs, map[string]string{"name": e.Name, "slug": e.Slug})
-		}
-		body["environments"] = envs
-	}
-	return body
+	Name string `json:"name"`
+	Slug string `json:"slug"`
 }
 
 // UpdateProjectRequest is a project update: a nil field leaves it alone.
 type UpdateProjectRequest struct {
-	Name        *string
-	Slug        *string
-	Description *string
-	EnforceMFA  *bool
+	Name        *string `json:"name,omitempty"`
+	Slug        *string `json:"slug,omitempty"`
+	Description *string `json:"description,omitempty"`
+	EnforceMFA  *bool   `json:"enforceMfa,omitempty"`
 }
 
-func (p UpdateProjectRequest) body() map[string]any {
-	body := map[string]any{}
-	if p.Name != nil {
-		body["name"] = *p.Name
-	}
-	if p.Slug != nil {
-		body["slug"] = *p.Slug
-	}
-	if p.Description != nil {
-		body["description"] = *p.Description
-	}
-	if p.EnforceMFA != nil {
-		body["enforceMfa"] = *p.EnforceMFA
-	}
-	return body
+// RestoreProjectRequest brings a deleted project back onto a new slug, for
+// when the old one has been taken since.
+type RestoreProjectRequest struct {
+	Slug string `json:"slug"`
 }

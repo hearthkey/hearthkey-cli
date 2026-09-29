@@ -33,21 +33,21 @@ func (c *Client) ListRoles(ctx context.Context, project, search string, p Page) 
 // CreateRole creates a custom role.
 func (c *Client) CreateRole(ctx context.Context, project string, req RoleRequest) (Role, error) {
 	var role Role
-	err := c.do(ctx, http.MethodPost, projectRoute(project, "/roles"), req.body(), &role)
+	err := c.do(ctx, http.MethodPost, projectRoute(project, "/roles"), req, &role)
 	return role, err
 }
 
 // UpdateRole changes a custom role's name, slug, description or rules.
 func (c *Client) UpdateRole(ctx context.Context, project, slug string, req RoleRequest) (Role, error) {
 	var role Role
-	err := c.do(ctx, http.MethodPatch, projectRoute(project, "/roles/"+url.PathEscape(slug)), req.body(), &role)
+	err := c.do(ctx, http.MethodPatch, projectRoute(project, "/roles/"+url.PathEscape(slug)), req, &role)
 	return role, err
 }
 
 // SetRoleHidden hides or shows a built-in role in one project.
 func (c *Client) SetRoleHidden(ctx context.Context, project, slug string, hidden bool) (Role, error) {
 	var role Role
-	err := c.do(ctx, http.MethodPatch, projectRoute(project, "/roles/"+url.PathEscape(slug)), map[string]any{"hidden": hidden}, &role)
+	err := c.do(ctx, http.MethodPatch, projectRoute(project, "/roles/"+url.PathEscape(slug)), RoleRequest{Hidden: &hidden}, &role)
 	return role, err
 }
 

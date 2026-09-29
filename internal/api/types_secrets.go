@@ -69,24 +69,25 @@ type ExportedSecret struct {
 // alone, and the two flags are sent only when they are set, so a server
 // never sees a field the command did not ask for.
 type PutSecretRequest struct {
-	Value               string
-	Comment             *string
-	AcknowledgeWarnings bool
-	CreateFolders       bool
+	Value               string  `json:"value"`
+	Comment             *string `json:"comment,omitempty"`
+	AcknowledgeWarnings bool    `json:"acknowledgeWarnings,omitempty"`
+	CreateFolders       bool    `json:"createFolders,omitempty"`
 }
 
-func (r PutSecretRequest) body() map[string]any {
-	body := map[string]any{"value": r.Value}
-	if r.Comment != nil {
-		body["comment"] = *r.Comment
-	}
-	if r.AcknowledgeWarnings {
-		body["acknowledgeWarnings"] = true
-	}
-	if r.CreateFolders {
-		body["createFolders"] = true
-	}
-	return body
+// ExportSecretsRequest names the folders an export covers, and with
+// Recursive everything beneath them too. It pages on the query string, like
+// every other listing, never in the body.
+type ExportSecretsRequest struct {
+	Paths     []string `json:"paths"`
+	Recursive bool     `json:"recursive"`
+}
+
+// MoveSecretsRequest names the keys to move from one folder to another.
+type MoveSecretsRequest struct {
+	From string   `json:"from"`
+	To   string   `json:"to"`
+	Keys []string `json:"keys"`
 }
 
 // SecretFilter is what a secret listing covers: the secrets of the folder

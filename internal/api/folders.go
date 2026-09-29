@@ -34,16 +34,16 @@ func (c *Client) ListFolders(ctx context.Context, project string, f FolderFilter
 // already exist. A caller wanting mkdir -p behaviour creates each missing
 // level itself, from the root down.
 func (c *Client) CreateFolder(ctx context.Context, project, parentPath, name, description string) (Folder, error) {
-	body := map[string]any{"path": parentPath, "name": name, "description": description}
+	req := CreateFolderRequest{Path: parentPath, Name: name, Description: description}
 	var f Folder
-	err := c.do(ctx, http.MethodPost, projectRoute(project, "/folders"), body, &f)
+	err := c.do(ctx, http.MethodPost, projectRoute(project, "/folders"), req, &f)
 	return f, err
 }
 
 // UpdateFolder renames and/or moves a folder, addressed by id.
-func (c *Client) UpdateFolder(ctx context.Context, project, id string, patch UpdateFolderRequest) (Folder, error) {
+func (c *Client) UpdateFolder(ctx context.Context, project, id string, req UpdateFolderRequest) (Folder, error) {
 	var f Folder
-	err := c.do(ctx, http.MethodPatch, projectRoute(project, "/folders/"+url.PathEscape(id)), patch.body(), &f)
+	err := c.do(ctx, http.MethodPatch, projectRoute(project, "/folders/"+url.PathEscape(id)), req, &f)
 	return f, err
 }
 

@@ -41,3 +41,13 @@ type TOTPSetup struct {
 	Secret     string `json:"secret"`
 	OTPAuthURI string `json:"otpauthUri"`
 }
+
+// ConfirmTOTPRequest turns a new authenticator app on with a code from it.
+type ConfirmTOTPRequest struct {
+	Code string `json:"code"`
+}
+
+// RenamePasskeyRequest changes what a passkey is called.
+type RenamePasskeyRequest struct {
+	Name string `json:"name"`
+}

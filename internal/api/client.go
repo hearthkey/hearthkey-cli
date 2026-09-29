@@ -87,7 +87,7 @@ func (c *Client) Setup(ctx context.Context, req SetupRequest) (Session, error) {
 // step the account still owes.
 func (c *Client) Login(ctx context.Context, email, password string) (LoginResult, error) {
 	var r LoginResult
-	err := c.do(ctx, http.MethodPost, "/api/v1/auth/login", map[string]string{"email": email, "password": password}, &r)
+	err := c.do(ctx, http.MethodPost, "/api/v1/auth/login", LoginRequest{Email: email, Password: password}, &r)
 	return r, err
 }
 
@@ -106,8 +106,8 @@ func (c *Client) Me(ctx context.Context) (Me, error) {
 // ChangePassword replaces the caller's password, revoking every other
 // session; the route predates this design (D05) and is unchanged by it.
 func (c *Client) ChangePassword(ctx context.Context, currentPassword, newPassword string) error {
-	return c.do(ctx, http.MethodPut, "/api/v1/auth/password", map[string]string{
-		"currentPassword": currentPassword, "newPassword": newPassword,
+	return c.do(ctx, http.MethodPut, "/api/v1/auth/password", ChangePasswordRequest{
+		CurrentPassword: currentPassword, NewPassword: newPassword,
 	}, nil)
 }
 
@@ -118,17 +118,13 @@ const ErrStepUpRequired = "step_up_required"
 // StepUp satisfies a step-up challenge; the caller that hit 403
 // step_up_required retries its own request once afterward.
 func (c *Client) StepUp(ctx context.Context, req StepUpRequest) error {
-	body := map[string]string{"password": req.Password}
-	if req.Code != "" {
-		body["code"] = req.Code
-	}
-	return c.do(ctx, http.MethodPost, "/api/v1/auth/step-up", body, nil)
+	return c.do(ctx, http.MethodPost, "/api/v1/auth/step-up", req, nil)
 }
 
 // StartCLILogin opens a browser login the user approves in the web UI.
 func (c *Client) StartCLILogin(ctx context.Context, label string) (CLILoginStart, error) {
 	var s CLILoginStart
-	err := c.do(ctx, http.MethodPost, "/api/v1/auth/cli", map[string]string{"label": label}, &s)
+	err := c.do(ctx, http.MethodPost, "/api/v1/auth/cli", CLILoginRequest{Label: label}, &s)
 	return s, err
 }
 
@@ -136,7 +132,7 @@ func (c *Client) StartCLILogin(ctx context.Context, label string) (CLILoginStart
 // returns its token exactly once.
 func (c *Client) PollCLILogin(ctx context.Context, id, secret string) (CLILoginPoll, error) {
 	var p CLILoginPoll
-	err := c.do(ctx, http.MethodPost, "/api/v1/auth/cli/"+url.PathEscape(id)+"/poll", map[string]string{"secret": secret}, &p)
+	err := c.do(ctx, http.MethodPost, "/api/v1/auth/cli/"+url.PathEscape(id)+"/poll", CLILoginPollRequest{Secret: secret}, &p)
 	return p, err
 }
 
@@ -213,7 +209,7 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, bod
 // IdentityLogin exchanges a client id and secret for a one-hour token.
 func (c *Client) IdentityLogin(ctx context.Context, clientID, clientSecret string) (IdentityToken, error) {
 	var t IdentityToken
-	err := c.do(ctx, http.MethodPost, "/api/v1/auth/identity/login", map[string]string{"clientId": clientID, "clientSecret": clientSecret}, &t)
+	err := c.do(ctx, http.MethodPost, "/api/v1/auth/identity/login", IdentityLoginRequest{ClientID: clientID, ClientSecret: clientSecret}, &t)
 	return t, err
 }
 
@@ -237,14 +233,14 @@ func (c *Client) ListIdentities(ctx context.Context, search string, p Page) (Lis
 // one-time client secret.
 func (c *Client) CreateIdentity(ctx context.Context, name string) (IdentityCredentials, error) {
 	var res IdentityCredentials
-	err := c.do(ctx, http.MethodPost, "/api/v1/identities", map[string]any{"name": name}, &res)
+	err := c.do(ctx, http.MethodPost, "/api/v1/identities", IdentityRequest{Name: name}, &res)
 	return res, err
 }
 
 // UpdateIdentity renames an identity; its client id and secret stay the same.
 func (c *Client) UpdateIdentity(ctx context.Context, id, name string) (Identity, error) {
 	var res Identity
-	err := c.do(ctx, http.MethodPatch, "/api/v1/identities/"+url.PathEscape(id), map[string]any{"name": name}, &res)
+	err := c.do(ctx, http.MethodPatch, "/api/v1/identities/"+url.PathEscape(id), IdentityRequest{Name: name}, &res)
 	return res, err
 }
 

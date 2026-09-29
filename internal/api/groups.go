@@ -63,18 +63,9 @@ func (c *Client) ListGroupMembers(ctx context.Context, id, search string, p Page
 // only when non-empty, so a slug is derived from the name and a group starts
 // with no instance role by default.
 func (c *Client) CreateGroup(ctx context.Context, name, slug, description, instanceRole string) (Group, error) {
-	body := map[string]any{"name": name}
-	if slug != "" {
-		body["slug"] = slug
-	}
-	if description != "" {
-		body["description"] = description
-	}
-	if instanceRole != "" {
-		body["instanceRole"] = instanceRole
-	}
+	req := CreateGroupRequest{Name: name, Slug: slug, Description: description, InstanceRole: instanceRole}
 	var g Group
-	err := c.do(ctx, http.MethodPost, "/api/v1/groups", body, &g)
+	err := c.do(ctx, http.MethodPost, "/api/v1/groups", req, &g)
 	return g, err
 }
 
@@ -82,25 +73,16 @@ func (c *Client) CreateGroup(ctx context.Context, name, slug, description, insta
 // instanceRole follows the same rule as name and slug except that a pointer
 // to "" clears it (sends JSON null), since "" is never a valid instance role.
 func (c *Client) UpdateGroup(ctx context.Context, id string, name, slug, description, instanceRole *string) (Group, error) {
-	body := map[string]any{}
-	if name != nil {
-		body["name"] = *name
-	}
-	if slug != nil {
-		body["slug"] = *slug
-	}
-	if description != nil {
-		body["description"] = *description
-	}
+	req := UpdateGroupRequest{Name: name, Slug: slug, Description: description}
 	if instanceRole != nil {
+		role := instanceRole
 		if *instanceRole == "" {
-			body["instanceRole"] = nil
-		} else {
-			body["instanceRole"] = *instanceRole
+			role = nil
 		}
+		req.InstanceRole = &role
 	}
 	var g Group
-	err := c.do(ctx, http.MethodPatch, "/api/v1/groups/"+url.PathEscape(id), body, &g)
+	err := c.do(ctx, http.MethodPatch, "/api/v1/groups/"+url.PathEscape(id), req, &g)
 	return g, err
 }
 
@@ -112,7 +94,7 @@ func (c *Client) DeleteGroup(ctx context.Context, id string) error {
 // AddGroupMember adds a user or identity to a group.
 func (c *Client) AddGroupMember(ctx context.Context, id string, subject Principal) (GroupMember, error) {
 	var m GroupMember
-	err := c.do(ctx, http.MethodPost, "/api/v1/groups/"+url.PathEscape(id)+"/members", map[string]any{"subject": subject}, &m)
+	err := c.do(ctx, http.MethodPost, "/api/v1/groups/"+url.PathEscape(id)+"/members", GroupMemberRequest{Subject: subject}, &m)
 	return m, err
 }
 

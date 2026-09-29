@@ -52,27 +52,12 @@ func DecodeRules(doc json.RawMessage) ([]Rule, error) {
 }
 
 // RoleRequest creates or updates a role. A nil field is left alone by an
-// update and left to the server's default by a create.
+// update and left to the server's default by a create. Hidden is the one
+// field a built-in role accepts, and the one a custom role does not.
 type RoleRequest struct {
-	Slug        string
-	Name        *string
-	Description *string
-	Permissions json.RawMessage
-}
-
-func (r RoleRequest) body() map[string]any {
-	body := map[string]any{}
-	if r.Slug != "" {
-		body["slug"] = r.Slug
-	}
-	if r.Name != nil {
-		body["name"] = *r.Name
-	}
-	if r.Description != nil {
-		body["description"] = *r.Description
-	}
-	if r.Permissions != nil {
-		body["permissions"] = r.Permissions
-	}
-	return body
+	Slug        string          `json:"slug,omitempty"`
+	Name        *string         `json:"name,omitempty"`
+	Description *string         `json:"description,omitempty"`
+	Permissions json.RawMessage `json:"permissions,omitempty"`
+	Hidden      *bool           `json:"hidden,omitempty"`
 }

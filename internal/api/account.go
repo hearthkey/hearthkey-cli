@@ -18,7 +18,7 @@ func (c *Client) GetAccount(ctx context.Context) (Account, error) {
 // account.
 func (c *Client) UpdateAccount(ctx context.Context, u UpdateAccountRequest) (Account, error) {
 	var a Account
-	err := c.do(ctx, http.MethodPatch, "/api/v1/account", u.body(), &a)
+	err := c.do(ctx, http.MethodPatch, "/api/v1/account", u, &a)
 	return a, err
 }
 
@@ -48,7 +48,7 @@ func (c *Client) RequestEmailChange(ctx context.Context, newEmail, currentPasswo
 		PendingEmail PendingEmail `json:"pendingEmail"`
 	}
 	err := c.do(ctx, http.MethodPost, "/api/v1/account/email",
-		map[string]string{"newEmail": newEmail, "currentPassword": currentPassword}, &res)
+		EmailChangeRequest{NewEmail: newEmail, CurrentPassword: currentPassword}, &res)
 	return res.PendingEmail, err
 }
 

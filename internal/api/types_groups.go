@@ -44,3 +44,28 @@ type GroupMember struct {
 	Identity  *IdentityRef `json:"identity"`
 	CreatedAt time.Time    `json:"createdAt"`
 }
+
+// CreateGroupRequest creates a group. Slug, Description and InstanceRole are
+// sent only when set, so a slug is derived from the name and a group starts
+// with no instance role.
+type CreateGroupRequest struct {
+	Name         string `json:"name"`
+	Slug         string `json:"slug,omitempty"`
+	Description  string `json:"description,omitempty"`
+	InstanceRole string `json:"instanceRole,omitempty"`
+}
+
+// UpdateGroupRequest patches a group: a nil field leaves it alone.
+// InstanceRole points at the new role, or at a nil one to take the role
+// away, which is sent as JSON null.
+type UpdateGroupRequest struct {
+	Name         *string  `json:"name,omitempty"`
+	Slug         *string  `json:"slug,omitempty"`
+	Description  *string  `json:"description,omitempty"`
+	InstanceRole **string `json:"instanceRole,omitempty"`
+}
+
+// GroupMemberRequest adds a user or identity to a group.
+type GroupMemberRequest struct {
+	Subject Principal `json:"subject"`
+}

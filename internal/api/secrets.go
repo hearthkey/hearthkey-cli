@@ -107,7 +107,7 @@ func (c *Client) GetSecret(ctx context.Context, s Scope, a Address, version int)
 
 // PutSecret creates or updates a secret, reporting whether it was created.
 func (c *Client) PutSecret(ctx context.Context, s Scope, a Address, req PutSecretRequest) (write SecretWrite, created bool, err error) {
-	status, err := c.doStatus(ctx, http.MethodPut, s.path("/secrets"+a.urlPath()), req.body(), &write)
+	status, err := c.doStatus(ctx, http.MethodPut, s.path("/secrets"+a.urlPath()), req, &write)
 	return write, status == http.StatusCreated, err
 }
 
@@ -136,8 +136,8 @@ func (c *Client) ExportSecrets(ctx context.Context, s Scope, paths []string, rec
 			Secrets []ExportedSecret `json:"secrets"`
 			PageInfo
 		}
-		body := map[string]any{"paths": paths, "recursive": recursive}
-		err := c.do(ctx, http.MethodPost, s.path("/secrets:export?"+q.Encode()), body, &page)
+		req := ExportSecretsRequest{Paths: paths, Recursive: recursive}
+		err := c.do(ctx, http.MethodPost, s.path("/secrets:export?"+q.Encode()), req, &page)
 		return page.Secrets, page.PageInfo, err
 	})
 	return list.Items, err
@@ -150,8 +150,8 @@ func (c *Client) MoveSecrets(ctx context.Context, s Scope, from, to string, keys
 	var res struct {
 		Moved int `json:"moved"`
 	}
-	body := map[string]any{"from": from, "to": to, "keys": keys}
-	err = c.do(ctx, http.MethodPost, s.path("/secrets:move"), body, &res)
+	req := MoveSecretsRequest{From: from, To: to, Keys: keys}
+	err = c.do(ctx, http.MethodPost, s.path("/secrets:move"), req, &res)
 	return res.Moved, err
 }
 

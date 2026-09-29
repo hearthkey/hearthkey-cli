@@ -17,7 +17,7 @@ const ErrMFARequired = "mfa_required"
 func (c *Client) FinishLoginTOTP(ctx context.Context, mfaToken, code string) (Session, error) {
 	var s Session
 	err := c.do(ctx, http.MethodPost, "/api/v1/auth/mfa/totp",
-		map[string]string{"mfaToken": mfaToken, "code": code}, &s)
+		SecondStepRequest{MFAToken: mfaToken, Code: code}, &s)
 	return s, err
 }
 
@@ -26,7 +26,7 @@ func (c *Client) FinishLoginTOTP(ctx context.Context, mfaToken, code string) (Se
 func (c *Client) FinishLoginRecovery(ctx context.Context, mfaToken, code string) (RecoverySession, error) {
 	var s RecoverySession
 	err := c.do(ctx, http.MethodPost, "/api/v1/auth/mfa/recovery",
-		map[string]string{"mfaToken": mfaToken, "code": code}, &s)
+		SecondStepRequest{MFAToken: mfaToken, Code: code}, &s)
 	return s, err
 }
 
@@ -52,7 +52,7 @@ func (c *Client) ConfirmTOTP(ctx context.Context, code string) ([]string, error)
 	var res struct {
 		RecoveryCodes []string `json:"recoveryCodes"`
 	}
-	err := c.do(ctx, http.MethodPost, "/api/v1/account/mfa/totp:confirm", map[string]string{"code": code}, &res)
+	err := c.do(ctx, http.MethodPost, "/api/v1/account/mfa/totp:confirm", ConfirmTOTPRequest{Code: code}, &res)
 	return res.RecoveryCodes, err
 }
 
@@ -87,7 +87,7 @@ func (c *Client) ListPasskeys(ctx context.Context) ([]Passkey, error) {
 // RenamePasskey changes what a passkey is called.
 func (c *Client) RenamePasskey(ctx context.Context, id, name string) (Passkey, error) {
 	var p Passkey
-	err := c.do(ctx, http.MethodPatch, "/api/v1/account/passkeys/"+url.PathEscape(id), map[string]string{"name": name}, &p)
+	err := c.do(ctx, http.MethodPatch, "/api/v1/account/passkeys/"+url.PathEscape(id), RenamePasskeyRequest{Name: name}, &p)
 	return p, err
 }
 

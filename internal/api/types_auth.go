@@ -107,8 +107,39 @@ func (r LoginResult) Offers(method string) bool {
 // StepUpRequest answers a step_up_required challenge: a password, and a
 // code from an authenticator app when the challenge's params ask for one.
 type StepUpRequest struct {
-	Password string
-	Code     string
+	Password string `json:"password"`
+	Code     string `json:"code,omitempty"`
+}
+
+// LoginRequest is the password step of a login.
+type LoginRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+// SecondStepRequest finishes a login that needs a second step: the token
+// the password step handed out, and a code from the authenticator app or a
+// recovery code.
+type SecondStepRequest struct {
+	MFAToken string `json:"mfaToken"`
+	Code     string `json:"code"`
+}
+
+// ChangePasswordRequest replaces the caller's password.
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"currentPassword"`
+	NewPassword     string `json:"newPassword"`
+}
+
+// CLILoginRequest starts a browser login; Label says what is asking, for the
+// person approving it.
+type CLILoginRequest struct {
+	Label string `json:"label"`
+}
+
+// CLILoginPollRequest proves a poll comes from whoever started the login.
+type CLILoginPollRequest struct {
+	Secret string `json:"secret"`
 }
 
 // CLILoginStart is the server's response to starting a browser login. The

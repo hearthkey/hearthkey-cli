@@ -68,6 +68,12 @@ type InviteResult struct {
 	LinkResult
 }
 
+// SendMailRequest reissues a one-time link, and says whether to mail it
+// as well as return it.
+type SendMailRequest struct {
+	SendMail bool `json:"sendMail"`
+}
+
 // UpdateUserRequest is a PATCH /users/{id}; a nil field is left alone.
 type UpdateUserRequest struct {
 	InstanceRole *string `json:"instanceRole,omitempty"`

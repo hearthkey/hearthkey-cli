@@ -32,24 +32,17 @@ type FolderFilter struct {
 	Search    string
 }
 
-// UpdateFolderRequest is a folder update, a rename and/or a move: a nil field
-// leaves it alone.
-type UpdateFolderRequest struct {
-	Name        *string
-	Description *string
-	ParentPath  *string
+// CreateFolderRequest creates one folder directly inside Path.
+type CreateFolderRequest struct {
+	Path        string `json:"path"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
 }
 
-func (p UpdateFolderRequest) body() map[string]any {
-	body := map[string]any{}
-	if p.Name != nil {
-		body["name"] = *p.Name
-	}
-	if p.Description != nil {
-		body["description"] = *p.Description
-	}
-	if p.ParentPath != nil {
-		body["parentPath"] = *p.ParentPath
-	}
-	return body
+// UpdateFolderRequest is a folder update, a rename and/or a move: a nil
+// field leaves it alone.
+type UpdateFolderRequest struct {
+	Name        *string `json:"name,omitempty"`
+	Description *string `json:"description,omitempty"`
+	ParentPath  *string `json:"parentPath,omitempty"`
 }

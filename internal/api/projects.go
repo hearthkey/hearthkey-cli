@@ -34,22 +34,19 @@ func (c *Client) ListProjects(ctx context.Context, f ProjectFilter, p Page) (Lis
 // CreateEnvironment adds an environment to project; position is nil to
 // append it.
 func (c *Client) CreateEnvironment(ctx context.Context, project, slug, name string, position *int) (Environment, error) {
-	body := map[string]any{"slug": slug}
-	if name != "" {
-		body["name"] = name
-	}
-	if position != nil {
-		body["position"] = *position
-	}
+	req := CreateEnvironmentRequest{Slug: slug, Name: name, Position: position}
 	var e Environment
-	err := c.do(ctx, http.MethodPost, projectRoute(project, "/environments"), body, &e)
+	err := c.do(ctx, http.MethodPost, projectRoute(project, "/environments"), req, &e)
 	return e, err
 }
 
 // UpdateEnvironment changes any of an environment's name, slug or position.
-func (c *Client) UpdateEnvironment(ctx context.Context, project, env string, patch UpdateEnvironmentRequest) (Environment, error) {
+func (c *Client) UpdateEnvironment(ctx context.Context, project, env string, req UpdateEnvironmentRequest) (Environment, error) {
+	if req.Slug == nil {
+		req.RewriteRules = false
+	}
 	var e Environment
-	err := c.do(ctx, http.MethodPatch, projectRoute(project, "/environments/"+url.PathEscape(env)), patch.body(), &e)
+	err := c.do(ctx, http.MethodPatch, projectRoute(project, "/environments/"+url.PathEscape(env)), req, &e)
 	return e, err
 }
 
@@ -61,8 +58,11 @@ func (c *Client) DeleteEnvironment(ctx context.Context, project, env, confirm st
 
 // CreateProject creates a project, needing the instance permission to do so.
 func (c *Client) CreateProject(ctx context.Context, req CreateProjectRequest) (Project, error) {
+	if req.EnvironmentsFrom != "" {
+		req.Environments = nil
+	}
 	var p Project
-	err := c.do(ctx, http.MethodPost, "/api/v1/projects", req.body(), &p)
+	err := c.do(ctx, http.MethodPost, "/api/v1/projects", req, &p)
 	return p, err
 }
 
@@ -79,9 +79,9 @@ const ErrMFARequiredForProject = "mfa_required_for_project"
 
 // UpdateProject changes any of a project's name, slug, description or
 // enforceMfa.
-func (c *Client) UpdateProject(ctx context.Context, project string, patch UpdateProjectRequest) (Project, error) {
+func (c *Client) UpdateProject(ctx context.Context, project string, req UpdateProjectRequest) (Project, error) {
 	var p Project
-	err := c.do(ctx, http.MethodPatch, projectRoute(project, ""), patch.body(), &p)
+	err := c.do(ctx, http.MethodPatch, projectRoute(project, ""), req, &p)
 	return p, err
 }
 
@@ -107,11 +107,11 @@ func (c *Client) LeaveProject(ctx context.Context, project string) error {
 }
 
 // RestoreProject undeletes a project, optionally onto a new slug when the
-// old one has been taken since.
+// old one has been taken since; without one the request has no body.
 func (c *Client) RestoreProject(ctx context.Context, project, newSlug string) (Project, error) {
 	var in any
 	if newSlug != "" {
-		in = map[string]string{"slug": newSlug}
+		in = RestoreProjectRequest{Slug: newSlug}
 	}
 	var p Project
 	err := c.do(ctx, http.MethodPost, projectRoute(project, ":restore"), in, &p)

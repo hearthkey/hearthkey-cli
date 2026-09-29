@@ -31,3 +31,16 @@ type IdentityToken struct {
 	AccessTokenMaxTTL int    `json:"accessTokenMaxTTL"`
 	TokenType         string `json:"tokenType"`
 }
+
+// IdentityLoginRequest is an identity's client id and secret, exchanged for
+// a token.
+type IdentityLoginRequest struct {
+	ClientID     string `json:"clientId"`
+	ClientSecret string `json:"clientSecret"`
+}
+
+// IdentityRequest creates or renames an identity; the name is all either
+// takes.
+type IdentityRequest struct {
+	Name string `json:"name"`
+}
