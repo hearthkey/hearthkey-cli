@@ -36,8 +36,8 @@ type SecretValue struct {
 // at warn level, and any folders created on the way.
 type SecretWrite struct {
 	Secret
-	Warnings       []Warning `json:"warnings,omitempty"`
-	CreatedFolders []string  `json:"createdFolders,omitempty"`
+	Warnings       []ErrorBody `json:"warnings,omitempty"`
+	CreatedFolders []string    `json:"createdFolders,omitempty"`
 }
 
 // SecretVersion is one history entry.
@@ -127,9 +127,9 @@ type OverviewKey struct {
 
 // Overview is one folder's secrets:overview, across every environment of
 // the project, without fetching a value. Its rows are the folders, then the
-// keys; FolderCount, KeyCount and TotalCount count them across every page,
-// NextCursor is where the rows a Page left out start, and Offset and
-// PrevCursor place the rows the way List's do.
+// keys; FolderCount and KeyCount count them across every page, and
+// PageInfo places them the way any list response does, their sum as its
+// totalCount.
 type Overview struct {
 	Path         string                `json:"path"`
 	Environments []OverviewEnvironment `json:"environments"`
@@ -137,8 +137,5 @@ type Overview struct {
 	Keys         []OverviewKey         `json:"keys"`
 	FolderCount  *int                  `json:"folderCount"`
 	KeyCount     *int                  `json:"keyCount"`
-	TotalCount   int                   `json:"totalCount"`
-	NextCursor   string                `json:"nextCursor"`
-	Offset       int                   `json:"offset"`
-	PrevCursor   string                `json:"prevCursor"`
+	PageInfo
 }

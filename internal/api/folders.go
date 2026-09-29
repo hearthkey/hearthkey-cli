@@ -15,7 +15,7 @@ const ErrFolderNotEmpty = "folder_not_empty"
 // folder calls take a project rather than a Scope: the tree is the
 // project's, and none of its routes names an environment.
 func (c *Client) ListFolders(ctx context.Context, project string, f FoldersQuery, p Page) (List[Folder], error) {
-	return pages(p, func(q url.Values) ([]Folder, listPage, error) {
+	return pages(p, func(q url.Values) ([]Folder, PageInfo, error) {
 		q.Set("path", f.Path)
 		q.Set("recursive", strconv.FormatBool(f.Recursive))
 		if f.Search != "" {
@@ -23,10 +23,10 @@ func (c *Client) ListFolders(ctx context.Context, project string, f FoldersQuery
 		}
 		var page struct {
 			Folders []Folder `json:"folders"`
-			listPage
+			PageInfo
 		}
 		err := c.do(ctx, http.MethodGet, projectRoute(project, "/folders?"+q.Encode()), nil, &page)
-		return page.Folders, page.listPage, err
+		return page.Folders, page.PageInfo, err
 	})
 }
 

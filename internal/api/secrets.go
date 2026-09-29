@@ -79,7 +79,7 @@ const (
 // ListSecrets lists the part of one environment's secrets that f and p
 // select, without values.
 func (c *Client) ListSecrets(ctx context.Context, s Scope, f SecretsQuery, p Page) (List[Secret], error) {
-	return pages(p, func(q url.Values) ([]Secret, listPage, error) {
+	return pages(p, func(q url.Values) ([]Secret, PageInfo, error) {
 		q.Set("path", f.Path)
 		q.Set("recursive", strconv.FormatBool(f.Recursive))
 		if f.Search != "" {
@@ -87,10 +87,10 @@ func (c *Client) ListSecrets(ctx context.Context, s Scope, f SecretsQuery, p Pag
 		}
 		var page struct {
 			Secrets []Secret `json:"secrets"`
-			listPage
+			PageInfo
 		}
 		err := c.do(ctx, http.MethodGet, s.path("/secrets?"+q.Encode()), nil, &page)
-		return page.Secrets, page.listPage, err
+		return page.Secrets, page.PageInfo, err
 	})
 }
 
@@ -131,14 +131,14 @@ func (c *Client) ExportSecrets(ctx context.Context, s Scope, paths []string, rec
 	if paths == nil {
 		paths = []string{}
 	}
-	list, err := pages(Page{}, func(q url.Values) ([]ExportedSecret, listPage, error) {
+	list, err := pages(Page{}, func(q url.Values) ([]ExportedSecret, PageInfo, error) {
 		var page struct {
 			Secrets []ExportedSecret `json:"secrets"`
-			listPage
+			PageInfo
 		}
 		body := map[string]any{"paths": paths, "recursive": recursive}
 		err := c.do(ctx, http.MethodPost, s.path("/secrets:export?"+q.Encode()), body, &page)
-		return page.Secrets, page.listPage, err
+		return page.Secrets, page.PageInfo, err
 	})
 	return list.Items, err
 }
@@ -169,13 +169,13 @@ type overviewRow struct {
 // Scope, as the folder calls do.
 func (c *Client) SecretsOverview(ctx context.Context, project, path string, p Page) (Overview, error) {
 	var ov Overview
-	list, err := pages(p, func(q url.Values) ([]overviewRow, listPage, error) {
+	list, err := pages(p, func(q url.Values) ([]overviewRow, PageInfo, error) {
 		if path != "" {
 			q.Set("path", path)
 		}
 		var page Overview
 		if err := c.do(ctx, http.MethodGet, projectRoute(project, "/secrets:overview?"+q.Encode()), nil, &page); err != nil {
-			return nil, listPage{}, err
+			return nil, PageInfo{}, err
 		}
 		ov.Path, ov.Environments = page.Path, page.Environments
 		if page.FolderCount != nil {
@@ -191,7 +191,7 @@ func (c *Client) SecretsOverview(ctx context.Context, project, path string, p Pa
 		for i := range page.Keys {
 			rows = append(rows, overviewRow{key: &page.Keys[i]})
 		}
-		return rows, listPage{NextCursor: page.NextCursor, TotalCount: page.TotalCount, Offset: page.Offset, PrevCursor: &page.PrevCursor}, nil
+		return rows, page.PageInfo, nil
 	})
 	if err != nil {
 		return Overview{}, err
@@ -204,7 +204,7 @@ func (c *Client) SecretsOverview(ctx context.Context, project, path string, p Pa
 			ov.Keys = append(ov.Keys, *row.key)
 		}
 	}
-	ov.TotalCount, ov.NextCursor = list.TotalCount, list.NextCursor
-	ov.Offset, ov.PrevCursor = list.Offset, list.PrevCursor
+	ov.PageInfo = PageInfo{NextCursor: orNull(list.NextCursor), PrevCursor: orNull(list.PrevCursor),
+		TotalCount: list.TotalCount, Offset: list.Offset}
 	return ov, nil
 }

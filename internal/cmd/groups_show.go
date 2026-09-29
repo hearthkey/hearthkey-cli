@@ -45,16 +45,11 @@ func newGroupsShowCmd(g *globals) *cobra.Command {
 			if g.json() {
 				// The group itself, with its members' envelope beside its
 				// own fields.
-				env := end.envelope(members)
 				return ui.JSON(out, struct {
 					api.GroupDetail
-					Members    []api.GroupMember `json:"members"`
-					NextCursor any               `json:"nextCursor"`
-					TotalCount int               `json:"totalCount"`
-					Offset     int               `json:"offset"`
-					PrevCursor any               `json:"prevCursor"`
-				}{GroupDetail: detail, Members: members, NextCursor: env["nextCursor"], TotalCount: end.total,
-					Offset: end.offset, PrevCursor: env["prevCursor"]})
+					Members []api.GroupMember `json:"members"`
+					api.PageInfo
+				}{GroupDetail: detail, Members: members, PageInfo: end.pageInfo()})
 			}
 			_, _ = fmt.Fprintln(out, ui.Title.Render(ui.Clean(detail.Name))+" "+ui.Muted.Render(detail.Slug))
 			_, _ = fmt.Fprint(out, ui.KeyValues([][2]string{

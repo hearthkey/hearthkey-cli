@@ -9,7 +9,7 @@ import (
 // ListMemberships returns the part of a project's members that f and p
 // select.
 func (c *Client) ListMemberships(ctx context.Context, project string, f MembershipsFilter, p Page) (List[Membership], error) {
-	return pages(p, func(q url.Values) ([]Membership, listPage, error) {
+	return pages(p, func(q url.Values) ([]Membership, PageInfo, error) {
 		if f.Type != "" {
 			q.Set("type", f.Type)
 		}
@@ -21,10 +21,10 @@ func (c *Client) ListMemberships(ctx context.Context, project string, f Membersh
 		}
 		var page struct {
 			Memberships []Membership `json:"memberships"`
-			listPage
+			PageInfo
 		}
 		err := c.do(ctx, http.MethodGet, projectRoute(project, "/memberships?"+q.Encode()), nil, &page)
-		return page.Memberships, page.listPage, err
+		return page.Memberships, page.PageInfo, err
 	})
 }
 
@@ -52,14 +52,14 @@ func (c *Client) DeleteMembership(ctx context.Context, project, id string) error
 // ListPrivileges returns the part of one membership's additional
 // privileges that p selects.
 func (c *Client) ListPrivileges(ctx context.Context, project, membership string, p Page) (List[Privilege], error) {
-	return pages(p, func(q url.Values) ([]Privilege, listPage, error) {
+	return pages(p, func(q url.Values) ([]Privilege, PageInfo, error) {
 		var page struct {
 			Privileges []Privilege `json:"privileges"`
-			listPage
+			PageInfo
 		}
 		path := projectRoute(project, "/memberships/"+url.PathEscape(membership)+"/privileges?"+q.Encode())
 		err := c.do(ctx, http.MethodGet, path, nil, &page)
-		return page.Privileges, page.listPage, err
+		return page.Privileges, page.PageInfo, err
 	})
 }
 

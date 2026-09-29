@@ -78,19 +78,27 @@ func wholeList(plural string, n int) listEnd {
 	return listEnd{plural: plural, shown: n, total: n}
 }
 
-// envelope is what every list command prints for -o json: the rows under
-// their plural, the cursor the rest start at (null when there are none),
-// how many rows there are in all, how many come before these, and the
-// cursor of the page before these (null when there is none).
-func (e listEnd) envelope(rows any) map[string]any {
-	out := map[string]any{e.plural: rows, "nextCursor": nil, "totalCount": e.total, "offset": e.offset, "prevCursor": nil}
+// pageInfo is where the rows sit, in the shape a list response gives it:
+// the cursor the rest start at and the cursor of the page before these
+// (each null when there is none), how many rows there are in all, and how
+// many come before these.
+func (e listEnd) pageInfo() api.PageInfo {
+	info := api.PageInfo{TotalCount: e.total, Offset: e.offset}
 	if e.next != "" {
-		out["nextCursor"] = e.next
+		info.NextCursor = &e.next
 	}
 	if e.prev != "" {
-		out["prevCursor"] = e.prev
+		info.PrevCursor = &e.prev
 	}
-	return out
+	return info
+}
+
+// envelope is what every list command prints for -o json: the rows under
+// their plural, beside pageInfo's fields.
+func (e listEnd) envelope(rows any) map[string]any {
+	info := e.pageInfo()
+	return map[string]any{e.plural: rows, "nextCursor": info.NextCursor, "totalCount": info.TotalCount,
+		"offset": info.Offset, "prevCursor": info.PrevCursor}
 }
 
 // hint tells a person reading text output which rows these are and the

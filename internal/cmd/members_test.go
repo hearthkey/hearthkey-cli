@@ -48,8 +48,8 @@ func TestMembersList(t *testing.T) {
 }
 
 // TestMembersListInvitedUser is C13's NAME column for a user who has not
-// accepted their invitation yet: PersonRef carries no email to show
-// instead, so a blank name says "invited" rather than nothing.
+// accepted their invitation yet: the table shows names, not emails, so a
+// blank name says "invited" rather than nothing.
 func TestMembersListInvitedUser(t *testing.T) {
 	srv, state := rbacServer(t)
 	inProject(t, srv)

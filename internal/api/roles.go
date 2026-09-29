@@ -17,16 +17,16 @@ const (
 // contains search that p selects: the built-ins first, in their fixed order,
 // then the custom roles by slug.
 func (c *Client) ListRoles(ctx context.Context, project, search string, p Page) (List[Role], error) {
-	return pages(p, func(q url.Values) ([]Role, listPage, error) {
+	return pages(p, func(q url.Values) ([]Role, PageInfo, error) {
 		if search != "" {
 			q.Set("search", search)
 		}
 		var page struct {
 			Roles []Role `json:"roles"`
-			listPage
+			PageInfo
 		}
 		err := c.do(ctx, http.MethodGet, projectRoute(project, "/roles?"+q.Encode()), nil, &page)
-		return page.Roles, page.listPage, err
+		return page.Roles, page.PageInfo, err
 	})
 }
 

@@ -48,7 +48,7 @@ func (c *Client) DeleteUser(ctx context.Context, id, confirmEmail string) error 
 
 // ListUsers returns the part of the users that f and p select.
 func (c *Client) ListUsers(ctx context.Context, f ListUsersFilter, p Page) (List[AdminUser], error) {
-	return pages(p, func(q url.Values) ([]AdminUser, listPage, error) {
+	return pages(p, func(q url.Values) ([]AdminUser, PageInfo, error) {
 		if f.Status != "" {
 			q.Set("status", f.Status)
 		}
@@ -60,10 +60,10 @@ func (c *Client) ListUsers(ctx context.Context, f ListUsersFilter, p Page) (List
 		}
 		var page struct {
 			Users []AdminUser `json:"users"`
-			listPage
+			PageInfo
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/users?"+q.Encode(), nil, &page)
-		return page.Users, page.listPage, err
+		return page.Users, page.PageInfo, err
 	})
 }
 
@@ -89,9 +89,9 @@ func (c *Client) SearchUsersByEmail(ctx context.Context, email string) (AdminUse
 
 // SearchDirectory finds users by name or email, at most ten, through the
 // directory route: what a project admin who administers no user can ask.
-func (c *Client) SearchDirectory(ctx context.Context, query string) ([]DirectoryUser, error) {
+func (c *Client) SearchDirectory(ctx context.Context, query string) ([]PersonRef, error) {
 	var res struct {
-		Users []DirectoryUser `json:"users"`
+		Users []PersonRef `json:"users"`
 	}
 	q := url.Values{"query": {query}}
 	err := c.do(ctx, http.MethodGet, "/api/v1/directory/users?"+q.Encode(), nil, &res)

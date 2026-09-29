@@ -8,16 +8,11 @@ import (
 // RoleAssignment is one role a membership holds. Role is a built-in slug or
 // "custom", and a custom role names itself in CustomRoleSlug.
 type RoleAssignment struct {
-	ID                       string     `json:"id"`
-	Role                     string     `json:"role"`
-	CustomRoleID             string     `json:"customRoleId"`
-	CustomRoleSlug           string     `json:"customRoleSlug"`
-	IsTemporary              bool       `json:"isTemporary"`
-	TemporaryMode            string     `json:"temporaryMode"`
-	TemporaryRange           string     `json:"temporaryRange"`
-	TemporaryAccessStartTime *time.Time `json:"temporaryAccessStartTime"`
-	TemporaryAccessEndTime   *time.Time `json:"temporaryAccessEndTime"`
-	Expired                  bool       `json:"expired"`
+	ID             string `json:"id"`
+	Role           string `json:"role"`
+	CustomRoleID   string `json:"customRoleId"`
+	CustomRoleSlug string `json:"customRoleSlug"`
+	TemporaryWindow
 }
 
 // Slug names the role a person would type: the built-in slug, or the custom
@@ -46,7 +41,7 @@ type Membership struct {
 	// Exactly one of these three describes the subject.
 	User           *PersonRef       `json:"user"`
 	Identity       *IdentityRef     `json:"identity"`
-	Group          *GroupRef        `json:"group"`
+	Group          *GroupSubject    `json:"group"`
 	Roles          []RoleAssignment `json:"roles"`
 	PrivilegeCount int              `json:"privilegeCount"`
 	ViaGroups      []ViaGroup       `json:"viaGroups"`
@@ -70,15 +65,10 @@ func (m Membership) Name() string {
 // Privilege is an additional privilege on one membership: rules that belong
 // to this member rather than to a role.
 type Privilege struct {
-	ID                       string          `json:"id"`
-	Slug                     string          `json:"slug"`
-	Permissions              json.RawMessage `json:"permissions"`
-	IsTemporary              bool            `json:"isTemporary"`
-	TemporaryMode            string          `json:"temporaryMode"`
-	TemporaryRange           string          `json:"temporaryRange"`
-	TemporaryAccessStartTime *time.Time      `json:"temporaryAccessStartTime"`
-	TemporaryAccessEndTime   *time.Time      `json:"temporaryAccessEndTime"`
-	Expired                  bool            `json:"expired"`
+	ID          string          `json:"id"`
+	Slug        string          `json:"slug"`
+	Permissions json.RawMessage `json:"permissions"`
+	TemporaryWindow
 }
 
 // Rules decodes the privilege's permissions document.

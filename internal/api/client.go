@@ -42,13 +42,14 @@ type Error struct {
 }
 
 // Warnings returns the findings a key_acknowledgement_required error asks
-// the caller to acknowledge, or nil for any other error.
-func (e *Error) Warnings() []Warning {
+// the caller to acknowledge, or nil for any other error. Each is an error
+// body of its own.
+func (e *Error) Warnings() []ErrorBody {
 	raw, _ := e.Params["warnings"].([]any)
-	var out []Warning
+	var out []ErrorBody
 	for _, r := range raw {
 		m, _ := r.(map[string]any)
-		w := Warning{}
+		w := ErrorBody{}
 		w.Code, _ = m["code"].(string)
 		w.Message, _ = m["message"].(string)
 		w.Params, _ = m["params"].(map[string]any)
@@ -194,13 +195,7 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, bod
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		apiErr := &Error{Status: res.StatusCode, Message: http.StatusText(res.StatusCode)}
-		var envelope struct {
-			Error struct {
-				Code    string         `json:"code"`
-				Message string         `json:"message"`
-				Params  map[string]any `json:"params"`
-			} `json:"error"`
-		}
+		var envelope ErrorResponse
 		if json.Unmarshal(raw, &envelope) == nil && envelope.Error.Message != "" {
 			apiErr.Code, apiErr.Message, apiErr.Params = envelope.Error.Code, envelope.Error.Message, envelope.Error.Params
 		}
@@ -225,16 +220,16 @@ func (c *Client) IdentityLogin(ctx context.Context, clientID, clientSecret strin
 // ListIdentities returns the part of the identities whose name contains
 // search that p selects, in name order.
 func (c *Client) ListIdentities(ctx context.Context, search string, p Page) (List[Identity], error) {
-	return pages(p, func(q url.Values) ([]Identity, listPage, error) {
+	return pages(p, func(q url.Values) ([]Identity, PageInfo, error) {
 		if search != "" {
 			q.Set("search", search)
 		}
 		var page struct {
 			Identities []Identity `json:"identities"`
-			listPage
+			PageInfo
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/identities?"+q.Encode(), nil, &page)
-		return page.Identities, page.listPage, err
+		return page.Identities, page.PageInfo, err
 	})
 }
 

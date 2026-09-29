@@ -144,7 +144,7 @@ func findGroup(ctx context.Context, client *api.Client, project, slug string) (a
 	if err == nil {
 		for _, m := range members.Items {
 			if m.Group != nil && m.Group.Slug == slug {
-				return *m.Group, nil
+				return m.Group.GroupRef, nil
 			}
 		}
 	}

@@ -15,7 +15,7 @@ func projectRoute(project, suffix string) string {
 
 // ListProjects returns the part of the caller's projects that p selects.
 func (c *Client) ListProjects(ctx context.Context, f ProjectsFilter, p Page) (List[Project], error) {
-	return pages(p, func(q url.Values) ([]Project, listPage, error) {
+	return pages(p, func(q url.Values) ([]Project, PageInfo, error) {
 		if f.All {
 			q.Set("all", "true")
 		}
@@ -24,10 +24,10 @@ func (c *Client) ListProjects(ctx context.Context, f ProjectsFilter, p Page) (Li
 		}
 		var page struct {
 			Projects []Project `json:"projects"`
-			listPage
+			PageInfo
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/projects?"+q.Encode(), nil, &page)
-		return page.Projects, page.listPage, err
+		return page.Projects, page.PageInfo, err
 	})
 }
 

@@ -4,41 +4,6 @@ import (
 	"time"
 )
 
-// AccountUser is the "user" field of GET /account: the full record shape
-// (P2 §3), including fields only an admin or the account's owner sees.
-// It is distinct from User, the smaller shape a login or setup returns.
-type AccountUser struct {
-	ID                string         `json:"id"`
-	Email             string         `json:"email"`
-	FirstName         string         `json:"firstName"`
-	LastName          string         `json:"lastName"`
-	DisplayName       string         `json:"displayName"`
-	Name              string         `json:"name"`
-	PhotoURL          string         `json:"photoUrl"`
-	Status            string         `json:"status"`
-	InstanceRole      string         `json:"instanceRole"`
-	CanCreateProjects bool           `json:"canCreateProjects"`
-	MFA               AccountMFA     `json:"mfa"`
-	Groups            []AccountGroup `json:"groups"`
-	InviteExpiresAt   *time.Time     `json:"inviteExpiresAt"`
-	LastLoginAt       *time.Time     `json:"lastLoginAt"`
-	CreatedAt         time.Time      `json:"createdAt"`
-	UpdatedAt         time.Time      `json:"updatedAt"`
-}
-
-// AccountMFA summarises two-step verification on a user.
-type AccountMFA struct {
-	TOTP     bool `json:"totp"`
-	Passkeys int  `json:"passkeys"`
-}
-
-// AccountGroup is one group a user or a project lists, by slug.
-type AccountGroup struct {
-	ID   string `json:"id"`
-	Slug string `json:"slug"`
-	Name string `json:"name"`
-}
-
 // PendingEmail is an email change awaiting confirmation at the new address.
 type PendingEmail struct {
 	Email     string    `json:"email"`
@@ -64,11 +29,11 @@ type AccountProject struct {
 
 // Account is GET /account: the caller's own record.
 type Account struct {
-	User              AccountUser      `json:"user"`
+	User              AdminUser        `json:"user"`
 	Locale            string           `json:"locale"`
 	PendingEmail      *PendingEmail    `json:"pendingEmail"`
 	PasswordChangedAt time.Time        `json:"passwordChangedAt"`
-	Groups            []AccountGroup   `json:"groups"`
+	Groups            []GroupRef       `json:"groups"`
 	Projects          []AccountProject `json:"projects"`
 }
 

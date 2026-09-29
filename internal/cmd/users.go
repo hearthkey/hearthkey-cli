@@ -97,12 +97,12 @@ func (f *listUsersFlags) run(cmd *cobra.Command, g *globals) error {
 
 // mfaColumn shows which second factors a user has, passkey before app since
 // that is the order "hk users reset-mfa" removes them in.
-func mfaColumn(m api.UserMFA) string {
+func mfaColumn(m api.MFASummary) string {
 	var parts []string
 	if m.Passkeys > 0 {
 		parts = append(parts, "passkey")
 	}
-	if m.Totp {
+	if m.TOTP {
 		parts = append(parts, "app")
 	}
 	if len(parts) == 0 {

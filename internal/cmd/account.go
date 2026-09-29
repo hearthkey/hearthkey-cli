@@ -107,7 +107,7 @@ func accountPhoto(photoURL string) string {
 
 // accountMFA lists the second steps the account has, and how many recovery
 // codes are left to fall back on, which C05 shows in the same row.
-func accountMFA(m api.AccountMFA, recoveryCodes int) string {
+func accountMFA(m api.MFASummary, recoveryCodes int) string {
 	if !m.TOTP && m.Passkeys == 0 {
 		return "off"
 	}
@@ -132,7 +132,7 @@ func accountMFA(m api.AccountMFA, recoveryCodes int) string {
 	return "on: " + strings.Join(parts, ", ")
 }
 
-func accountGroups(groups []api.AccountGroup) string {
+func accountGroups(groups []api.GroupRef) string {
 	if len(groups) == 0 {
 		return ui.Dim("(none)")
 	}

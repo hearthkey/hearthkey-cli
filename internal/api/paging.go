@@ -51,7 +51,7 @@ type List[T any] struct {
 // and cursor, and returns that page's rows and its paging fields; the
 // position (offset, prevCursor) is the first page's. The query callers add
 // to q is theirs; paging is only here.
-func pages[T any](p Page, fetch func(q url.Values) ([]T, listPage, error)) (List[T], error) {
+func pages[T any](p Page, fetch func(q url.Values) ([]T, PageInfo, error)) (List[T], error) {
 	out := List[T]{Items: []T{}}
 	cursor := p.Cursor
 	for i := 0; i < maxPages; i++ {
@@ -75,7 +75,7 @@ func pages[T any](p Page, fetch func(q url.Values) ([]T, listPage, error)) (List
 		}
 		out.Items = append(out.Items, items...)
 		out.TotalCount = page.TotalCount
-		next := page.NextCursor
+		next := orEmpty(page.NextCursor)
 		if next == "" || next == cursor {
 			return out, nil
 		}
@@ -86,4 +86,20 @@ func pages[T any](p Page, fetch func(q url.Values) ([]T, listPage, error)) (List
 		}
 	}
 	return List[T]{}, fmt.Errorf("the server is still paging after %d requests", maxPages)
+}
+
+// orEmpty is a cursor the server may send as null, with null read as none.
+func orEmpty(cursor *string) string {
+	if cursor == nil {
+		return ""
+	}
+	return *cursor
+}
+
+// orNull is the other direction, for a cursor handed back in a PageInfo.
+func orNull(cursor string) *string {
+	if cursor == "" {
+		return nil
+	}
+	return &cursor
 }

@@ -397,9 +397,9 @@ func TestInstanceCommands(t *testing.T) {
 }
 
 // TestInstancePrivilegesInvitedGrantee is C13's NAME column for a grant
-// held by a user who has not accepted their invitation: no name and no
-// email in the PersonRef, so the table says "invited" instead of a blank
-// cell.
+// held by a user who has not accepted their invitation: no name in the
+// PersonRef, so the table says "invited" instead of a blank cell rather
+// than the email, which it has no column for.
 func TestInstancePrivilegesInvitedGrantee(t *testing.T) {
 	srv, _ := instanceServer(t)
 	isolate(t)

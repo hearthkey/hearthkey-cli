@@ -23,7 +23,7 @@ type Passkey struct {
 }
 
 // MFAStatus is GET /account/mfa: what second steps the account has, and
-// what the instance asks of it. It is the long form of AccountMFA, the
+// what the instance asks of it. It is the long form of MFASummary, the
 // two-field summary a user record carries.
 type MFAStatus struct {
 	Enabled           bool         `json:"enabled"`

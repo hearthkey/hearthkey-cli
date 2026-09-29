@@ -15,10 +15,10 @@ import (
 // server issued once it has them, and keeps the server's total.
 func TestPagesLimit(t *testing.T) {
 	var asked []string
-	fetch := func(q url.Values) ([]int, listPage, error) {
+	fetch := func(q url.Values) ([]int, PageInfo, error) {
 		asked = append(asked, q.Get("limit")+"@"+q.Get("cursor"))
 		n, _ := strconv.Atoi(q.Get("limit"))
-		return make([]int, n), listPage{NextCursor: "next-" + q.Get("limit"), TotalCount: 2500}, nil
+		return make([]int, n), PageInfo{NextCursor: orNull("next-" + q.Get("limit")), TotalCount: 2500}, nil
 	}
 	list, err := pages(Page{Limit: 1500, Cursor: "start"}, fetch)
 	if err != nil {
@@ -33,12 +33,12 @@ func TestPagesLimit(t *testing.T) {
 
 	// Without a limit it follows the list to its end, where no cursor is left.
 	asked = nil
-	list, err = pages(Page{}, func(q url.Values) ([]int, listPage, error) {
+	list, err = pages(Page{}, func(q url.Values) ([]int, PageInfo, error) {
 		asked = append(asked, q.Get("cursor"))
 		if q.Get("cursor") == "" {
-			return []int{1}, listPage{NextCursor: "c1", TotalCount: 2}, nil
+			return []int{1}, PageInfo{NextCursor: orNull("c1"), TotalCount: 2}, nil
 		}
-		return []int{2}, listPage{TotalCount: 2}, nil
+		return []int{2}, PageInfo{TotalCount: 2}, nil
 	})
 	if err != nil || len(list.Items) != 2 || list.NextCursor != "" || list.TotalCount != 2 || len(asked) != 2 {
 		t.Fatalf("whole list: %v %+v %v", err, list, asked)
@@ -50,15 +50,15 @@ func TestPagesLimit(t *testing.T) {
 // selects the page of the same size before this one.
 func TestPagesPosition(t *testing.T) {
 	str := func(s string) *string { return &s }
-	at := func(q url.Values) listPage {
+	at := func(q url.Values) PageInfo {
 		// Each page says where it is: the first is 40 rows in, the next 41.
 		offset, prev := 40, str("p-"+q.Get("limit"))
 		if q.Get("cursor") == "n1" {
 			offset, prev = 41, str("p-later")
 		}
-		return listPage{NextCursor: "n1", Offset: offset, PrevCursor: prev}
+		return PageInfo{NextCursor: orNull("n1"), Offset: offset, PrevCursor: prev}
 	}
-	fetch := func(q url.Values) ([]int, listPage, error) { return []int{1}, at(q), nil }
+	fetch := func(q url.Values) ([]int, PageInfo, error) { return []int{1}, at(q), nil }
 	list, err := pages(Page{Cursor: "c", Limit: 2}, fetch)
 	if err != nil {
 		t.Fatal(err)
@@ -71,11 +71,11 @@ func TestPagesPosition(t *testing.T) {
 	// page before these rows, so no prevCursor; the offset stays.
 	for _, p := range []Page{{Cursor: "c", Limit: 1500}, {Cursor: "c"}} {
 		calls := 0
-		list, err = pages(p, func(q url.Values) ([]int, listPage, error) {
+		list, err = pages(p, func(q url.Values) ([]int, PageInfo, error) {
 			calls++
 			page := at(q)
 			if calls == 2 {
-				page.NextCursor = ""
+				page.NextCursor = nil
 			}
 			return []int{1}, page, nil
 		})
@@ -139,7 +139,7 @@ func TestSecretsOverviewPages(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 	if got := names(ov); got != "a(id-a) b(id-b) c(id-c) K1 K2" || ov.Path != "/api" || len(ov.Environments) != 1 ||
-		ov.NextCursor != "" || ov.TotalCount != 5 || *ov.FolderCount != 3 || *ov.KeyCount != 2 || ov.Offset != 0 || ov.PrevCursor != "" {
+		ov.NextCursor != nil || ov.TotalCount != 5 || *ov.FolderCount != 3 || *ov.KeyCount != 2 || ov.Offset != 0 || ov.PrevCursor != nil {
 		t.Fatalf("merged overview: %s %+v", got, ov)
 	}
 
@@ -148,15 +148,15 @@ func TestSecretsOverviewPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := names(ov); got != "a(id-a) b(id-b) c(id-c) K1" || ov.NextCursor != "c2" || queries[1].Get("limit") != "1" {
-		t.Fatalf("limited overview: %s, cursor %q, queries %v", got, ov.NextCursor, queries)
+	if got := names(ov); got != "a(id-a) b(id-b) c(id-c) K1" || orEmpty(ov.NextCursor) != "c2" || queries[1].Get("limit") != "1" {
+		t.Fatalf("limited overview: %s, cursor %v, queries %v", got, ov.NextCursor, queries)
 	}
 
 	ov, err = c.SecretsOverview(context.Background(), "proj", "/api", Page{Cursor: "c1", Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := names(ov); got != "c(id-c) K1" || ov.Offset != 2 || ov.PrevCursor != "c0" {
-		t.Fatalf("overview from c1: %s, offset %v, prev %q", got, ov.Offset, ov.PrevCursor)
+	if got := names(ov); got != "c(id-c) K1" || ov.Offset != 2 || orEmpty(ov.PrevCursor) != "c0" {
+		t.Fatalf("overview from c1: %s, offset %v, prev %v", got, ov.Offset, ov.PrevCursor)
 	}
 }

@@ -9,29 +9,29 @@ import (
 // ListGroups returns the part of the groups whose name or slug contains
 // search that p selects.
 func (c *Client) ListGroups(ctx context.Context, search string, p Page) (List[Group], error) {
-	return pages(p, func(q url.Values) ([]Group, listPage, error) {
+	return pages(p, func(q url.Values) ([]Group, PageInfo, error) {
 		if search != "" {
 			q.Set("search", search)
 		}
 		var page struct {
 			Groups []Group `json:"groups"`
-			listPage
+			PageInfo
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/groups?"+q.Encode(), nil, &page)
-		return page.Groups, page.listPage, err
+		return page.Groups, page.PageInfo, err
 	})
 }
 
 // ListGroupRefs returns every group as a reference, for turning a slug into
 // the id a request names without reading the whole group.
 func (c *Client) ListGroupRefs(ctx context.Context) ([]GroupRef, error) {
-	list, err := pages(Page{}, func(q url.Values) ([]GroupRef, listPage, error) {
+	list, err := pages(Page{}, func(q url.Values) ([]GroupRef, PageInfo, error) {
 		var page struct {
 			Groups []GroupRef `json:"groups"`
-			listPage
+			PageInfo
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/groups?"+q.Encode(), nil, &page)
-		return page.Groups, page.listPage, err
+		return page.Groups, page.PageInfo, err
 	})
 	return list.Items, err
 }
@@ -46,16 +46,16 @@ func (c *Client) GetGroup(ctx context.Context, id string) (GroupDetail, error) {
 // ListGroupMembers returns the part of a group's members whose name (or a
 // user's email) contains search that p selects.
 func (c *Client) ListGroupMembers(ctx context.Context, id, search string, p Page) (List[GroupMember], error) {
-	return pages(p, func(q url.Values) ([]GroupMember, listPage, error) {
+	return pages(p, func(q url.Values) ([]GroupMember, PageInfo, error) {
 		if search != "" {
 			q.Set("search", search)
 		}
 		var page struct {
 			Members []GroupMember `json:"members"`
-			listPage
+			PageInfo
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/groups/"+url.PathEscape(id)+"/members?"+q.Encode(), nil, &page)
-		return page.Members, page.listPage, err
+		return page.Members, page.PageInfo, err
 	})
 }
 
