@@ -53,7 +53,7 @@ type ProjectsFilter struct {
 
 // ListProjects returns the part of the caller's projects that p selects.
 func (c *Client) ListProjects(ctx context.Context, f ProjectsFilter, p Page) (List[Project], error) {
-	return pages(p, func(q url.Values) ([]Project, string, *int, error) {
+	return pages(p, func(q url.Values) ([]Project, listPage, error) {
 		if f.All {
 			q.Set("all", "true")
 		}
@@ -65,7 +65,7 @@ func (c *Client) ListProjects(ctx context.Context, f ProjectsFilter, p Page) (Li
 			listPage
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/projects?"+q.Encode(), nil, &page)
-		return page.Projects, page.NextCursor, page.TotalCount, err
+		return page.Projects, page.listPage, err
 	})
 }
 
@@ -280,15 +280,26 @@ type List[T any] struct {
 	// TotalCount is the server's count of the rows the same query returns
 	// across every page, or nil when it did not say.
 	TotalCount *int
+	// Offset is how many rows come before the first of Items, as the first
+	// page fetched said, or nil when the server did not say.
+	Offset *int
+	// PrevCursor, passed back as the Page's Cursor with the same Limit,
+	// selects the Limit rows before Items. It is the first page's own
+	// prevCursor, so it is only kept when that page was asked for the Page's
+	// whole Limit (a Limit of 1 to 1000); it is empty on the first page,
+	// when the server did not say, and for a Page with no Limit or a larger
+	// one, which has no single page before it.
+	PrevCursor string
 }
 
 // pages collects a list page by page from where p starts, following
 // nextCursor until the list ends or p.Limit rows have arrived. It never asks
 // for more rows than it still needs, so a limited listing ends on a cursor
 // the server issued. fetch makes one request with q, which carries limit
-// and cursor, and returns that page's rows, its nextCursor and its
-// totalCount. The query callers add to q is theirs; paging is only here.
-func pages[T any](p Page, fetch func(q url.Values) ([]T, string, *int, error)) (List[T], error) {
+// and cursor, and returns that page's rows and its paging fields; the
+// position (offset, prevCursor) is the first page's. The query callers add
+// to q is theirs; paging is only here.
+func pages[T any](p Page, fetch func(q url.Values) ([]T, listPage, error)) (List[T], error) {
 	out := List[T]{Items: []T{}}
 	cursor := p.Cursor
 	for i := 0; i < maxPages; i++ {
@@ -300,14 +311,21 @@ func pages[T any](p Page, fetch func(q url.Values) ([]T, string, *int, error)) (
 		if cursor != "" {
 			q.Set("cursor", cursor)
 		}
-		items, next, total, err := fetch(q)
+		items, page, err := fetch(q)
 		if err != nil {
 			return List[T]{}, err
 		}
-		out.Items = append(out.Items, items...)
-		if total != nil {
-			out.TotalCount = total
+		if i == 0 {
+			out.Offset = page.Offset
+			if p.Limit > 0 && p.Limit <= pageLimit && page.PrevCursor != nil {
+				out.PrevCursor = *page.PrevCursor
+			}
 		}
+		out.Items = append(out.Items, items...)
+		if page.TotalCount != nil {
+			out.TotalCount = page.TotalCount
+		}
+		next := page.NextCursor
 		if next == "" || next == cursor {
 			return out, nil
 		}
@@ -322,6 +340,8 @@ func pages[T any](p Page, fetch func(q url.Values) ([]T, string, *int, error)) (
 
 // listPage is the paging half of every list response.
 type listPage struct {
-	NextCursor string `json:"nextCursor"`
-	TotalCount *int   `json:"totalCount"`
+	NextCursor string  `json:"nextCursor"`
+	TotalCount *int    `json:"totalCount"`
+	Offset     *int    `json:"offset"`
+	PrevCursor *string `json:"prevCursor"`
 }

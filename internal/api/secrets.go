@@ -188,7 +188,7 @@ type SecretsQuery struct {
 // ListSecrets lists the part of one environment's secrets that f and p
 // select, without values.
 func (c *Client) ListSecrets(ctx context.Context, s Scope, f SecretsQuery, p Page) (List[Secret], error) {
-	return pages(p, func(q url.Values) ([]Secret, string, *int, error) {
+	return pages(p, func(q url.Values) ([]Secret, listPage, error) {
 		q.Set("path", f.Path)
 		q.Set("recursive", strconv.FormatBool(f.Recursive))
 		if f.Search != "" {
@@ -199,7 +199,7 @@ func (c *Client) ListSecrets(ctx context.Context, s Scope, f SecretsQuery, p Pag
 			listPage
 		}
 		err := c.do(ctx, http.MethodGet, s.path("/secrets?"+q.Encode()), nil, &page)
-		return page.Secrets, page.NextCursor, page.TotalCount, err
+		return page.Secrets, page.listPage, err
 	})
 }
 
@@ -240,14 +240,14 @@ func (c *Client) ExportSecrets(ctx context.Context, s Scope, paths []string, rec
 	if paths == nil {
 		paths = []string{}
 	}
-	list, err := pages(Page{}, func(q url.Values) ([]ExportedSecret, string, *int, error) {
+	list, err := pages(Page{}, func(q url.Values) ([]ExportedSecret, listPage, error) {
 		var page struct {
 			Secrets []ExportedSecret `json:"secrets"`
 			listPage
 		}
 		body := map[string]any{"paths": paths, "recursive": recursive}
 		err := c.do(ctx, http.MethodPost, s.path("/secrets:export?"+q.Encode()), body, &page)
-		return page.Secrets, page.NextCursor, page.TotalCount, err
+		return page.Secrets, page.listPage, err
 	})
 	return list.Items, err
 }
@@ -294,7 +294,8 @@ type OverviewKey struct {
 // Overview is one folder's secrets:overview, across every environment of
 // the project, without fetching a value. Its rows are the folders, then the
 // keys; FolderCount, KeyCount and TotalCount count them across every page,
-// and NextCursor is where the rows a Page left out start.
+// NextCursor is where the rows a Page left out start, and Offset and
+// PrevCursor place the rows the way List's do.
 type Overview struct {
 	Path         string                `json:"path"`
 	Environments []OverviewEnvironment `json:"environments"`
@@ -304,6 +305,8 @@ type Overview struct {
 	KeyCount     *int                  `json:"keyCount"`
 	TotalCount   *int                  `json:"totalCount"`
 	NextCursor   string                `json:"nextCursor"`
+	Offset       *int                  `json:"offset"`
+	PrevCursor   string                `json:"prevCursor"`
 }
 
 // overviewRow is one row of an overview page: a folder or a key.
@@ -320,13 +323,13 @@ type overviewRow struct {
 // Scope, as the folder calls do.
 func (c *Client) SecretsOverview(ctx context.Context, project, path string, p Page) (Overview, error) {
 	var ov Overview
-	list, err := pages(p, func(q url.Values) ([]overviewRow, string, *int, error) {
+	list, err := pages(p, func(q url.Values) ([]overviewRow, listPage, error) {
 		if path != "" {
 			q.Set("path", path)
 		}
 		var page Overview
 		if err := c.do(ctx, http.MethodGet, projectRoute(project, "/secrets:overview?"+q.Encode()), nil, &page); err != nil {
-			return nil, "", nil, err
+			return nil, listPage{}, err
 		}
 		ov.Path, ov.Environments = page.Path, page.Environments
 		if page.FolderCount != nil {
@@ -342,7 +345,7 @@ func (c *Client) SecretsOverview(ctx context.Context, project, path string, p Pa
 		for i := range page.Keys {
 			rows = append(rows, overviewRow{key: &page.Keys[i]})
 		}
-		return rows, page.NextCursor, page.TotalCount, nil
+		return rows, listPage{NextCursor: page.NextCursor, TotalCount: page.TotalCount, Offset: page.Offset, PrevCursor: &page.PrevCursor}, nil
 	})
 	if err != nil {
 		return Overview{}, err
@@ -356,5 +359,6 @@ func (c *Client) SecretsOverview(ctx context.Context, project, path string, p Pa
 		}
 	}
 	ov.TotalCount, ov.NextCursor = list.TotalCount, list.NextCursor
+	ov.Offset, ov.PrevCursor = list.Offset, list.PrevCursor
 	return ov, nil
 }

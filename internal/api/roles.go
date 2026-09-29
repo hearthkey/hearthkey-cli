@@ -91,7 +91,7 @@ func (r RoleRequest) body() map[string]any {
 // contains search that p selects: the built-ins first, in their fixed order,
 // then the custom roles by slug.
 func (c *Client) ListRoles(ctx context.Context, project, search string, p Page) (List[Role], error) {
-	return pages(p, func(q url.Values) ([]Role, string, *int, error) {
+	return pages(p, func(q url.Values) ([]Role, listPage, error) {
 		if search != "" {
 			q.Set("search", search)
 		}
@@ -100,7 +100,7 @@ func (c *Client) ListRoles(ctx context.Context, project, search string, p Page) 
 			listPage
 		}
 		err := c.do(ctx, http.MethodGet, projectRoute(project, "/roles?"+q.Encode()), nil, &page)
-		return page.Roles, page.NextCursor, page.TotalCount, err
+		return page.Roles, page.listPage, err
 	})
 }
 

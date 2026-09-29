@@ -77,7 +77,7 @@ type InstancePrivilege struct {
 // ListInstancePrivileges lists the part of every grant, optionally narrowed
 // to one subject, that p selects; expired rows are included, marked.
 func (c *Client) ListInstancePrivileges(ctx context.Context, subjectType, subjectID string, p Page) (List[InstancePrivilege], error) {
-	return pages(p, func(q url.Values) ([]InstancePrivilege, string, *int, error) {
+	return pages(p, func(q url.Values) ([]InstancePrivilege, listPage, error) {
 		if subjectType != "" {
 			q.Set("type", subjectType)
 		}
@@ -89,7 +89,7 @@ func (c *Client) ListInstancePrivileges(ctx context.Context, subjectType, subjec
 			listPage
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/instance/privileges?"+q.Encode(), nil, &page)
-		return page.Privileges, page.NextCursor, page.TotalCount, err
+		return page.Privileges, page.listPage, err
 	})
 }
 

@@ -67,7 +67,7 @@ type GroupMember struct {
 // ListGroups returns the part of the groups whose name or slug contains
 // search that p selects.
 func (c *Client) ListGroups(ctx context.Context, search string, p Page) (List[Group], error) {
-	return pages(p, func(q url.Values) ([]Group, string, *int, error) {
+	return pages(p, func(q url.Values) ([]Group, listPage, error) {
 		if search != "" {
 			q.Set("search", search)
 		}
@@ -76,20 +76,20 @@ func (c *Client) ListGroups(ctx context.Context, search string, p Page) (List[Gr
 			listPage
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/groups?"+q.Encode(), nil, &page)
-		return page.Groups, page.NextCursor, page.TotalCount, err
+		return page.Groups, page.listPage, err
 	})
 }
 
 // ListGroupRefs returns every group as a reference, for turning a slug into
 // the id a request names without reading the whole group.
 func (c *Client) ListGroupRefs(ctx context.Context) ([]GroupRef, error) {
-	list, err := pages(Page{}, func(q url.Values) ([]GroupRef, string, *int, error) {
+	list, err := pages(Page{}, func(q url.Values) ([]GroupRef, listPage, error) {
 		var page struct {
 			Groups []GroupRef `json:"groups"`
 			listPage
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/groups?"+q.Encode(), nil, &page)
-		return page.Groups, page.NextCursor, page.TotalCount, err
+		return page.Groups, page.listPage, err
 	})
 	return list.Items, err
 }
@@ -104,7 +104,7 @@ func (c *Client) GetGroup(ctx context.Context, id string) (GroupDetail, error) {
 // ListGroupMembers returns the part of a group's members whose name (or a
 // user's email) contains search that p selects.
 func (c *Client) ListGroupMembers(ctx context.Context, id, search string, p Page) (List[GroupMember], error) {
-	return pages(p, func(q url.Values) ([]GroupMember, string, *int, error) {
+	return pages(p, func(q url.Values) ([]GroupMember, listPage, error) {
 		if search != "" {
 			q.Set("search", search)
 		}
@@ -113,7 +113,7 @@ func (c *Client) ListGroupMembers(ctx context.Context, id, search string, p Page
 			listPage
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/groups/"+url.PathEscape(id)+"/members?"+q.Encode(), nil, &page)
-		return page.Members, page.NextCursor, page.TotalCount, err
+		return page.Members, page.listPage, err
 	})
 }
 

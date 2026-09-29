@@ -380,7 +380,7 @@ func (c *Client) IdentityLogin(ctx context.Context, clientID, clientSecret strin
 // ListIdentities returns the part of the identities whose name contains
 // search that p selects, in name order.
 func (c *Client) ListIdentities(ctx context.Context, search string, p Page) (List[Identity], error) {
-	return pages(p, func(q url.Values) ([]Identity, string, *int, error) {
+	return pages(p, func(q url.Values) ([]Identity, listPage, error) {
 		if search != "" {
 			q.Set("search", search)
 		}
@@ -389,7 +389,7 @@ func (c *Client) ListIdentities(ctx context.Context, search string, p Page) (Lis
 			listPage
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/identities?"+q.Encode(), nil, &page)
-		return page.Identities, page.NextCursor, page.TotalCount, err
+		return page.Identities, page.listPage, err
 	})
 }
 
