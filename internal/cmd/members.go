@@ -104,7 +104,7 @@ func (f *memberListFlags) run(cmd *cobra.Command, g *globals, c *contextFlags) e
 
 // memberListName is the NAME column: what Membership.Name reports, except
 // for a user who has not accepted their invitation yet, whose name is still
-// empty; PersonRef.DisplayName says so rather than showing the email, which
+// empty; UserRef.DisplayName says so rather than showing the email, which
 // this table has no column for.
 func memberListName(m api.Membership) string {
 	if m.User != nil {

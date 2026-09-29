@@ -27,13 +27,13 @@ type UpdateInstanceSettingsRequest struct {
 type InstancePrivilege struct {
 	ID          string        `json:"id"`
 	Subject     Principal     `json:"subject"`
-	User        *PersonRef    `json:"user"`
+	User        *UserRef      `json:"user"`
 	Group       *GroupSubject `json:"group"`
 	Permissions []Rule        `json:"permissions"`
 	TemporaryWindow
 	// CreatedBy is null when whoever made the grant is gone.
-	CreatedBy *PersonRef `json:"createdBy"`
-	CreatedAt time.Time  `json:"createdAt"`
+	CreatedBy *UserRef  `json:"createdBy"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // GrantInstancePrivilegeRequest creates one grant.

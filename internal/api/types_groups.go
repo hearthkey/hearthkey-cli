@@ -41,7 +41,7 @@ type GroupDetail struct {
 type GroupMember struct {
 	ID        string       `json:"id"`
 	Subject   Principal    `json:"subject"`
-	User      *PersonRef   `json:"user"`
+	User      *UserRef     `json:"user"`
 	Identity  *IdentityRef `json:"identity"`
 	CreatedAt time.Time    `json:"createdAt"`
 }

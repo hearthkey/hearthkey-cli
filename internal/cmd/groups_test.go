@@ -289,7 +289,7 @@ func TestGroupsListShow(t *testing.T) {
 		}
 	}
 	// A member who has not accepted their invitation has no name and
-	// PersonRef carries no email, so the table says "invited" instead of
+	// UserRef carries no email, so the table says "invited" instead of
 	// leaving the cell blank.
 	if !columnsInOrder(out, "invited", "user") {
 		t.Fatalf("show output lacks the invited member's row:\n%s", out)

@@ -89,9 +89,9 @@ func (c *Client) SearchUsersByEmail(ctx context.Context, email string) (AdminUse
 
 // SearchDirectory finds users by name or email, at most ten, through the
 // directory route: what a project admin who administers no user can ask.
-func (c *Client) SearchDirectory(ctx context.Context, query string) ([]PersonRef, error) {
+func (c *Client) SearchDirectory(ctx context.Context, query string) ([]UserRef, error) {
 	var res struct {
-		Users []PersonRef `json:"users"`
+		Users []UserRef `json:"users"`
 	}
 	q := url.Values{"query": {query}}
 	err := c.do(ctx, http.MethodGet, "/api/v1/directory/users?"+q.Encode(), nil, &res)

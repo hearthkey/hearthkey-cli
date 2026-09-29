@@ -40,7 +40,7 @@ type Membership struct {
 	ID      string    `json:"id"`
 	Subject Principal `json:"subject"`
 	// Exactly one of these three describes the subject.
-	User           *PersonRef       `json:"user"`
+	User           *UserRef         `json:"user"`
 	Identity       *IdentityRef     `json:"identity"`
 	Group          *GroupSubject    `json:"group"`
 	Roles          []RoleAssignment `json:"roles"`

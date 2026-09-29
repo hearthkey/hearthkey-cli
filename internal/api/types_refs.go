@@ -6,10 +6,10 @@ import "time"
 // about, how long a grant lasts, where a page of a list sits, and what an
 // error or a warning says.
 
-// PersonRef is how a user appears beside something else (who holds a
+// UserRef is how a user appears beside something else (who holds a
 // grant, who made it, a match from /directory) to a caller who has no
 // business with their whole record: a name, an address and a photo.
-type PersonRef struct {
+type UserRef struct {
 	ID    string `json:"id"`
 	Email string `json:"email"`
 	Name  string `json:"name"`
@@ -22,7 +22,7 @@ type PersonRef struct {
 // they have set one (an invitation not yet accepted, so Name is empty), a
 // note that says so instead of a blank cell. The email is not the fallback:
 // a table that wants it shows it in a column of its own.
-func (r PersonRef) DisplayName() string {
+func (r UserRef) DisplayName() string {
 	if r.Name != "" {
 		return r.Name
 	}

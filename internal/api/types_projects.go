@@ -31,9 +31,9 @@ type Project struct {
 	DeletedAt    *time.Time    `json:"deletedAt"`
 	// Admins is who holds the admin role, set only on an instance admin's
 	// listing of every project and absent everywhere else.
-	Admins    *[]PersonRef `json:"admins,omitempty"`
-	CreatedAt time.Time    `json:"createdAt"`
-	UpdatedAt time.Time    `json:"updatedAt"`
+	Admins    *[]UserRef `json:"admins,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
 }
 
 // ProjectFilter narrows GET /projects. All widens it to every project on
