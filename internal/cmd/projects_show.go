@@ -38,11 +38,18 @@ func newProjectsShowCmd(g *globals) *cobra.Command {
 			if via == "" {
 				via = ui.Dim("(direct)")
 			}
+			defaults := strings.Join(p.DefaultEnvironments, ", ")
+			if defaults == "" {
+				defaults = ui.Dim("(none: every environment you may create in)")
+			}
 			pairs := [][2]string{
 				{"slug", p.Slug},
 				{"name", p.Name},
 				{"description", orDim(p.Description)},
+				{"color", p.Color},
 				{"environments", strings.Join(envSlugs(p.Environments), ", ")},
+				{"default envs", defaults},
+				{"secret overwrite", p.SecretOverwrite},
 				{"enforce mfa", strconv.FormatBool(p.EnforceMFA)},
 				{"your roles", roles},
 				{"via groups", via},

@@ -13,23 +13,29 @@ import (
 )
 
 func newProjectsCreateCmd(g *globals) *cobra.Command {
-	var slug, description, envsFrom string
+	var slug, description, color, envsFrom string
 	var envFlags []string
 	var use bool
 	cmd := &cobra.Command{
-		Use:   "create NAME [--slug SLUG] [--description TEXT] [--env SLUG[=NAME]]... [--envs-from PROJECT] [--use]",
+		Use:   "create NAME [--slug SLUG] [--description TEXT] [--color COLOR] [--env SLUG[=NAME]]... [--envs-from PROJECT] [--use]",
 		Short: "Create a project",
 		Long: `Creates a project with the given environments, dev, staging and prod by
 default, or, with --envs-from, another project's environment slugs, names
 and order. Needs the instance permission to create projects: instance
-admins have it, and anyone an admin has granted it with "hk instance grant".`,
+admins have it, and anyone an admin has granted it with "hk instance grant".
+Without --color the server picks one of its colours at random.`,
 		Example: `  hk projects create "Billing service" --env dev --env prod=Production --use`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(envFlags) > 0 && envsFrom != "" {
 				return errors.New("give --env or --envs-from, not both")
 			}
-			req := api.CreateProjectRequest{Name: args[0], Slug: slug, Description: description, EnvironmentsFrom: envsFrom}
+			if cmd.Flags().Changed("color") {
+				if err := oneOf("--color", color, api.ProjectColors); err != nil {
+					return err
+				}
+			}
+			req := api.CreateProjectRequest{Name: args[0], Slug: slug, Description: description, Color: color, EnvironmentsFrom: envsFrom}
 			for _, raw := range envFlags {
 				e, err := parseEnvFlag(raw)
 				if err != nil {
@@ -70,6 +76,7 @@ admins have it, and anyone an admin has granted it with "hk instance grant".`,
 	}
 	cmd.Flags().StringVar(&slug, "slug", "", "URL-safe slug (defaults to the name, lowercased and hyphenated)")
 	cmd.Flags().StringVar(&description, "description", "", "description")
+	cmd.Flags().StringVar(&color, "color", "", "colour the project is shown in: "+strings.Join(api.ProjectColors, ", ")+" (random when omitted)")
 	cmd.Flags().StringArrayVar(&envFlags, "env", nil, "environment to create, SLUG or SLUG=NAME (repeatable, in order; replaces the default dev, staging, prod)")
 	cmd.Flags().StringVar(&envsFrom, "envs-from", "", "copy another project's environment slugs, names and order, instead of --env")
 	cmd.Flags().BoolVar(&use, "use", false, "make the new project the default, as \"hk projects use\" would")

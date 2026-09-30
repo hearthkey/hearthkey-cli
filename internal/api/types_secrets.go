@@ -74,6 +74,11 @@ type PutSecretRequest struct {
 	Comment             *string `json:"comment,omitempty"`
 	AcknowledgeWarnings bool    `json:"acknowledgeWarnings,omitempty"`
 	CreateFolders       bool    `json:"createFolders,omitempty"`
+	// Add says the write means to add the key: if it is already there, the
+	// project's secretOverwrite answers with secret_exists, a secret_exists
+	// warning to acknowledge, or an ordinary update. Without it a write is
+	// an upsert.
+	Add bool `json:"add,omitempty"`
 }
 
 // ExportSecretsRequest names the folders an export covers, and with

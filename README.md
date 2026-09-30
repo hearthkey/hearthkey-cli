@@ -55,6 +55,7 @@ hk projects create "Billing service" --env dev --env prod=Production --use   # d
 hk projects                                   # table of your projects, roles, environments (--all: every project; --search, --limit, --cursor)
 hk projects use homelab --env prod            # the default project (and environment), by slug or id
 hk projects update homelab --enforce-mfa      # rename, re-slug, describe, or require two-step verification
+hk projects update homelab --color teal --secret-overwrite error --default-envs dev,staging   # colour and the two secret settings
 hk projects rm homelab --confirm homelab      # soft delete; --confirm must repeat the slug, -y alone is not enough
 hk envs create qa --name QA --position 2      # a project's environments, in position order
 hk envs move qa --before prod                 # or --after ENV, or --position N
@@ -66,6 +67,7 @@ hk folders rm /jellyfin -r                    # refuses a folder with anything i
 
 hk secrets set jellyfin/DB_PASSWORD           # masked prompt; or pass VALUE, --from-file, or pipe stdin
 hk secrets set jellyfin/db/PASSWORD --create-folders   # makes the folders in the address on the way
+hk secrets set jellyfin/API_KEY --add         # an add, not an upsert: a key already there gets the project's --secret-overwrite answer
 hk secrets get jellyfin/DB_PASSWORD           # the value and nothing else, for $(...)
 hk secrets get jellyfin/DB_PASSWORD --version 1
 hk secrets                                    # table of the root folder: paths, keys, versions, comments, values

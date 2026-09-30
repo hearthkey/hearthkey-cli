@@ -14,21 +14,37 @@ type Environment struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
+// ProjectColors are the colours a project can be shown in, in the server's
+// order; it refuses any other with setting_invalid.
+var ProjectColors = []string{"red", "orange", "amber", "lime", "green", "teal", "sky", "blue", "violet", "pink"}
+
+// SecretOverwrites are what a write that adds a key can do when the key is
+// already there: refuse it, warn until acknowledged, or write a new version.
+var SecretOverwrites = []string{"error", "warn", "overwrite"}
+
 // Project is a project as the server returns it. Roles and ViaGroups are
 // the caller's own access to it; MFARequired is whether EnforceMFA refuses
 // the caller's own session.
 type Project struct {
-	ID           string        `json:"id"`
-	Name         string        `json:"name"`
-	Slug         string        `json:"slug"`
-	Description  string        `json:"description"`
-	EnforceMFA   bool          `json:"enforceMfa"`
-	MFARequired  bool          `json:"mfaRequired"`
-	Environments []Environment `json:"environments"`
-	Roles        []string      `json:"roles"`
-	ViaGroups    []string      `json:"viaGroups"`
-	IsMember     bool          `json:"isMember"`
-	DeletedAt    *time.Time    `json:"deletedAt"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Slug        string `json:"slug"`
+	Description string `json:"description"`
+	// Color is one of ProjectColors.
+	Color       string `json:"color"`
+	EnforceMFA  bool   `json:"enforceMfa"`
+	MFARequired bool   `json:"mfaRequired"`
+	// SecretOverwrite is one of SecretOverwrites: what a write with Add does
+	// when the key is already there.
+	SecretOverwrite string `json:"secretOverwrite"`
+	// DefaultEnvironments are the slugs a new secret is offered in, in the
+	// project's order; empty leaves it to the client.
+	DefaultEnvironments []string      `json:"defaultEnvironments"`
+	Environments        []Environment `json:"environments"`
+	Roles               []string      `json:"roles"`
+	ViaGroups           []string      `json:"viaGroups"`
+	IsMember            bool          `json:"isMember"`
+	DeletedAt           *time.Time    `json:"deletedAt"`
 	// Admins is who holds the admin role, set only on an instance admin's
 	// listing of every project and absent everywhere else.
 	Admins    *[]UserRef `json:"admins,omitempty"`
@@ -68,9 +84,11 @@ type UpdateEnvironmentRequest struct {
 // EnvironmentsFrom are mutually exclusive, and only EnvironmentsFrom is sent
 // when both are set; with neither, the server's own defaults apply.
 type CreateProjectRequest struct {
-	Name             string                  `json:"name"`
-	Slug             string                  `json:"slug,omitempty"`
-	Description      string                  `json:"description,omitempty"`
+	Name        string `json:"name"`
+	Slug        string `json:"slug,omitempty"`
+	Description string `json:"description,omitempty"`
+	// Color is chosen at random by the server when it is empty.
+	Color            string                  `json:"color,omitempty"`
 	Environments     []NewEnvironmentRequest `json:"environments,omitempty"`
 	EnvironmentsFrom string                  `json:"environmentsFrom,omitempty"`
 }
@@ -86,7 +104,13 @@ type UpdateProjectRequest struct {
 	Name        *string `json:"name,omitempty"`
 	Slug        *string `json:"slug,omitempty"`
 	Description *string `json:"description,omitempty"`
+	Color       *string `json:"color,omitempty"`
 	EnforceMFA  *bool   `json:"enforceMfa,omitempty"`
+	// SecretOverwrite is one of SecretOverwrites.
+	SecretOverwrite *string `json:"secretOverwrite,omitempty"`
+	// DefaultEnvironments replaces the whole set; a pointer to an empty
+	// slice is sent as [] and clears it, since omitempty drops only nil.
+	DefaultEnvironments *[]string `json:"defaultEnvironments,omitempty"`
 }
 
 // RestoreProjectRequest brings a deleted project back onto a new slug, for

@@ -36,6 +36,9 @@ type store struct {
 	// (present: null) in that one environment, regardless of whether it
 	// exists.
 	noAccess map[address]bool
+	// overwrite is the project's secretOverwrite, what a write with add
+	// does to a key already there; empty is the server's default, warn.
+	overwrite string
 }
 
 func (s *store) folderKey(in address, path string) string {
@@ -418,6 +421,21 @@ func secretsServer(t *testing.T) (*httptest.Server, *store) {
 				status = http.StatusCreated
 			}
 			var warnings []map[string]any
+			ack, _ := body["acknowledgeWarnings"].(bool)
+			if add, _ := body["add"].(bool); add && exists {
+				switch st.overwrite {
+				case "error":
+					fail(w, http.StatusConflict, "secret_exists", map[string]any{"path": a.path, "key": a.key})
+					return
+				case "overwrite":
+				default:
+					warnings = []map[string]any{{"code": "secret_exists", "message": "a secret with that key is already there", "params": map[string]string{"key": a.key}}}
+					if !ack {
+						writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "key_acknowledgement_required", "message": "flagged", "params": map[string]any{"warnings": warnings}}})
+						return
+					}
+				}
+			}
 			if strings.Contains(a.key, ":") { // a server whose colon check is at warn level
 				warnings = []map[string]any{{"code": "key_colon", "message": "key must not contain a colon", "params": map[string]string{"found": ":"}}}
 				if ack, _ := body["acknowledgeWarnings"].(bool); !ack {
@@ -535,6 +553,31 @@ func TestSecretsCommands(t *testing.T) {
 		t.Fatalf("set with warning as json: %v %q", err, out)
 	}
 	delete(st.values, at("prod", "/", "db:HOST"))
+
+	// --add: a key that is there gets the project's secretOverwrite answer,
+	// and without --add the same write is an upsert whatever it says.
+	out, err = run(t, "", "secrets", "set", "jellyfin/DB_PASSWORD", "hunter4", "--add")
+	if err == nil || !strings.Contains(err.Error(), "--acknowledge-warnings") || !strings.Contains(out, "(secret_exists)") {
+		t.Fatalf("add over an existing key, warn: %v %q", err, out)
+	}
+	if _, err := run(t, "", "secrets", "set", "jellyfin/DB_PASSWORD", "hunter4", "--add", "--acknowledge-warnings"); err != nil {
+		t.Fatalf("add acknowledged: %v", err)
+	}
+	st.overwrite = "error"
+	if _, err := run(t, "", "secrets", "set", "jellyfin/DB_PASSWORD", "hunter5", "--add"); err == nil ||
+		!strings.Contains(err.Error(), "secret_exists") || !strings.Contains(err.Error(), "drop --add") {
+		t.Fatalf("add over an existing key, error: %v", err)
+	}
+	if out, err := run(t, "", "secrets", "set", "jellyfin/NEW_KEY", "v", "--add"); err != nil || !strings.Contains(out, "created /jellyfin/NEW_KEY") {
+		t.Fatalf("add a new key: %v %q", err, out)
+	}
+	st.overwrite = "overwrite"
+	if _, err := run(t, "", "secrets", "set", "jellyfin/DB_PASSWORD", "hunter3\n", "--add"); err != nil {
+		t.Fatalf("add over an existing key, overwrite: %v", err)
+	}
+	st.overwrite = ""
+	delete(st.values, at("prod", "/jellyfin", "NEW_KEY"))
+	st.values[dbPassword] = st.values[dbPassword][:2]
 	file := t.TempDir() + "/cert.pem"
 	if err := writeFile(file, "-----BEGIN-----\n"); err != nil {
 		t.Fatal(err)

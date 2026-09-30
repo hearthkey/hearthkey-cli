@@ -20,6 +20,8 @@ type fakeEnv struct {
 // fakeProject is one project in projectsServer's in-memory catalog.
 type fakeProject struct {
 	id, slug, name, description string
+	color, secretOverwrite      string
+	defaultEnvs                 []string
 	enforceMfa                  bool
 	envs                        []fakeEnv
 	roles                       []string
@@ -57,13 +59,18 @@ func (p *fakeProject) row(all bool) map[string]any {
 	if all && !p.isMember {
 		roles = []string{}
 	}
+	defaultEnvs := p.defaultEnvs
+	if defaultEnvs == nil {
+		defaultEnvs = []string{}
+	}
 	var deletedAt any
 	if p.deleted {
 		deletedAt = "2026-09-19T12:00:00.000Z"
 	}
 	return map[string]any{
-		"id": p.id, "name": p.name, "slug": p.slug, "description": p.description,
-		"enforceMfa": p.enforceMfa, "environments": envs, "roles": roles, "viaGroups": p.viaGroups,
+		"id": p.id, "name": p.name, "slug": p.slug, "description": p.description, "color": p.color,
+		"enforceMfa": p.enforceMfa, "secretOverwrite": p.secretOverwrite, "defaultEnvironments": defaultEnvs,
+		"environments": envs, "roles": roles, "viaGroups": p.viaGroups,
 		"isMember": p.isMember, "deletedAt": deletedAt, "createdAt": p.createdAt, "updatedAt": p.createdAt,
 	}
 }
@@ -73,7 +80,7 @@ func (p *fakeProject) row(all bool) map[string]any {
 func projectsServer(t *testing.T) (*httptest.Server, *pstore) {
 	t.Helper()
 	st := &pstore{projects: []*fakeProject{{
-		id: "p-homelab", slug: "homelab", name: "Homelab", description: "",
+		id: "p-homelab", slug: "homelab", name: "Homelab", description: "", color: "orange", secretOverwrite: "warn",
 		envs:      []fakeEnv{{"e-dev", "dev", "Development", 1}, {"e-prod", "prod", "Production", 2}},
 		roles:     []string{"admin"},
 		isMember:  true,
@@ -130,6 +137,7 @@ func projectsServer(t *testing.T) (*httptest.Server, *pstore) {
 			Name             string `json:"name"`
 			Slug             string `json:"slug"`
 			Description      string `json:"description"`
+			Color            string `json:"color"`
 			Environments     []struct{ Name, Slug string }
 			EnvironmentsFrom string `json:"environmentsFrom"`
 		}
@@ -161,8 +169,13 @@ func projectsServer(t *testing.T) (*httptest.Server, *pstore) {
 		default:
 			envs = []fakeEnv{{"e-dev", "dev", "Development", 1}, {"e-staging", "staging", "Staging", 2}, {"e-prod", "prod", "Production", 3}}
 		}
+		color := body.Color
+		if color == "" {
+			color = "red" // the server picks at random; the fake, the first
+		}
 		p := &fakeProject{
 			id: "p-" + strconv.Itoa(n), slug: slug, name: body.Name, description: body.Description,
+			color: color, secretOverwrite: "warn",
 			envs: envs, roles: []string{"admin"}, isMember: true, createdAt: "2026-09-20T12:00:00.000Z",
 		}
 		st.projects = append(st.projects, p)
@@ -202,6 +215,18 @@ func projectsServer(t *testing.T) (*httptest.Server, *pstore) {
 		}
 		if v, ok := body["description"].(string); ok {
 			p.description = v
+		}
+		if v, ok := body["color"].(string); ok {
+			p.color = v
+		}
+		if v, ok := body["secretOverwrite"].(string); ok {
+			p.secretOverwrite = v
+		}
+		if v, ok := body["defaultEnvironments"].([]any); ok {
+			p.defaultEnvs = []string{}
+			for _, s := range v {
+				p.defaultEnvs = append(p.defaultEnvs, s.(string))
+			}
 		}
 		if v, ok := body["enforceMfa"].(bool); ok {
 			if v && st.denyEnforceMfa {
@@ -337,6 +362,14 @@ func TestProjectsCommands(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &rec); err != nil || len(rec["environments"].([]any)) != 2 {
 		t.Fatalf("envs-from json: %v %q", err, out)
 	}
+	// --color is sent when given and checked before anything is sent.
+	out, err = run(t, "", "projects", "create", "Media", "--color", "teal", "-o", "json")
+	if err != nil || !strings.Contains(out, `"color": "teal"`) {
+		t.Fatalf("create --color: %v %q", err, out)
+	}
+	if _, err := run(t, "", "projects", "create", "Nope", "--color", "mauve"); err == nil || !strings.Contains(err.Error(), "choose one of red, orange") {
+		t.Fatalf("create bad colour: %v", err)
+	}
 	// A member without the instance permission is told who to ask.
 	st.denyCreate = true
 	if _, err := run(t, "", "projects", "create", "Nope"); err == nil || !strings.Contains(err.Error(), "Creating projects needs an instance admin") {
@@ -377,6 +410,27 @@ func TestProjectsCommands(t *testing.T) {
 	}
 	if _, err := run(t, "", "projects", "update", "home"); err == nil || !strings.Contains(err.Error(), "nothing to change") {
 		t.Fatalf("update nothing: %v", err)
+	}
+
+	// update: the colour and the two secret settings, which show prints.
+	out, err = run(t, "", "projects", "update", "home", "--color", "violet", "--secret-overwrite", "error", "--default-envs", "dev,prod")
+	if err != nil || !strings.Contains(out, "updated home") {
+		t.Fatalf("update settings: %v\n%s", err, out)
+	}
+	if p := st.find("home"); p.color != "violet" || p.secretOverwrite != "error" || strings.Join(p.defaultEnvs, ",") != "dev,prod" || p.description != "Home lab services" {
+		t.Fatalf("update settings stored: %+v", p)
+	}
+	out, err = run(t, "", "projects", "show", "home")
+	if err != nil || !strings.Contains(out, "violet") || !strings.Contains(out, "dev, prod") || !strings.Contains(out, "error") {
+		t.Fatalf("show settings: %v\n%s", err, out)
+	}
+	if _, err := run(t, "", "projects", "update", "home", "--default-envs", ""); err != nil || st.find("home").defaultEnvs == nil || len(st.find("home").defaultEnvs) != 0 {
+		t.Fatalf("clear default envs: %v %+v", err, st.find("home").defaultEnvs)
+	}
+	for _, bad := range [][]string{{"--color", "mauve"}, {"--secret-overwrite", "never"}} {
+		if _, err := run(t, "", append([]string{"projects", "update", "home"}, bad...)...); err == nil || !strings.Contains(err.Error(), "choose one of") {
+			t.Fatalf("update %v: %v", bad, err)
+		}
 	}
 
 	// update --enforce-mfa: a refusal because this session has no second
