@@ -159,10 +159,13 @@ func (c *Client) UpdatePolicy(ctx context.Context, org string, req UpdatePolicyR
 	return p, err
 }
 
-// ListGuardrails returns the part of an organization's guardrails, in slug
-// order, that p selects.
-func (c *Client) ListGuardrails(ctx context.Context, org string, p Page) (List[Guardrail], error) {
+// ListGuardrails returns the part of an organization's guardrails whose
+// name or slug contains search, in slug order, that p selects.
+func (c *Client) ListGuardrails(ctx context.Context, org, search string, p Page) (List[Guardrail], error) {
 	return pages(p, func(q url.Values) ([]Guardrail, PageInfo, error) {
+		if search != "" {
+			q.Set("search", search)
+		}
 		var page struct {
 			Guardrails []Guardrail `json:"guardrails"`
 			PageInfo

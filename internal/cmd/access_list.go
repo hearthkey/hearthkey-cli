@@ -243,7 +243,7 @@ func (a *accessResolver) addGuardrails(ctx context.Context) error {
 		return nil
 	}
 	org := project.Organization.Slug
-	guardrails, err := a.client.ListGuardrails(ctx, org, api.Page{})
+	guardrails, err := a.client.ListGuardrails(ctx, org, "", api.Page{})
 	if unreadable(err) {
 		a.unread = append(a.unread, "cannot read "+org+"'s guardrails, which forbid on top of these rules")
 		return nil
