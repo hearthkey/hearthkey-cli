@@ -16,10 +16,13 @@ type PermissionCheckRequest struct {
 type MatchedRule struct {
 	// Effect is "allow" or "forbid".
 	Effect string `json:"effect"`
-	// Source is "role" or "privilege"; Slug names that role or privilege.
+	// Source is "role", "privilege" or "guardrail"; Slug names that role,
+	// privilege or guardrail.
 	Source string `json:"source"`
 	Slug   string `json:"slug"`
-	// Via is "direct" or "group:<slug>".
+	// Via is "direct", "group:<slug>", "organization:<slug>",
+	// "organization:<slug> group:<slug>" or, for a guardrail,
+	// "guardrail:<organization>/<slug>".
 	Via       string `json:"via"`
 	RuleIndex int    `json:"ruleIndex"`
 	Rule      Rule   `json:"rule"`

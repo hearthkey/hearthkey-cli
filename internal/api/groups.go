@@ -17,7 +17,7 @@ func (c *Client) ListGroups(ctx context.Context, search string, p Page) (List[Gr
 			Groups []Group `json:"groups"`
 			PageInfo
 		}
-		err := c.do(ctx, http.MethodGet, "/api/v1/groups?"+q.Encode(), nil, &page)
+		err := c.do(ctx, http.MethodGet, c.principalRoute("/groups?"+q.Encode()), nil, &page)
 		return page.Groups, page.PageInfo, err
 	})
 }
@@ -30,7 +30,7 @@ func (c *Client) ListGroupRefs(ctx context.Context) ([]GroupRef, error) {
 			Groups []GroupRef `json:"groups"`
 			PageInfo
 		}
-		err := c.do(ctx, http.MethodGet, "/api/v1/groups?"+q.Encode(), nil, &page)
+		err := c.do(ctx, http.MethodGet, c.principalRoute("/groups?"+q.Encode()), nil, &page)
 		return page.Groups, page.PageInfo, err
 	})
 	return list.Items, err
@@ -39,7 +39,7 @@ func (c *Client) ListGroupRefs(ctx context.Context) ([]GroupRef, error) {
 // GetGroup returns one group with the projects it reaches.
 func (c *Client) GetGroup(ctx context.Context, id string) (GroupDetail, error) {
 	var g GroupDetail
-	err := c.do(ctx, http.MethodGet, "/api/v1/groups/"+url.PathEscape(id), nil, &g)
+	err := c.do(ctx, http.MethodGet, c.principalRoute("/groups/"+url.PathEscape(id)), nil, &g)
 	return g, err
 }
 
@@ -54,7 +54,7 @@ func (c *Client) ListGroupMembers(ctx context.Context, id, search string, p Page
 			Members []GroupMember `json:"members"`
 			PageInfo
 		}
-		err := c.do(ctx, http.MethodGet, "/api/v1/groups/"+url.PathEscape(id)+"/members?"+q.Encode(), nil, &page)
+		err := c.do(ctx, http.MethodGet, c.principalRoute("/groups/"+url.PathEscape(id)+"/members?"+q.Encode()), nil, &page)
 		return page.Members, page.PageInfo, err
 	})
 }
@@ -65,7 +65,7 @@ func (c *Client) ListGroupMembers(ctx context.Context, id, search string, p Page
 func (c *Client) CreateGroup(ctx context.Context, name, slug, description string, instanceRole InstanceRole) (Group, error) {
 	req := CreateGroupRequest{Name: name, Slug: slug, Description: description, InstanceRole: instanceRole}
 	var g Group
-	err := c.do(ctx, http.MethodPost, "/api/v1/groups", req, &g)
+	err := c.do(ctx, http.MethodPost, c.principalRoute("/groups"), req, &g)
 	return g, err
 }
 
@@ -82,23 +82,23 @@ func (c *Client) UpdateGroup(ctx context.Context, id string, name, slug, descrip
 		req.InstanceRole = &role
 	}
 	var g Group
-	err := c.do(ctx, http.MethodPatch, "/api/v1/groups/"+url.PathEscape(id), req, &g)
+	err := c.do(ctx, http.MethodPatch, c.principalRoute("/groups/"+url.PathEscape(id)), req, &g)
 	return g, err
 }
 
 // DeleteGroup deletes a group.
 func (c *Client) DeleteGroup(ctx context.Context, id string) error {
-	return c.do(ctx, http.MethodDelete, "/api/v1/groups/"+url.PathEscape(id), nil, nil)
+	return c.do(ctx, http.MethodDelete, c.principalRoute("/groups/"+url.PathEscape(id)), nil, nil)
 }
 
 // AddGroupMember adds a user or identity to a group.
 func (c *Client) AddGroupMember(ctx context.Context, id string, subject Principal) (GroupMember, error) {
 	var m GroupMember
-	err := c.do(ctx, http.MethodPost, "/api/v1/groups/"+url.PathEscape(id)+"/members", GroupMemberRequest{Subject: subject}, &m)
+	err := c.do(ctx, http.MethodPost, c.principalRoute("/groups/"+url.PathEscape(id)+"/members"), GroupMemberRequest{Subject: subject}, &m)
 	return m, err
 }
 
 // RemoveGroupMember removes one member row from a group.
 func (c *Client) RemoveGroupMember(ctx context.Context, groupID, memberID string) error {
-	return c.do(ctx, http.MethodDelete, "/api/v1/groups/"+url.PathEscape(groupID)+"/members/"+url.PathEscape(memberID), nil, nil)
+	return c.do(ctx, http.MethodDelete, c.principalRoute("/groups/"+url.PathEscape(groupID)+"/members/"+url.PathEscape(memberID)), nil, nil)
 }

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -43,13 +44,14 @@ func untilClause(p api.InstancePrivilege) string {
 	return fmt.Sprintf(" until %s (%s)", p.TemporaryAccessEndTime.Local().Format("2006-01-02 15:04"), p.TemporaryRange)
 }
 
-// mayCreateProjectsColumn is "hk instance show"'s summary of who besides
-// admins may create projects: every group by name, then a count of users.
-func mayCreateProjectsColumn(privileges []api.InstancePrivilege) string {
+// mayCreateColumn is "hk instance show"'s summary of who besides admins
+// holds one instance permission: every group by name, then a count of
+// users.
+func mayCreateColumn(privileges []api.InstancePrivilege, permission string) string {
 	parts := []string{"admins"}
 	users := 0
 	for _, p := range privileges {
-		if p.Expired {
+		if p.Expired || !slices.Contains(grantPermissions(p), permission) {
 			continue
 		}
 		switch {
@@ -96,6 +98,26 @@ var roleDisplayName = map[string]string{
 	"member":    "Developer",
 	"viewer":    "Viewer",
 	"no-access": "No access",
+}
+
+// grantPermissions is what an instance grant carries, as subject:action.
+func grantPermissions(p api.InstancePrivilege) []string {
+	var out []string
+	for _, r := range p.Permissions {
+		for _, action := range r.Action {
+			out = append(out, r.Subject+":"+action)
+		}
+	}
+	return out
+}
+
+// licenseColumn says where the licence stands, from the status every
+// caller can read.
+func licenseColumn(st api.Status) string {
+	if st.Licensed {
+		return "in force (hk instance license show)"
+	}
+	return ui.Dim("none in force (hk instance license show)")
 }
 
 func mailColumn(st api.Status) string {

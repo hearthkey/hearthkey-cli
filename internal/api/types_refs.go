@@ -47,6 +47,14 @@ type GroupRef struct {
 	Name string `json:"name"`
 }
 
+// OrganizationRef names the organization something belongs to: a project,
+// a user, an identity, a group, a role or a membership.
+type OrganizationRef struct {
+	ID   string `json:"id"`
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
 // GroupSubject is a group named as the subject of something else, a project
 // membership or an instance grant, with how many principals it holds.
 type GroupSubject struct {

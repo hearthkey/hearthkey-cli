@@ -21,6 +21,9 @@ type Client struct {
 	BaseURL string
 	Token   string
 	HTTP    *http.Client
+	// organization scopes the users, identities and groups routes; see
+	// ForOrganization.
+	organization string
 }
 
 // New returns a client for baseURL. token may be empty.
@@ -213,8 +216,8 @@ func (c *Client) IdentityLogin(ctx context.Context, clientID, clientSecret strin
 	return t, err
 }
 
-// ListIdentities returns the part of the identities whose name contains
-// search that p selects, in name order.
+// ListIdentities returns the part of the identities the caller manages
+// whose name contains search that p selects, in name order.
 func (c *Client) ListIdentities(ctx context.Context, search string, p Page) (List[Identity], error) {
 	return pages(p, func(q url.Values) ([]Identity, PageInfo, error) {
 		if search != "" {
@@ -224,34 +227,35 @@ func (c *Client) ListIdentities(ctx context.Context, search string, p Page) (Lis
 			Identities []Identity `json:"identities"`
 			PageInfo
 		}
-		err := c.do(ctx, http.MethodGet, "/api/v1/identities?"+q.Encode(), nil, &page)
+		err := c.do(ctx, http.MethodGet, c.principalRoute("/identities?"+q.Encode()), nil, &page)
 		return page.Identities, page.PageInfo, err
 	})
 }
 
 // CreateIdentity creates an identity with no access and returns its
-// one-time client secret.
+// one-time client secret. An organization-scoped client creates one the
+// organization owns.
 func (c *Client) CreateIdentity(ctx context.Context, name string) (IdentityCredentials, error) {
 	var res IdentityCredentials
-	err := c.do(ctx, http.MethodPost, "/api/v1/identities", IdentityRequest{Name: name}, &res)
+	err := c.do(ctx, http.MethodPost, c.principalRoute("/identities"), IdentityRequest{Name: name}, &res)
 	return res, err
 }
 
 // UpdateIdentity renames an identity; its client id and secret stay the same.
 func (c *Client) UpdateIdentity(ctx context.Context, id, name string) (Identity, error) {
 	var res Identity
-	err := c.do(ctx, http.MethodPatch, "/api/v1/identities/"+url.PathEscape(id), IdentityRequest{Name: name}, &res)
+	err := c.do(ctx, http.MethodPatch, c.principalRoute("/identities/"+url.PathEscape(id)), IdentityRequest{Name: name}, &res)
 	return res, err
 }
 
 // RotateIdentity issues a new client secret; the old one stops working.
 func (c *Client) RotateIdentity(ctx context.Context, id string) (IdentityCredentials, error) {
 	var res IdentityCredentials
-	err := c.do(ctx, http.MethodPost, "/api/v1/identities/"+url.PathEscape(id)+"/rotate", nil, &res)
+	err := c.do(ctx, http.MethodPost, c.principalRoute("/identities/"+url.PathEscape(id)+"/rotate"), nil, &res)
 	return res, err
 }
 
 // DeleteIdentity removes an identity and revokes its tokens.
 func (c *Client) DeleteIdentity(ctx context.Context, id string) error {
-	return c.do(ctx, http.MethodDelete, "/api/v1/identities/"+url.PathEscape(id), nil, nil)
+	return c.do(ctx, http.MethodDelete, c.principalRoute("/identities/"+url.PathEscape(id)), nil, nil)
 }

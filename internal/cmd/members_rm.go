@@ -12,10 +12,12 @@ func newMembersRmCmd(g *globals, c *contextFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "rm (--user USER | --identity IDENTITY | --group GROUP)",
 		Aliases: []string{"delete", "remove"},
-		Short:   "Remove a member from the project (asks first unless --yes)",
+		Short:   "Remove a member from the project or organization (asks first unless --yes)",
 		Long: `Removes the membership, its roles and its additional privileges. Roles
-held through a group stay: leave the group to lose those. A project keeps
-at least one admin, so the last one cannot be removed.`,
+held through a group stay: leave the group to lose those. A project or an
+organization keeps at least one admin, so the last one cannot be removed.
+A user the organization owns keeps their home membership; removing them
+from it is "hk users rm --org".`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
@@ -23,11 +25,11 @@ at least one admin, so the last one cannot be removed.`,
 			if err != nil {
 				return err
 			}
-			resolved, err := who.resolve(ctx, client, p.ref)
+			resolved, err := who.resolve(ctx, client, p.in())
 			if err != nil {
 				return err
 			}
-			member, err := findMembership(ctx, client, p.ref, resolved)
+			member, err := findMembership(ctx, client, p.in(), resolved)
 			if err != nil {
 				return err
 			}
@@ -35,7 +37,7 @@ at least one admin, so the last one cannot be removed.`,
 			if err := confirm(yes, "Remove "+name+" from "+p.label+"?", "Their roles and additional privileges in this project go with them."); err != nil {
 				return err
 			}
-			if err := client.DeleteMembership(ctx, p.ref, member.ID); err != nil {
+			if err := client.DeleteMembership(ctx, p.in(), member.ID); err != nil {
 				return err
 			}
 			if g.json() {

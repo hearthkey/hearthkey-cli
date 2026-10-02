@@ -4,20 +4,22 @@ import (
 	"time"
 )
 
-// Group is an instance-level group of users and identities. InstanceRole,
-// when set, is held by everyone in the group; CanCreateProjects is the
-// resolved answer, as on a user.
+// Group is a group of users and identities, instance-level or owned by the
+// organization Organization names. InstanceRole, when set, is held by
+// everyone in the group (an owned group has none); CanCreateProjects is
+// the resolved answer, as on a user.
 type Group struct {
-	ID                string        `json:"id"`
-	Name              string        `json:"name"`
-	Slug              string        `json:"slug"`
-	Description       string        `json:"description"`
-	InstanceRole      *InstanceRole `json:"instanceRole"`
-	CanCreateProjects bool          `json:"canCreateProjects"`
-	Source            string        `json:"source"`
-	MemberCount       int           `json:"memberCount"`
-	CreatedAt         time.Time     `json:"createdAt"`
-	UpdatedAt         time.Time     `json:"updatedAt"`
+	ID                string           `json:"id"`
+	Name              string           `json:"name"`
+	Slug              string           `json:"slug"`
+	Description       string           `json:"description"`
+	InstanceRole      *InstanceRole    `json:"instanceRole"`
+	Organization      *OrganizationRef `json:"organization"`
+	CanCreateProjects bool             `json:"canCreateProjects"`
+	Source            string           `json:"source"`
+	MemberCount       int              `json:"memberCount"`
+	CreatedAt         time.Time        `json:"createdAt"`
+	UpdatedAt         time.Time        `json:"updatedAt"`
 }
 
 // GroupProject is one project a group reaches, with the roles it holds

@@ -17,7 +17,7 @@ func newRolesCmd(g *globals) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "roles",
 		Aliases: []string{"role"},
-		Short:   "Manage a project's roles (lists them when run on its own)",
+		Short:   "Manage a project's or an organization's roles (lists them when run on its own)",
 		Long: `A role is a named list of rules: on a subject (secrets, secret-folders,
 environments, member, identity, groups, role, project), these actions are
 allowed, or forbidden, wherever the conditions hold. Forbid wins, whichever
@@ -27,11 +27,18 @@ Every project has the four built-in roles admin, member (shown as
 developer), viewer and no-access. They cannot be edited, only hidden, so
 that a project offers its own roles instead. A custom role is a JSON
 document, written with --file, taken from another role with --from, or
-edited in $EDITOR with --edit.`,
+edited in $EDITOR with --edit.
+
+With --org ORG these commands act on an organization's roles: its
+built-in admin, member and no-access, which an organization membership
+holds and which cannot be changed, and its custom roles, written in the
+project grammar and usable in every project it owns. Those show in each
+such project's list as read-only organization roles.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return listRoles(cmd, g, c, &flags) },
 	}
 	c.bindProject(cmd.PersistentFlags())
+	c.bindOrg(cmd.PersistentFlags())
 	flags.bind(cmd.Flags(), rolesSearch)
 	cmd.AddCommand(
 		newRolesListCmd(g, c),
@@ -71,7 +78,7 @@ func listRoles(cmd *cobra.Command, g *globals, c *contextFlags, f *searchPageFla
 	if err != nil {
 		return err
 	}
-	res, err := client.ListRoles(ctx, p.ref, f.search, page)
+	res, err := client.ListRoles(ctx, p.in(), f.search, page)
 	if err != nil {
 		return err
 	}
@@ -88,9 +95,17 @@ func listRoles(cmd *cobra.Command, g *globals, c *contextFlags, f *searchPageFla
 	return nil
 }
 
+// roleKind is a role's KIND: built-in or custom, and on a project's list,
+// a custom role its organization defines, which only the organization
+// changes.
 func roleKind(r api.Role) string {
-	if r.BuiltIn {
+	switch {
+	case r.BuiltIn:
 		return "built-in"
+	case r.Scope == api.ScopeOrganization && r.Organization != nil:
+		return "org " + r.Organization.Slug
+	case r.Scope == api.ScopeOrganization:
+		return "organization"
 	}
 	return "custom"
 }
@@ -113,21 +128,22 @@ func assignedCount(r api.Role) string {
 }
 
 // hiddenCell says whether a role is offered in this project, and who
-// decided: a role the instance hides cannot be shown again here.
+// decided: a role the instance or the organization hides cannot be shown
+// again here.
 func hiddenCell(r api.Role) string {
 	switch {
 	case !r.Hidden:
 		return ui.Dim("-")
-	case r.HiddenBy != nil && *r.HiddenBy == "instance":
-		return "hidden (instance)"
+	case r.HiddenBy != nil && (*r.HiddenBy == "instance" || *r.HiddenBy == "organization"):
+		return "hidden (" + *r.HiddenBy + ")"
 	}
 	return "hidden"
 }
 
-// findRole finds one of a project's roles by slug, built-ins included, which
-// is how show and --from reach them.
-func findRole(ctx context.Context, client *api.Client, project, slug string) (api.Role, error) {
-	roles, err := client.ListRoles(ctx, project, "", api.Page{})
+// findRole finds one of a project's or organization's roles by slug,
+// built-ins included, which is how show and --from reach them.
+func findRole(ctx context.Context, client *api.Client, in api.Container, slug string) (api.Role, error) {
+	roles, err := client.ListRoles(ctx, in, "", api.Page{})
 	if err != nil {
 		return api.Role{}, err
 	}
@@ -136,5 +152,9 @@ func findRole(ctx context.Context, client *api.Client, project, slug string) (ap
 			return r, nil
 		}
 	}
-	return api.Role{}, fmt.Errorf("no role %q in this project; `hk roles` lists them", slug)
+	where := "this project"
+	if in.IsOrganization() {
+		where = "this organization"
+	}
+	return api.Role{}, fmt.Errorf("no role %q in %s; `hk roles` lists them", slug, where)
 }

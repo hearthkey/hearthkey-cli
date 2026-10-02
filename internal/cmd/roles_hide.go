@@ -28,12 +28,16 @@ hidden, and a role the instance hides cannot be shown again here.`,
 			if args[0] == roleAdmin {
 				return errors.New("admin cannot be hidden: creating projects, joining one and the last-admin guard all depend on it")
 			}
+			if c.org != "" {
+				return withHint(errors.New("an organization's own roles cannot be hidden"),
+					"To stop offering a built-in project role in every project it owns: hk orgs policy set "+ui.Clean(c.org)+" --hide-role "+ui.Clean(args[0]))
+			}
 			ctx := cmd.Context()
 			client, p, err := g.projectFor(ctx, c)
 			if err != nil {
 				return err
 			}
-			role, err := client.SetRoleHidden(ctx, p.ref, args[0], hide)
+			role, err := client.SetRoleHidden(ctx, p.in(), args[0], hide)
 			if err != nil {
 				return instanceHiddenHint(err)
 			}
@@ -51,11 +55,12 @@ hidden, and a role the instance hides cannot be shown again here.`,
 }
 
 // instanceHiddenHint explains the refusal a project cannot do anything
-// about: the instance hides the role for every project.
+// about: the instance, or the project's organization, hides the role for
+// every project it reaches.
 func instanceHiddenHint(err error) error {
 	var apiErr *api.Error
 	if !errors.As(err, &apiErr) || apiErr.Code != api.ErrRoleHidden {
 		return err
 	}
-	return withHint(err, "The instance hides it for every project; an instance admin changes that with `hk instance set hidden-roles`")
+	return withHint(err, "The instance or the project's organization hides it for every project: an instance admin changes that with `hk instance set hidden-roles`, an organization admin with `hk orgs policy set ORG --unhide-role`")
 }

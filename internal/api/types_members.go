@@ -29,24 +29,44 @@ func (r RoleAssignment) Slug() string {
 // then names the role itself by id.
 const RoleCustom = "custom"
 
-// ViaGroup is what a member also holds through one group.
+// ViaGroup is what a member also holds through one group. Organization is
+// set when the group reaches the project through its membership of the
+// project's organization.
 type ViaGroup struct {
-	Slug  string   `json:"slug"`
-	Roles []string `json:"roles"`
+	Slug         string           `json:"slug"`
+	Roles        []string         `json:"roles"`
+	Organization *OrganizationRef `json:"organization"`
 }
 
-// Membership is one user, identity or group in a project.
+// Membership is one user, identity or group in a project or an
+// organization. A project's listing also carries the memberships it
+// inherits from its organization (Inherited): such a row's ID is the
+// organization membership's, its Roles are that membership's project
+// roles, and it is changed through the organization, never the project.
 type Membership struct {
 	ID      string    `json:"id"`
 	Subject Principal `json:"subject"`
 	// Exactly one of these three describes the subject.
-	User           *UserRef         `json:"user"`
-	Identity       *IdentityRef     `json:"identity"`
-	Group          *GroupSubject    `json:"group"`
+	User     *UserRef      `json:"user"`
+	Identity *IdentityRef  `json:"identity"`
+	Group    *GroupSubject `json:"group"`
+	// Roles are project roles on a project membership and organization
+	// roles (OrgRoles) on an organization one.
 	Roles          []RoleAssignment `json:"roles"`
 	PrivilegeCount int              `json:"privilegeCount"`
 	ViaGroups      []ViaGroup       `json:"viaGroups"`
-	CreatedAt      time.Time        `json:"createdAt"`
+	// Scope is where the membership attaches; Organization names it when
+	// that is an organization.
+	Scope        MembershipScope  `json:"scope"`
+	Organization *OrganizationRef `json:"organization"`
+	Inherited    bool             `json:"inherited"`
+	// External is an instance-level subject holding a membership in an
+	// organization or one of its projects.
+	External bool `json:"external"`
+	// ProjectRoles are, on an organization membership, the project roles it
+	// holds in every project the organization owns; empty otherwise.
+	ProjectRoles []RoleAssignment `json:"projectRoles"`
+	CreatedAt    time.Time        `json:"createdAt"`
 }
 
 // Name is the member as a table shows it: a person's name, an identity's
@@ -64,10 +84,13 @@ func (m Membership) Name() string {
 }
 
 // Privilege is an additional privilege on one membership: rules that belong
-// to this member rather than to a role.
+// to this member rather than to a role. Target is scope on a project
+// membership; on an organization one it says whether the rules apply to
+// the organization or to every project it owns.
 type Privilege struct {
 	ID          string          `json:"id"`
 	Slug        string          `json:"slug"`
+	Target      PrivilegeTarget `json:"target"`
 	Permissions json.RawMessage `json:"permissions"`
 	TemporaryWindow
 	CreatedAt time.Time `json:"createdAt"`
@@ -85,22 +108,28 @@ type RoleAssignmentRequest struct {
 	TemporaryRange string `json:"temporaryRange,omitempty"`
 }
 
-// CreateMembershipRequest adds a user, identity or group to a project with
-// at least one role.
+// CreateMembershipRequest adds a user, identity or group to a project or an
+// organization with at least one role. ProjectRoles is for an organization
+// membership only.
 type CreateMembershipRequest struct {
-	Subject Principal               `json:"subject"`
-	Roles   []RoleAssignmentRequest `json:"roles"`
+	Subject      Principal               `json:"subject"`
+	Roles        []RoleAssignmentRequest `json:"roles"`
+	ProjectRoles []RoleAssignmentRequest `json:"projectRoles,omitempty"`
 }
 
-// UpdateMembershipRequest replaces the whole set of roles a membership
-// holds.
+// UpdateMembershipRequest replaces a membership's roles, its project roles
+// (an organization membership only), or both; a nil field is left alone.
 type UpdateMembershipRequest struct {
-	Roles []RoleAssignmentRequest `json:"roles"`
+	Roles        *[]RoleAssignmentRequest `json:"roles,omitempty"`
+	ProjectRoles *[]RoleAssignmentRequest `json:"projectRoles,omitempty"`
 }
 
-// PrivilegeRequest creates an additional privilege.
+// PrivilegeRequest creates an additional privilege. Target is left to the
+// server's default (scope) when empty; projects is for an organization
+// membership only.
 type PrivilegeRequest struct {
 	Slug           string          `json:"slug"`
+	Target         PrivilegeTarget `json:"target,omitempty"`
 	Permissions    json.RawMessage `json:"permissions"`
 	TemporaryRange string          `json:"temporaryRange,omitempty"`
 }

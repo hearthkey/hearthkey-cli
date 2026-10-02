@@ -30,6 +30,9 @@ type Status struct {
 	// Mail is how outbound mail leaves: "smtp", or "log" when there is no
 	// relay and a message only reaches the server log.
 	Mail string `json:"mail"`
+	// Licensed is whether a licence is held and in force.
+	Licensed bool            `json:"licensed"`
+	Features LicenseFeatures `json:"features"`
 }
 
 // User is a user account as the server returns it. DisplayName is derived
@@ -65,8 +68,13 @@ type Me struct {
 	FirstName   string `json:"firstName,omitempty"`
 	LastName    string `json:"lastName,omitempty"`
 	DisplayName string `json:"displayName,omitempty"`
-	// InstanceRole is "admin" or "member"; identities have none.
-	InstanceRole InstanceRole `json:"instanceRole,omitempty"`
+	// InstanceRole is "admin" or "member"; it is null for a user an
+	// organization owns and absent for an identity.
+	InstanceRole *InstanceRole `json:"instanceRole,omitempty"`
+	// Organization owns the user or identity, null for an instance-level
+	// one; Organizations are the ones the caller holds a membership in.
+	Organization  *OrganizationRef       `json:"organization"`
+	Organizations []OrganizationStanding `json:"organizations"`
 	// Locale is the language a user chose, null when they chose none.
 	Locale *string `json:"locale"`
 	// PhotoURL is a user's photo, null when they have none and for an
@@ -75,9 +83,11 @@ type Me struct {
 	// ClientID is set for identities.
 	ClientID string `json:"clientId,omitempty"`
 	// AuthMethods is how this session proved who it is, in the order it did.
-	AuthMethods       []string  `json:"authMethods"`
-	CanCreateProjects bool      `json:"canCreateProjects"`
-	TokenExpiresAt    time.Time `json:"tokenExpiresAt"`
+	AuthMethods            []string  `json:"authMethods"`
+	CanCreateProjects      bool      `json:"canCreateProjects"`
+	CanCreateIdentities    bool      `json:"canCreateIdentities"`
+	CanCreateOrganizations bool      `json:"canCreateOrganizations"`
+	TokenExpiresAt         time.Time `json:"tokenExpiresAt"`
 }
 
 // SetupRequest creates the admin user.

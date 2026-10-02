@@ -18,24 +18,27 @@ func (m MFASummary) HasFactor() bool { return m.TOTP || m.Passkeys > 0 }
 // AdminUser is a user's whole record, as an instance admin sees it
 // (GET /users, GET /users/{id}) and as the account's owner sees their own
 // (GET /account). It is distinct from User, the smaller shape a login or
-// setup returns.
+// setup returns. InstanceRole is null for a user an organization owns,
+// which Organization then names.
 type AdminUser struct {
-	ID                string       `json:"id"`
-	Email             string       `json:"email"`
-	FirstName         string       `json:"firstName"`
-	LastName          string       `json:"lastName"`
-	DisplayName       string       `json:"displayName"`
-	Name              string       `json:"name"`
-	PhotoURL          *string      `json:"photoUrl"`
-	Status            UserStatus   `json:"status"`
-	InstanceRole      InstanceRole `json:"instanceRole"`
-	CanCreateProjects bool         `json:"canCreateProjects"`
-	MFA               MFASummary   `json:"mfa"`
-	Groups            []GroupRef   `json:"groups"`
-	InviteExpiresAt   *time.Time   `json:"inviteExpiresAt"`
-	LastLoginAt       *time.Time   `json:"lastLoginAt"`
-	CreatedAt         time.Time    `json:"createdAt"`
-	UpdatedAt         time.Time    `json:"updatedAt"`
+	ID                  string           `json:"id"`
+	Email               string           `json:"email"`
+	FirstName           string           `json:"firstName"`
+	LastName            string           `json:"lastName"`
+	DisplayName         string           `json:"displayName"`
+	Name                string           `json:"name"`
+	PhotoURL            *string          `json:"photoUrl"`
+	Status              UserStatus       `json:"status"`
+	InstanceRole        *InstanceRole    `json:"instanceRole"`
+	Organization        *OrganizationRef `json:"organization"`
+	CanCreateProjects   bool             `json:"canCreateProjects"`
+	CanCreateIdentities bool             `json:"canCreateIdentities"`
+	MFA                 MFASummary       `json:"mfa"`
+	Groups              []GroupRef       `json:"groups"`
+	InviteExpiresAt     *time.Time       `json:"inviteExpiresAt"`
+	LastLoginAt         *time.Time       `json:"lastLoginAt"`
+	CreatedAt           time.Time        `json:"createdAt"`
+	UpdatedAt           time.Time        `json:"updatedAt"`
 }
 
 // ProjectGrantRequest is one project and the roles to grant on invite.

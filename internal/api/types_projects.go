@@ -23,17 +23,23 @@ var ProjectColors = []string{"red", "orange", "amber", "lime", "green", "teal", 
 var SecretOverwrites = []string{"error", "warn", "overwrite"}
 
 // Project is a project as the server returns it. Roles and ViaGroups are
-// the caller's own access to it; MFARequired is whether EnforceMFA refuses
-// the caller's own session.
+// the caller's own access to it, access inherited through its organization
+// included. MFARequiredBy is the level whose two-step requirement applies
+// to the caller here, null when none does; MFARequired is whether the
+// organization would refuse the caller's own session for want of a second
+// step.
 type Project struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Slug        string `json:"slug"`
 	Description string `json:"description"`
 	// Color is one of ProjectColors.
-	Color       string `json:"color"`
-	EnforceMFA  bool   `json:"enforceMfa"`
-	MFARequired bool   `json:"mfaRequired"`
+	Color string `json:"color"`
+	// Organization is the organization that owns the project, null for an
+	// instance-level one.
+	Organization  *OrganizationRef `json:"organization"`
+	MFARequired   bool             `json:"mfaRequired"`
+	MFARequiredBy *MFARequiredBy   `json:"mfaRequiredBy"`
 	// SecretOverwrite is one of SecretOverwrites: what a write with Add does
 	// when the key is already there.
 	SecretOverwrite string `json:"secretOverwrite"`
@@ -91,6 +97,10 @@ type CreateProjectRequest struct {
 	Color            string                  `json:"color,omitempty"`
 	Environments     []NewEnvironmentRequest `json:"environments,omitempty"`
 	EnvironmentsFrom string                  `json:"environmentsFrom,omitempty"`
+	// OrganizationID puts the project in an organization. Absent, the
+	// server places it in the caller's own organization, or on the instance
+	// for an instance-level caller.
+	OrganizationID string `json:"organizationId,omitempty"`
 }
 
 // NewEnvironmentRequest is one environment named in a CreateProjectRequest.
@@ -105,12 +115,14 @@ type UpdateProjectRequest struct {
 	Slug        *string `json:"slug,omitempty"`
 	Description *string `json:"description,omitempty"`
 	Color       *string `json:"color,omitempty"`
-	EnforceMFA  *bool   `json:"enforceMfa,omitempty"`
 	// SecretOverwrite is one of SecretOverwrites.
 	SecretOverwrite *string `json:"secretOverwrite,omitempty"`
 	// DefaultEnvironments replaces the whole set; a pointer to an empty
 	// slice is sent as [] and clears it, since omitempty drops only nil.
 	DefaultEnvironments *[]string `json:"defaultEnvironments,omitempty"`
+	// OrganizationID moves the project into the organization it points at,
+	// or, pointing at nil (sent as JSON null), out to the instance.
+	OrganizationID **string `json:"organizationId,omitempty"`
 }
 
 // RestoreProjectRequest brings a deleted project back onto a new slug, for

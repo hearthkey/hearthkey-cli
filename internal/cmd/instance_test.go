@@ -34,6 +34,7 @@ type instanceCalls struct {
 	grant         map[string]any
 	revoked       []string
 	usersQueries  []string
+	licenseKey    string
 }
 
 // instanceServer is an in-memory instance-admin API: status, settings,
@@ -57,6 +58,7 @@ func instanceServer(t *testing.T) (srv *httptest.Server, calls *instanceCalls) {
 	type priv struct {
 		id, subjectType, subjectID string
 		temporaryRange             string
+		permissions                any
 	}
 	var privileges []priv
 	c := &instanceCalls{}
@@ -93,7 +95,7 @@ func instanceServer(t *testing.T) (srv *httptest.Server, calls *instanceCalls) {
 			"subject":     map[string]string{"type": p.subjectType, "id": p.subjectID},
 			"user":        nil,
 			"group":       nil,
-			"permissions": []map[string]any{{"subject": "project", "action": []string{"create"}}},
+			"permissions": p.permissions,
 			"isTemporary": p.temporaryRange != "", "temporaryMode": "relative", "temporaryRange": p.temporaryRange,
 			"temporaryAccessStartTime": "2026-09-20T15:47:00.000Z",
 			"temporaryAccessEndTime":   nil,
@@ -216,6 +218,7 @@ func instanceServer(t *testing.T) (srv *httptest.Server, calls *instanceCalls) {
 		if tr, ok := body["temporaryRange"].(string); ok {
 			p.temporaryRange = tr
 		}
+		p.permissions = body["permissions"]
 		privileges = append(privileges, p)
 		writeJSON(w, http.StatusCreated, privJSON(p))
 	}))
@@ -230,6 +233,53 @@ func instanceServer(t *testing.T) (srv *httptest.Server, calls *instanceCalls) {
 			}
 		}
 		fail(w, http.StatusNotFound, "instance_privilege_not_found")
+	}))
+	licenseKey := ""
+	license := func() map[string]any {
+		out := map[string]any{
+			"state": "community", "source": "none", "instanceId": "5d0e7c1a-0000-0000-0000-000000009b42",
+			"licenseId": nil, "features": map[string]bool{"organizations": false},
+			"subscriptionEndsAt": nil, "leaseIssuedAt": nil, "leaseValidUntil": nil, "graceEndsAt": nil, "lastCheckIn": nil,
+		}
+		if licenseKey != "" {
+			out["state"], out["source"], out["licenseId"] = "grace", "stored", "lic-0042"
+			out["features"] = map[string]bool{"organizations": true}
+			out["subscriptionEndsAt"] = "2026-09-30T12:00:00.000Z"
+			out["leaseValidUntil"] = "2026-10-08T12:00:00.000Z"
+			out["graceEndsAt"] = "2026-10-30T12:00:00.000Z"
+			out["lastCheckIn"] = map[string]any{"at": "2026-10-01T09:00:00.000Z", "outcome": "ok", "errorCode": nil,
+				"counts": map[string]int{"organizations": 2, "activePeople": 14, "identities": 5}}
+		}
+		return out
+	}
+	mux.HandleFunc("GET /api/v1/instance/license", authed(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, license())
+	}))
+	mux.HandleFunc("PUT /api/v1/instance/license", authed(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		switch body["key"] {
+		case "hkl_elsewhere":
+			fail(w, http.StatusConflict, "license_bound_elsewhere")
+			return
+		case "":
+			fail(w, http.StatusBadRequest, "license_invalid")
+			return
+		}
+		c.licenseKey = body["key"]
+		licenseKey = body["key"]
+		writeJSON(w, http.StatusOK, license())
+	}))
+	mux.HandleFunc("POST /api/v1/instance/license:check-in", authed(func(w http.ResponseWriter, _ *http.Request) {
+		if licenseKey == "" {
+			fail(w, http.StatusBadGateway, "license_service_unreachable")
+			return
+		}
+		writeJSON(w, http.StatusOK, license())
+	}))
+	mux.HandleFunc("DELETE /api/v1/instance/license", authed(func(w http.ResponseWriter, _ *http.Request) {
+		licenseKey = ""
+		w.WriteHeader(http.StatusNoContent)
 	}))
 	srv = httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -330,14 +380,14 @@ func TestInstanceCommands(t *testing.T) {
 	}
 
 	// grant: by user with --for, and by group without.
-	if _, err := run(t, "", "instance", "grant", "--user", "dana@example.com", "--group", "platform", "project-create"); err == nil || !strings.Contains(err.Error(), "exactly one") {
+	if _, err := run(t, "", "instance", "grant", "--user", "dana@example.com", "--group", "platform", "--permission", "project:create"); err == nil || !strings.Contains(err.Error(), "exactly one") {
 		t.Fatalf("grant both: %v", err)
 	}
-	if _, err := run(t, "", "instance", "grant", "--user", "dana@example.com", "something-else"); err == nil || !strings.Contains(err.Error(), "project-create is the only privilege") {
+	if _, err := run(t, "", "instance", "grant", "--user", "dana@example.com", "--permission", "secrets:read"); err == nil || !strings.Contains(err.Error(), "choose one of project:create, identity:create, organization:create") {
 		t.Fatalf("grant unknown privilege: %v", err)
 	}
-	out, err = run(t, "", "instance", "grant", "--user", "dana@example.com", "project-create", "--for", "7d")
-	if err != nil || !strings.Contains(out, "Dana Okafor may create projects until 20") || !strings.Contains(out, "(7d).") {
+	out, err = run(t, "", "instance", "grant", "--user", "dana@example.com", "--permission", "project:create", "--for", "7d")
+	if err != nil || !strings.Contains(out, "Dana Okafor holds project:create until 20") || !strings.Contains(out, "(7d).") {
 		t.Fatalf("grant user: %v\n%s", err, out)
 	}
 	if calls.grant["temporaryRange"] != "7d" {
@@ -347,8 +397,11 @@ func TestInstanceCommands(t *testing.T) {
 	if subj["type"] != "user" || subj["id"] != "00000000-0000-0000-0000-000000000e03" {
 		t.Fatalf("grant request subject: %v", subj)
 	}
-	out, err = run(t, "", "instance", "grant", "--group", "platform", "project-create")
-	if err != nil || !strings.Contains(out, "group platform may create projects.") || strings.Contains(out, "until") {
+	if got := bodyJSON(t, calls.grant["permissions"]); got != `[{"action":["create"],"subject":"project"}]` {
+		t.Fatalf("grant request permissions: %s", got)
+	}
+	out, err = run(t, "", "instance", "grant", "--group", "platform", "--permission", "project:create")
+	if err != nil || !strings.Contains(out, "group platform holds project:create.") || strings.Contains(out, "until") {
 		t.Fatalf("grant group: %v\n%s", err, out)
 	}
 
@@ -360,26 +413,26 @@ func TestInstanceCommands(t *testing.T) {
 
 	// privileges lists both.
 	out, err = run(t, "", "instance", "privileges")
-	if err != nil || !columnsInOrder(out, "TYPE", "NAME", "PRIVILEGE", "UNTIL", "GRANTED BY") ||
-		!columnsInOrder(out, "group", "platform", "project-create", "-", "Erik Steinke") ||
-		!columnsInOrder(out, "user", "Dana Okafor", "project-create", "20", "Erik Steinke") {
+	if err != nil || !columnsInOrder(out, "TYPE", "NAME", "PERMISSIONS", "UNTIL", "GRANTED BY") ||
+		!columnsInOrder(out, "group", "platform", "project:create", "-", "Erik Steinke") ||
+		!columnsInOrder(out, "user", "Dana Okafor", "project:create", "20", "Erik Steinke") {
 		t.Fatalf("privileges: %v\n%s", err, out)
 	}
 
 	// revoke: asks first, deletes every grant held by the subject, and
 	// refuses when there is none.
-	if _, err := run(t, "", "instance", "revoke", "--user", "dana@example.com", "project-create"); err == nil || !strings.Contains(err.Error(), "--yes") {
+	if _, err := run(t, "", "instance", "revoke", "--user", "dana@example.com", "--permission", "project:create"); err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Fatalf("revoke without confirmation: %v", err)
 	}
-	out, err = run(t, "", "instance", "revoke", "--user", "dana@example.com", "project-create", "--yes")
-	if err != nil || !strings.Contains(out, "revoked project-create from Dana Okafor (1 grant)") {
+	out, err = run(t, "", "instance", "revoke", "--user", "dana@example.com", "--permission", "project:create", "--yes")
+	if err != nil || !strings.Contains(out, "revoked project:create from Dana Okafor (1 grant)") {
 		t.Fatalf("revoke user: %v\n%s", err, out)
 	}
-	if _, err := run(t, "", "instance", "revoke", "--user", "dana@example.com", "project-create", "--yes"); err == nil || !strings.Contains(err.Error(), "holds no project-create grant") {
+	if _, err := run(t, "", "instance", "revoke", "--user", "dana@example.com", "--permission", "project:create", "--yes"); err == nil || !strings.Contains(err.Error(), "holds no project:create grant") {
 		t.Fatalf("revoke nothing held: %v", err)
 	}
-	out, err = run(t, "", "instance", "revoke", "--group", "platform", "project-create", "--yes")
-	if err != nil || !strings.Contains(out, "revoked project-create from group platform (1 grant)") {
+	out, err = run(t, "", "instance", "revoke", "--group", "platform", "--permission", "project:create", "--yes")
+	if err != nil || !strings.Contains(out, "revoked project:create from group platform (1 grant)") {
 		t.Fatalf("revoke group: %v\n%s", err, out)
 	}
 	if len(calls.revoked) != 2 {
@@ -407,11 +460,41 @@ func TestInstancePrivilegesInvitedGrantee(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := run(t, "", "instance", "grant", "--user", "mia@example.com", "project-create"); err != nil {
+	if _, err := run(t, "", "instance", "grant", "--user", "mia@example.com", "--permission", "project:create"); err != nil {
 		t.Fatalf("grant: %v", err)
 	}
 	out, err := run(t, "", "instance", "privileges")
-	if err != nil || !columnsInOrder(out, "user", "invited", "project-create") {
+	if err != nil || !columnsInOrder(out, "user", "invited", "project:create") {
 		t.Fatalf("privileges: %v\n%s", err, out)
+	}
+}
+
+// The three instance permissions are granted one grant each, and "instance
+// show" summarises who holds each.
+func TestInstanceGrantPermissions(t *testing.T) {
+	srv, calls := instanceServer(t)
+	isolate(t)
+	if err := config.Save(config.Config{Server: srv.URL, Token: "tok-1"}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := run(t, "", "instance", "grant", "--group", "platform", "--permission", "identity:create", "--permission", "organization:create")
+	if err != nil || !strings.Contains(out, "group platform holds identity:create.") || !strings.Contains(out, "group platform holds organization:create.") {
+		t.Fatalf("grant two: %v\n%s", err, out)
+	}
+	if got := bodyJSON(t, calls.grant["permissions"]); got != `[{"action":["create"],"subject":"organization"}]` {
+		t.Fatalf("last grant: %s", got)
+	}
+	out, err = run(t, "", "instance", "show")
+	if err != nil || columnsInOrder(out, "may create projects", "platform") ||
+		!columnsInOrder(out, "may create identities", "admins · group platform") ||
+		!columnsInOrder(out, "may create organizations", "admins · group platform") {
+		t.Fatalf("show: %v\n%s", err, out)
+	}
+	out, err = run(t, "", "instance", "privileges")
+	if err != nil || !columnsInOrder(out, "group", "platform", "identity:create") || !columnsInOrder(out, "group", "platform", "organization:create") {
+		t.Fatalf("privileges: %v\n%s", err, out)
+	}
+	if _, err := run(t, "", "instance", "grant", "--group", "platform"); err == nil || !strings.Contains(err.Error(), "--permission") {
+		t.Fatalf("grant without a permission: %v", err)
 	}
 }

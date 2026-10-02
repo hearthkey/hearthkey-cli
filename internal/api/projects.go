@@ -13,6 +13,34 @@ func projectRoute(project, suffix string) string {
 	return "/api/v1/projects/" + url.PathEscape(project) + suffix
 }
 
+// Container is where memberships, roles and permission checks live: a
+// project, or an organization. The zero Container is not a valid one.
+type Container struct {
+	ref string
+	org bool
+}
+
+// InProject is the project ref (an id or a slug) as a Container.
+func InProject(ref string) Container { return Container{ref: ref} }
+
+// InOrganization is the organization ref (an id or a slug) as a Container.
+func InOrganization(ref string) Container { return Container{ref: ref, org: true} }
+
+// IsOrganization reports whether the container is an organization.
+func (c Container) IsOrganization() bool { return c.org }
+
+// Ref is the id or slug the container was named by.
+func (c Container) Ref() string { return c.ref }
+
+// route builds a route under the container, escaped the way projectRoute
+// and orgRoute escape theirs.
+func (c Container) route(suffix string) string {
+	if c.org {
+		return orgRoute(c.ref, suffix)
+	}
+	return projectRoute(c.ref, suffix)
+}
+
 // ListProjects returns the part of the caller's projects that p selects.
 func (c *Client) ListProjects(ctx context.Context, f ProjectFilter, p Page) (List[Project], error) {
 	return pages(p, func(q url.Values) ([]Project, PageInfo, error) {
@@ -73,12 +101,8 @@ func (c *Client) GetProject(ctx context.Context, project string) (Project, error
 	return p, err
 }
 
-// ErrMFARequiredForProject is turning on enforceMfa's refusal when the
-// caller's own session has no second step, since that would lock them out.
-const ErrMFARequiredForProject = "mfa_required_for_project"
-
-// UpdateProject changes any of a project's name, slug, description or
-// enforceMfa.
+// UpdateProject changes any of a project's settings, or moves it into or
+// out of an organization.
 func (c *Client) UpdateProject(ctx context.Context, project string, req UpdateProjectRequest) (Project, error) {
 	var p Project
 	err := c.do(ctx, http.MethodPatch, projectRoute(project, ""), req, &p)

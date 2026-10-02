@@ -26,7 +26,7 @@ whole role as the API returns it.`,
 			if err != nil {
 				return err
 			}
-			role, err := findRole(ctx, client, p.ref, args[0])
+			role, err := findRole(ctx, client, p.in(), args[0])
 			if err != nil {
 				return err
 			}

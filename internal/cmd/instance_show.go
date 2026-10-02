@@ -50,7 +50,10 @@ func newInstanceShowCmd(g *globals) *cobra.Command {
 				{"passkeys", passkeysColumn(st)},
 				{"require-mfa", string(settings.RequireMFA)},
 				{"hidden-roles", hiddenRolesColumn(settings.HiddenBuiltInRoles)},
-				{"may create projects", mayCreateProjectsColumn(privileges)},
+				{"licence", licenseColumn(st)},
+				{"may create projects", mayCreateColumn(privileges, "project:create")},
+				{"may create identities", mayCreateColumn(privileges, "identity:create")},
+				{"may create organizations", mayCreateColumn(privileges, "organization:create")},
 				{"users", userCountsColumn(users)},
 			}))
 			return nil

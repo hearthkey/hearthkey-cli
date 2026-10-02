@@ -59,13 +59,13 @@ comment at the top; save an empty file to cancel.`,
 			if cmd.Flags().Changed("description") {
 				req.Description = &description
 			}
-			doc, err := documentSource(cmd, client, p.ref, file, from, json.RawMessage(starterDocument))
+			doc, err := documentSource(cmd, client, p.in(), file, from, json.RawMessage(starterDocument))
 			if err != nil {
 				return err
 			}
 			role, err := saveRole(doc, edit, func(d json.RawMessage) (api.Role, error) {
 				req.Permissions = d
-				return client.CreateRole(ctx, p.ref, req)
+				return client.CreateRole(ctx, p.in(), req)
 			})
 			if err != nil {
 				return err
@@ -102,12 +102,12 @@ func oneDocumentSource(file, from string, edit bool) error {
 
 // documentSource is the document a command starts from: a file, another
 // role's rules, or the fallback an editor session opens with.
-func documentSource(cmd *cobra.Command, client *api.Client, project, file, from string, fallback json.RawMessage) (json.RawMessage, error) {
+func documentSource(cmd *cobra.Command, client *api.Client, in api.Container, file, from string, fallback json.RawMessage) (json.RawMessage, error) {
 	switch {
 	case file != "":
 		return readDocument(cmd, file)
 	case from != "":
-		role, err := findRole(cmd.Context(), client, project, from)
+		role, err := findRole(cmd.Context(), client, in, from)
 		if err != nil {
 			return nil, err
 		}

@@ -6,14 +6,17 @@ import (
 
 // Identity is a machine identity without its secret. It starts with no
 // access; what it can reach comes from its memberships (hk members), the
-// same as a user.
+// same as a user. Organization is its owner, null for an instance-level
+// identity; CreatedBy is null when the creator is gone or unrecorded.
 type Identity struct {
-	ID          string     `json:"id"`
-	Name        string     `json:"name"`
-	ClientID    string     `json:"clientId"`
-	LastLoginAt *time.Time `json:"lastLoginAt"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	UpdatedAt   time.Time  `json:"updatedAt"`
+	ID           string           `json:"id"`
+	Name         string           `json:"name"`
+	ClientID     string           `json:"clientId"`
+	Organization *OrganizationRef `json:"organization"`
+	CreatedBy    *UserRef         `json:"createdBy"`
+	LastLoginAt  *time.Time       `json:"lastLoginAt"`
+	CreatedAt    time.Time        `json:"createdAt"`
+	UpdatedAt    time.Time        `json:"updatedAt"`
 }
 
 // IdentityCredentials is an identity together with a freshly issued client

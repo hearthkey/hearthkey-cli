@@ -49,8 +49,14 @@ func newWhoamiCmd(g *globals) *cobra.Command {
 			if me.ClientID != "" {
 				pairs = append(pairs, [2]string{"client id", me.ClientID})
 			}
-			if me.InstanceRole != "" {
-				pairs = append(pairs, [2]string{"instance role", string(me.InstanceRole)})
+			if me.InstanceRole != nil {
+				pairs = append(pairs, [2]string{"instance role", string(*me.InstanceRole)})
+			}
+			if me.Organization != nil {
+				pairs = append(pairs, [2]string{"organization", ownerText(me.Organization)})
+			}
+			if orgs := standingText(me.Organizations); orgs != "" {
+				pairs = append(pairs, [2]string{"organizations", orgs})
 			}
 			if signedIn := signInLabel(me); signedIn != "" {
 				pairs = append(pairs, [2]string{"signed in with", signedIn})

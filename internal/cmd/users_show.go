@@ -31,7 +31,8 @@ func newUsersShowCmd(g *globals) *cobra.Command {
 			_, _ = fmt.Fprintln(out, ui.Title.Render(ui.Clean(u.Name)))
 			pairs := [][2]string{
 				{"email", u.Email},
-				{"role", string(u.InstanceRole)},
+				{"role", instanceRoleText(u.InstanceRole)},
+				{"organization", ownerText(u.Organization)},
 				{"status", string(u.Status)},
 				{"2-step", mfaColumn(u.MFA)},
 			}
@@ -42,7 +43,10 @@ func newUsersShowCmd(g *globals) *cobra.Command {
 				}
 				pairs = append(pairs, [2]string{"groups", strings.Join(slugs, ", ")})
 			}
-			pairs = append(pairs, [2]string{"may create projects", yesNo(u.CanCreateProjects)})
+			pairs = append(pairs,
+				[2]string{"may create projects", yesNo(u.CanCreateProjects)},
+				[2]string{"may create identities", yesNo(u.CanCreateIdentities)},
+			)
 			if u.Status == api.UserInvited && u.InviteExpiresAt != nil {
 				pairs = append(pairs, [2]string{"invite expires", u.InviteExpiresAt.Local().Format("2006-01-02 15:04")})
 			}

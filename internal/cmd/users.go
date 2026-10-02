@@ -88,9 +88,9 @@ func (f *listUsersFlags) run(cmd *cobra.Command, g *globals) error {
 	}
 	rows := make([][]string, 0, len(list))
 	for _, u := range list {
-		rows = append(rows, []string{u.Name, u.Email, string(u.InstanceRole), string(u.Status), mfaColumn(u.MFA), lastLoginColumn(u.LastLoginAt)})
+		rows = append(rows, []string{u.Name, u.Email, instanceRoleText(u.InstanceRole), orgCell(u.Organization), string(u.Status), mfaColumn(u.MFA), lastLoginColumn(u.LastLoginAt)})
 	}
-	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"NAME", "EMAIL", "ROLE", "STATUS", "2-STEP", "LAST LOGIN"}, rows))
+	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"NAME", "EMAIL", "ROLE", "ORG", "STATUS", "2-STEP", "LAST LOGIN"}, rows))
 	end.hint(cmd, nil)
 	return nil
 }
@@ -118,6 +118,47 @@ func lastLoginColumn(t *time.Time) string {
 		return ui.Dim("-")
 	}
 	return t.Local().Format("2006-01-02 15:04")
+}
+
+// instanceRoleText is an instance role, or a muted dash for a user an
+// organization owns, who holds none.
+func instanceRoleText(r *api.InstanceRole) string {
+	if r == nil || *r == "" {
+		return ui.Dim("-")
+	}
+	return string(*r)
+}
+
+// orgCell is the ORG column: the owning organization's slug, or a muted dash
+// for an instance-level row.
+func orgCell(o *api.OrganizationRef) string {
+	if o == nil {
+		return ui.Dim("-")
+	}
+	return o.Slug
+}
+
+// ownerText says who manages an account: the organization that owns it, or
+// the instance.
+func ownerText(o *api.OrganizationRef) string {
+	if o == nil {
+		return ui.Dim("none (instance-level)")
+	}
+	return "managed by " + o.Name + " (" + o.Slug + ")"
+}
+
+// standingText lists the organizations someone holds a membership in, with
+// their roles there.
+func standingText(orgs []api.OrganizationStanding) string {
+	parts := make([]string, 0, len(orgs))
+	for _, o := range orgs {
+		part := o.Slug
+		if len(o.Roles) > 0 {
+			part += " (" + strings.Join(o.Roles, ", ") + ")"
+		}
+		parts = append(parts, part)
+	}
+	return strings.Join(parts, ", ")
 }
 
 // yesNo renders a bool the way "hk users show" and "hk instance show" do.

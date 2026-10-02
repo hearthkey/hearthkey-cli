@@ -22,23 +22,31 @@ type fakeProject struct {
 	id, slug, name, description string
 	color, secretOverwrite      string
 	defaultEnvs                 []string
-	enforceMfa                  bool
-	envs                        []fakeEnv
-	roles                       []string
-	viaGroups                   []string
-	isMember                    bool
-	deleted                     bool
-	createdAt                   string
+	// organization owns the project when set; mfaRequiredBy is the level
+	// whose two-step requirement applies to the caller.
+	organization  map[string]any
+	mfaRequiredBy string
+	envs          []fakeEnv
+	roles         []string
+	viaGroups     []string
+	isMember      bool
+	deleted       bool
+	createdAt     string
 }
 
 // pstore is projectsServer's contents: every project on the instance, and
 // whether the next create is refused.
 type pstore struct {
-	projects       []*fakeProject
-	denyCreate     bool
-	denyAll        bool
-	denyEnforceMfa bool
+	projects   []*fakeProject
+	denyCreate bool
+	denyAll    bool
+	// ownedMembers is how many of acme's own principals are members of a
+	// project it owns, which refuses a move out.
+	ownedMembers int
 }
+
+// fakeAcme is the one organization projectsServer knows.
+var fakeAcme = map[string]any{"id": "00000000-0000-0000-0000-0000000000ac", "slug": "acme", "name": "Acme"}
 
 func (s *pstore) find(ref string) *fakeProject {
 	for _, p := range s.projects {
@@ -63,13 +71,20 @@ func (p *fakeProject) row(all bool) map[string]any {
 	if defaultEnvs == nil {
 		defaultEnvs = []string{}
 	}
-	var deletedAt any
+	var deletedAt, org, requiredBy any
 	if p.deleted {
 		deletedAt = "2026-09-19T12:00:00.000Z"
 	}
+	if p.organization != nil {
+		org = p.organization
+	}
+	if p.mfaRequiredBy != "" {
+		requiredBy = p.mfaRequiredBy
+	}
 	return map[string]any{
 		"id": p.id, "name": p.name, "slug": p.slug, "description": p.description, "color": p.color,
-		"enforceMfa": p.enforceMfa, "secretOverwrite": p.secretOverwrite, "defaultEnvironments": defaultEnvs,
+		"organization": org, "mfaRequiredBy": requiredBy, "mfaRequired": false,
+		"secretOverwrite": p.secretOverwrite, "defaultEnvironments": defaultEnvs,
 		"environments": envs, "roles": roles, "viaGroups": p.viaGroups,
 		"isMember": p.isMember, "deletedAt": deletedAt, "createdAt": p.createdAt, "updatedAt": p.createdAt,
 	}
@@ -140,6 +155,7 @@ func projectsServer(t *testing.T) (*httptest.Server, *pstore) {
 			Color            string `json:"color"`
 			Environments     []struct{ Name, Slug string }
 			EnvironmentsFrom string `json:"environmentsFrom"`
+			OrganizationID   string `json:"organizationId"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		slug := body.Slug
@@ -178,8 +194,21 @@ func projectsServer(t *testing.T) (*httptest.Server, *pstore) {
 			color: color, secretOverwrite: "warn",
 			envs: envs, roles: []string{"admin"}, isMember: true, createdAt: "2026-09-20T12:00:00.000Z",
 		}
+		if body.OrganizationID == fakeAcme["id"] {
+			p.organization = fakeAcme
+		}
 		st.projects = append(st.projects, p)
 		writeJSON(w, http.StatusCreated, p.row(false))
+	})
+	mux.HandleFunc("GET /api/v1/organizations/{org}", func(w http.ResponseWriter, r *http.Request) {
+		if !authed(w, r) {
+			return
+		}
+		if org := r.PathValue("org"); org != fakeAcme["slug"] && org != fakeAcme["id"] {
+			fail(w, http.StatusNotFound, "organization_not_found", nil)
+			return
+		}
+		writeJSON(w, http.StatusOK, fakeAcme)
 	})
 	mux.HandleFunc("GET /api/v1/projects/{project}", func(w http.ResponseWriter, r *http.Request) {
 		if !authed(w, r) {
@@ -222,18 +251,25 @@ func projectsServer(t *testing.T) (*httptest.Server, *pstore) {
 		if v, ok := body["secretOverwrite"].(string); ok {
 			p.secretOverwrite = v
 		}
+		if v, ok := body["organizationId"]; ok {
+			switch {
+			case v == nil && st.ownedMembers > 0:
+				fail(w, http.StatusBadRequest, "principal_out_of_scope", map[string]any{"users": st.ownedMembers, "identities": 0, "groups": 0})
+				return
+			case v == nil:
+				p.organization = nil
+			case p.organization != nil:
+				fail(w, http.StatusBadRequest, "principal_out_of_scope", nil)
+				return
+			case v == fakeAcme["id"]:
+				p.organization = fakeAcme
+			}
+		}
 		if v, ok := body["defaultEnvironments"].([]any); ok {
 			p.defaultEnvs = []string{}
 			for _, s := range v {
 				p.defaultEnvs = append(p.defaultEnvs, s.(string))
 			}
-		}
-		if v, ok := body["enforceMfa"].(bool); ok {
-			if v && st.denyEnforceMfa {
-				fail(w, http.StatusForbidden, "mfa_required_for_project", nil)
-				return
-			}
-			p.enforceMfa = v
 		}
 		writeJSON(w, http.StatusOK, p.row(false))
 	})
@@ -372,7 +408,7 @@ func TestProjectsCommands(t *testing.T) {
 	}
 	// A member without the instance permission is told who to ask.
 	st.denyCreate = true
-	if _, err := run(t, "", "projects", "create", "Nope"); err == nil || !strings.Contains(err.Error(), "Creating projects needs an instance admin") {
+	if _, err := run(t, "", "projects", "create", "Nope"); err == nil || !strings.Contains(err.Error(), "Creating projects needs the project:create permission") {
 		t.Fatalf("permission denied: %v", err)
 	}
 	st.denyCreate = false
@@ -433,18 +469,10 @@ func TestProjectsCommands(t *testing.T) {
 		}
 	}
 
-	// update --enforce-mfa: a refusal because this session has no second
-	// step gets the hint pointing at hk login and hk account mfa.
-	st.denyEnforceMfa = true
-	if _, err := run(t, "", "projects", "update", "home", "--enforce-mfa"); err == nil ||
-		!strings.Contains(err.Error(), "mfa_required_for_project") ||
-		!strings.Contains(err.Error(), "sign in again with a second step (`hk login`) or set one up (`hk account mfa`)") {
-		t.Fatalf("update enforce-mfa denied: %v", err)
-	}
-	st.denyEnforceMfa = false
-	out, err = run(t, "", "projects", "update", "home", "--enforce-mfa")
-	if err != nil || !strings.Contains(out, "updated home") {
-		t.Fatalf("update enforce-mfa: %v\n%s", err, out)
+	// Two-step verification is the instance's or an organization's to
+	// require, never a project's: the flag is gone.
+	if _, err := run(t, "", "projects", "update", "home", "--enforce-mfa"); err == nil || !strings.Contains(err.Error(), "unknown flag") {
+		t.Fatalf("update --enforce-mfa: %v", err)
 	}
 
 	// leave: asks first unless --yes.
@@ -505,5 +533,65 @@ func TestProjectsCommands(t *testing.T) {
 	}
 	if _, err := run(t, "", "projects", "join", "nope", "-y"); err == nil || !strings.Contains(err.Error(), "project_not_found") {
 		t.Fatalf("join missing: %v", err)
+	}
+}
+
+// A project belongs to the instance or to one organization: created there,
+// moved in and out, and shown with it and with whose two-step requirement
+// applies.
+func TestProjectsOrganization(t *testing.T) {
+	srv, st := projectsServer(t)
+	isolate(t)
+	if err := config.Save(config.Config{Server: srv.URL, Token: "tok-1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := run(t, "", "projects", "create", "Billing", "--org", "acme")
+	if err != nil || !strings.Contains(out, "It belongs to the organization acme.") {
+		t.Fatalf("create --org: %v\n%s", err, out)
+	}
+	if st.find("billing").organization == nil {
+		t.Fatal("the organization id was not sent")
+	}
+	if _, err := run(t, "", "projects", "create", "Nope", "--org", "globex"); err == nil || !strings.Contains(err.Error(), "organization_not_found") {
+		t.Fatalf("create --org unknown: %v", err)
+	}
+
+	st.find("billing").mfaRequiredBy = "organization"
+	out, err = run(t, "", "projects", "show", "billing")
+	if err != nil || !columnsInOrder(out, "organization", "acme (Acme)") || !columnsInOrder(out, "two-step", "required of you by the organization acme") {
+		t.Fatalf("show: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "enforce") {
+		t.Fatalf("show still has the project switch:\n%s", out)
+	}
+	out, err = run(t, "", "projects", "show", "homelab")
+	if err != nil || !columnsInOrder(out, "organization", "(none: instance-level)") || !columnsInOrder(out, "two-step", "not required of you") {
+		t.Fatalf("show instance-level: %v\n%s", err, out)
+	}
+
+	// Moving: out to the instance, refused while acme's own principals are
+	// members; in again; and never straight from one organization to
+	// another.
+	st.ownedMembers = 2
+	_, err = run(t, "", "projects", "update", "billing", "--no-org")
+	if err == nil || !strings.Contains(err.Error(), "(2 users)") || !strings.Contains(err.Error(), "hk members rm") {
+		t.Fatalf("move out refused: %v", err)
+	}
+	st.ownedMembers = 0
+	out, err = run(t, "", "projects", "update", "billing", "--no-org")
+	if err != nil || !strings.Contains(out, "moved billing out to the instance") || st.find("billing").organization != nil {
+		t.Fatalf("move out: %v\n%s", err, out)
+	}
+	out, err = run(t, "", "projects", "update", "homelab", "--org", "acme")
+	if err != nil || !strings.Contains(out, "moved homelab into the organization acme") {
+		t.Fatalf("move in: %v\n%s", err, out)
+	}
+	_, err = run(t, "", "projects", "update", "homelab", "--org", "acme")
+	if err == nil || !strings.Contains(err.Error(), "--no-org first, then --org acme") {
+		t.Fatalf("move between: %v", err)
+	}
+	if _, err := run(t, "", "projects", "update", "homelab", "--org", "acme", "--no-org"); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Fatalf("both: %v", err)
 	}
 }

@@ -20,21 +20,26 @@ type AccountProjectRole struct {
 // AccountProject is one project the account has access to, from its own
 // point of view.
 type AccountProject struct {
-	ID        string               `json:"id"`
-	Slug      string               `json:"slug"`
-	Name      string               `json:"name"`
-	ViaGroups []string             `json:"viaGroups"`
-	Roles     []AccountProjectRole `json:"roles"`
+	ID           string               `json:"id"`
+	Slug         string               `json:"slug"`
+	Name         string               `json:"name"`
+	Organization *OrganizationRef     `json:"organization"`
+	ViaGroups    []string             `json:"viaGroups"`
+	Roles        []AccountProjectRole `json:"roles"`
 }
 
-// Account is GET /account: the caller's own record.
+// Account is GET /account: the caller's own record. Organization owns the
+// account, null for an instance-level one; Organizations are those it holds
+// a membership in.
 type Account struct {
-	User              AdminUser        `json:"user"`
-	Locale            *string          `json:"locale"`
-	PendingEmail      *PendingEmail    `json:"pendingEmail"`
-	PasswordChangedAt *time.Time       `json:"passwordChangedAt"`
-	Groups            []GroupRef       `json:"groups"`
-	Projects          []AccountProject `json:"projects"`
+	User              AdminUser              `json:"user"`
+	Organization      *OrganizationRef       `json:"organization"`
+	Organizations     []OrganizationStanding `json:"organizations"`
+	Locale            *string                `json:"locale"`
+	PendingEmail      *PendingEmail          `json:"pendingEmail"`
+	PasswordChangedAt *time.Time             `json:"passwordChangedAt"`
+	Groups            []GroupRef             `json:"groups"`
+	Projects          []AccountProject       `json:"projects"`
 }
 
 // UpdateAccountRequest is a PATCH /account request. A nil field leaves the

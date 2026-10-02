@@ -30,15 +30,15 @@ removes it, because who had access last week is a question worth asking.`,
 			if err != nil {
 				return err
 			}
-			resolved, err := who.resolve(ctx, client, p.ref)
+			resolved, err := who.resolve(ctx, client, p.in())
 			if err != nil {
 				return err
 			}
-			member, err := findMembership(ctx, client, p.ref, resolved)
+			member, err := findMembership(ctx, client, p.in(), resolved)
 			if err != nil {
 				return err
 			}
-			res, err := client.ListPrivileges(ctx, p.ref, member.ID, page)
+			res, err := client.ListPrivileges(ctx, p.in(), member.ID, page)
 			if err != nil {
 				return err
 			}
@@ -46,6 +46,8 @@ removes it, because who had access last week is a question worth asking.`,
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), end.envelope(privileges))
 			}
+			// On an organization, each privilege also says where it applies:
+			// the organization itself, or every project it owns.
 			var rows [][]string
 			for _, privilege := range privileges {
 				rules, err := privilege.Rules()
@@ -53,21 +55,30 @@ removes it, because who had access last week is a question worth asking.`,
 					return err
 				}
 				if len(rules) == 0 {
-					rows = append(rows, append([]string{privilege.Slug, "", "", "", "", "", ""}, memberPrivilegeUntil(privilege)))
-					continue
+					rules = []api.Rule{{}}
 				}
 				for i, r := range rules {
-					slug := privilege.Slug
-					until := memberPrivilegeUntil(privilege)
+					slug, until, target := privilege.Slug, memberPrivilegeUntil(privilege), privilegeTarget(privilege, p.label)
 					if i > 0 {
-						// One privilege, several rules: the slug and the
-						// expiry belong to the first line of the group.
-						slug, until = "", ""
+						// One privilege, several rules: the slug, the expiry and
+						// the target belong to the first line of the group.
+						slug, until, target = "", "", ""
 					}
-					rows = append(rows, append(append([]string{slug}, ruleCells(r)...), until))
+					cells := []string{"", "", "", "", "", ""}
+					if r.Subject != "" || len(r.Action) > 0 {
+						cells = ruleCells(r)
+					}
+					row := append(append([]string{slug}, cells...), until)
+					if p.org {
+						row = append(row, target)
+					}
+					rows = append(rows, row)
 				}
 			}
 			headers := append(append([]string{"PRIVILEGE"}, ruleHeaders...), "UNTIL")
+			if p.org {
+				headers = append(headers, "APPLIES IN")
+			}
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table(headers, rows))
 			end.hint(cmd, nil)
 			return nil
@@ -87,4 +98,13 @@ func memberPrivilegeUntil(p api.Privilege) string {
 		return untilTime(*p.TemporaryAccessEndTime)
 	}
 	return ui.Dim("-")
+}
+
+// privilegeTarget is where an organization membership's privilege applies:
+// the organization itself, or every project it owns.
+func privilegeTarget(p api.Privilege, org string) string {
+	if p.Target == api.TargetProjects {
+		return "every project"
+	}
+	return "org " + org
 }

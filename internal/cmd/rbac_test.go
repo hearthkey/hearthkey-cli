@@ -26,6 +26,10 @@ const (
 	memSam      = "10000000-0000-0000-0000-000000000003"
 	memPlatform = "10000000-0000-0000-0000-000000000004"
 	memJellyfin = "10000000-0000-0000-0000-000000000005"
+
+	idLee  = "00000000-0000-0000-0000-000000000007"
+	idAcme = "00000000-0000-0000-0000-0000000000ac"
+	memLee = "10000000-0000-0000-0000-000000000007"
 )
 
 // operatorRules is a sample custom role: a Jellyfin operator.
@@ -53,6 +57,10 @@ type rbacState struct {
 	members    []map[string]any
 	privileges map[string][]map[string]any
 	requests   []request
+	// organization owns the project when set; guardrails are its
+	// guardrails, nil meaning the caller may not read them.
+	organization map[string]any
+	guardrails   []map[string]any
 }
 
 // last is the most recent request whose path ends in suffix.
@@ -194,6 +202,15 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 	}
 
 	mux := http.NewServeMux()
+	// Every project route is also an organization's: the organization
+	// commands send the same requests under /organizations/{org}, and the
+	// fake answers them from the same state.
+	handle := func(pattern string, h http.HandlerFunc) {
+		mux.HandleFunc(pattern, h)
+		if strings.Contains(pattern, " /api/v1/projects/{project}/") {
+			mux.HandleFunc(strings.Replace(pattern, " /api/v1/projects/{project}/", " /api/v1/organizations/{project}/", 1), h)
+		}
+	}
 	authed := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if r.Header.Get("Authorization") != "Bearer tok-1" {
@@ -204,11 +221,11 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 		}
 	}
 
-	mux.HandleFunc("GET /api/v1/projects/{project}/roles", authed(func(w http.ResponseWriter, r *http.Request) {
+	handle("GET /api/v1/projects/{project}/roles", authed(func(w http.ResponseWriter, r *http.Request) {
 		record(r)
 		writeJSON(w, http.StatusOK, map[string]any{"roles": state.roles, "nextCursor": nil})
 	}))
-	mux.HandleFunc("POST /api/v1/projects/{project}/roles", authed(func(w http.ResponseWriter, r *http.Request) {
+	handle("POST /api/v1/projects/{project}/roles", authed(func(w http.ResponseWriter, r *http.Request) {
 		rec := record(r)
 		slug, _ := rec.body["slug"].(string)
 		if findRoleRow(slug) != nil {
@@ -230,7 +247,7 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 		state.roles = append(state.roles, row)
 		writeJSON(w, http.StatusCreated, row)
 	}))
-	mux.HandleFunc("PATCH /api/v1/projects/{project}/roles/{slug}", authed(func(w http.ResponseWriter, r *http.Request) {
+	handle("PATCH /api/v1/projects/{project}/roles/{slug}", authed(func(w http.ResponseWriter, r *http.Request) {
 		rec := record(r)
 		row := findRoleRow(r.PathValue("slug"))
 		if row == nil {
@@ -266,7 +283,7 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 		}
 		writeJSON(w, http.StatusOK, row)
 	}))
-	mux.HandleFunc("DELETE /api/v1/projects/{project}/roles/{slug}", authed(func(w http.ResponseWriter, r *http.Request) {
+	handle("DELETE /api/v1/projects/{project}/roles/{slug}", authed(func(w http.ResponseWriter, r *http.Request) {
 		record(r)
 		row := findRoleRow(r.PathValue("slug"))
 		if row == nil {
@@ -286,7 +303,7 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 
-	mux.HandleFunc("GET /api/v1/projects/{project}/memberships", authed(func(w http.ResponseWriter, r *http.Request) {
+	handle("GET /api/v1/projects/{project}/memberships", authed(func(w http.ResponseWriter, r *http.Request) {
 		rec := record(r)
 		kind := rec.query.Get("type")
 		rows := []map[string]any{}
@@ -298,11 +315,16 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"memberships": rows, "nextCursor": nil})
 	}))
-	mux.HandleFunc("POST /api/v1/projects/{project}/memberships", authed(func(w http.ResponseWriter, r *http.Request) {
+	handle("POST /api/v1/projects/{project}/memberships", authed(func(w http.ResponseWriter, r *http.Request) {
 		rec := record(r)
 		subject, _ := rec.body["subject"].(map[string]any)
 		kind, _ := subject["type"].(string)
 		id, _ := subject["id"].(string)
+		if id == idSam && strings.HasPrefix(r.URL.Path, "/api/v1/organizations/") {
+			fail(w, http.StatusConflict, "external_members_not_allowed", "The organization does not allow external members.",
+				map[string]any{"organizationId": idAcme, "organizationSlug": "acme", "organizationName": "Acme"})
+			return
+		}
 		roles := []map[string]any{}
 		for _, raw := range rec.body["roles"].([]any) {
 			ask, _ := raw.(map[string]any)
@@ -320,6 +342,14 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 			roles = append(roles, row)
 		}
 		row := membership("20000000-0000-0000-0000-000000000001", kind, id, roles, 0, nil)
+		if asked, ok := rec.body["projectRoles"].([]any); ok {
+			projectRoles := []map[string]any{}
+			for _, raw := range asked {
+				ask, _ := raw.(map[string]any)
+				projectRoles = append(projectRoles, map[string]any{"id": "a-pr", "role": ask["role"], "expired": false})
+			}
+			row["projectRoles"] = projectRoles
+		}
 		switch kind {
 		case "user":
 			row["user"] = map[string]any{"id": id, "name": "Dana Okafor", "status": "active"}
@@ -331,23 +361,29 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 		state.members = append(state.members, row)
 		writeJSON(w, http.StatusCreated, row)
 	}))
-	mux.HandleFunc("PATCH /api/v1/projects/{project}/memberships/{id}", authed(func(w http.ResponseWriter, r *http.Request) {
+	handle("PATCH /api/v1/projects/{project}/memberships/{id}", authed(func(w http.ResponseWriter, r *http.Request) {
 		rec := record(r)
 		row := findMember(r.PathValue("id"))
 		if row == nil {
 			fail(w, http.StatusNotFound, "membership_not_found", "No such membership.", nil)
 			return
 		}
-		roles := []map[string]any{}
-		for _, raw := range rec.body["roles"].([]any) {
-			ask, _ := raw.(map[string]any)
-			slug, _ := ask["role"].(string)
-			roles = append(roles, map[string]any{"id": "a-set", "role": slug, "expired": false})
+		for _, field := range []string{"roles", "projectRoles"} {
+			asked, ok := rec.body[field].([]any)
+			if !ok {
+				continue
+			}
+			roles := []map[string]any{}
+			for _, raw := range asked {
+				ask, _ := raw.(map[string]any)
+				slug, _ := ask["role"].(string)
+				roles = append(roles, map[string]any{"id": "a-set", "role": slug, "expired": false})
+			}
+			row[field] = roles
 		}
-		row["roles"] = roles
 		writeJSON(w, http.StatusOK, row)
 	}))
-	mux.HandleFunc("DELETE /api/v1/projects/{project}/memberships/{id}", authed(func(w http.ResponseWriter, r *http.Request) {
+	handle("DELETE /api/v1/projects/{project}/memberships/{id}", authed(func(w http.ResponseWriter, r *http.Request) {
 		record(r)
 		for i, m := range state.members {
 			if m["id"] == r.PathValue("id") {
@@ -358,7 +394,7 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 		}
 		fail(w, http.StatusNotFound, "membership_not_found", "No such membership.", nil)
 	}))
-	mux.HandleFunc("GET /api/v1/projects/{project}/memberships/{id}/privileges", authed(func(w http.ResponseWriter, r *http.Request) {
+	handle("GET /api/v1/projects/{project}/memberships/{id}/privileges", authed(func(w http.ResponseWriter, r *http.Request) {
 		record(r)
 		rows := state.privileges[r.PathValue("id")]
 		if rows == nil {
@@ -366,11 +402,11 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"privileges": rows, "nextCursor": nil})
 	}))
-	mux.HandleFunc("POST /api/v1/projects/{project}/memberships/{id}/privileges", authed(func(w http.ResponseWriter, r *http.Request) {
+	handle("POST /api/v1/projects/{project}/memberships/{id}/privileges", authed(func(w http.ResponseWriter, r *http.Request) {
 		rec := record(r)
 		id := r.PathValue("id")
 		doc, _ := json.Marshal(rec.body["permissions"])
-		row := map[string]any{"id": "p-new", "slug": rec.body["slug"], "permissions": json.RawMessage(doc), "expired": false}
+		row := map[string]any{"id": "p-new", "slug": rec.body["slug"], "target": rec.body["target"], "permissions": json.RawMessage(doc), "expired": false}
 		if rng, ok := rec.body["temporaryRange"].(string); ok {
 			row["isTemporary"] = true
 			row["temporaryRange"] = rng
@@ -379,7 +415,7 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 		state.privileges[id] = append(state.privileges[id], row)
 		writeJSON(w, http.StatusCreated, row)
 	}))
-	mux.HandleFunc("DELETE /api/v1/projects/{project}/memberships/{id}/privileges/{slug}", authed(func(w http.ResponseWriter, r *http.Request) {
+	handle("DELETE /api/v1/projects/{project}/memberships/{id}/privileges/{slug}", authed(func(w http.ResponseWriter, r *http.Request) {
 		record(r)
 		id, slug := r.PathValue("id"), r.PathValue("slug")
 		for i, p := range state.privileges[id] {
@@ -392,9 +428,31 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 		fail(w, http.StatusNotFound, "privilege_not_found", "No such privilege.", nil)
 	}))
 
-	mux.HandleFunc("POST /api/v1/projects/{project}/permissions:check", authed(func(w http.ResponseWriter, r *http.Request) {
+	handle("POST /api/v1/projects/{project}/permissions:check", authed(func(w http.ResponseWriter, r *http.Request) {
 		rec := record(r)
 		name, _ := rec.body["secretName"].(string)
+		if strings.HasPrefix(r.URL.Path, "/api/v1/organizations/") {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"allowed": true, "reason": "allowed",
+				"matched": []map[string]any{
+					{"effect": "allow", "source": "role", "slug": "member", "via": "group:platform", "ruleIndex": 1,
+						"rule": json.RawMessage(`{"subject": "member", "action": ["read"]}`)},
+				},
+			})
+			return
+		}
+		if strings.Contains(name, "GUARDED") {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"allowed": false, "reason": "forbidden",
+				"matched": []map[string]any{
+					{"effect": "allow", "source": "role", "slug": "viewer", "via": "organization:acme group:platform", "ruleIndex": 0,
+						"rule": json.RawMessage(`{"subject": "secrets", "action": ["describeSecret", "readValue"]}`)},
+					{"effect": "forbid", "source": "guardrail", "slug": "prod-human-only", "via": "guardrail:acme/prod-human-only", "ruleIndex": 0,
+						"rule": json.RawMessage(`{"subject": "secrets", "inverted": true, "action": ["readValue"], "conditions": {"environment": "prod"}}`)},
+				},
+			})
+			return
+		}
 		if strings.Contains(name, "DEV_ONLY") {
 			writeJSON(w, http.StatusOK, map[string]any{
 				"allowed": true, "reason": "allowed",
@@ -428,13 +486,26 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 		})
 	}))
 
-	mux.HandleFunc("GET /api/v1/identities", authed(func(w http.ResponseWriter, r *http.Request) {
+	handle("GET /api/v1/projects/{project}", authed(func(w http.ResponseWriter, r *http.Request) {
+		record(r)
+		writeJSON(w, http.StatusOK, map[string]any{"id": "30000000-0000-0000-0000-000000000001", "slug": r.PathValue("project"),
+			"name": "Homelab", "organization": state.organization})
+	}))
+	handle("GET /api/v1/organizations/{org}/guardrails", authed(func(w http.ResponseWriter, r *http.Request) {
+		record(r)
+		if state.guardrails == nil {
+			fail(w, http.StatusForbidden, "permission_denied", "Permission denied.", map[string]any{"subject": "policy", "action": "read"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"guardrails": state.guardrails, "nextCursor": nil})
+	}))
+	handle("GET /api/v1/identities", authed(func(w http.ResponseWriter, r *http.Request) {
 		record(r)
 		writeJSON(w, http.StatusOK, map[string]any{"identities": []map[string]any{
 			{"id": idJellyfin, "name": "jellyfin", "clientId": "11111111-0000-0000-0000-000000000005", "allowPatterns": []string{}},
 		}})
 	}))
-	mux.HandleFunc("GET /api/v1/directory/users", authed(func(w http.ResponseWriter, r *http.Request) {
+	handle("GET /api/v1/directory/users", authed(func(w http.ResponseWriter, r *http.Request) {
 		rec := record(r)
 		rows := []map[string]any{}
 		for _, u := range []map[string]any{
@@ -447,7 +518,7 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"users": rows})
 	}))
-	mux.HandleFunc("GET /api/v1/groups", authed(func(w http.ResponseWriter, r *http.Request) {
+	handle("GET /api/v1/groups", authed(func(w http.ResponseWriter, r *http.Request) {
 		record(r)
 		writeJSON(w, http.StatusOK, map[string]any{"groups": []map[string]any{
 			{"id": idPlatform, "slug": "platform", "name": "Platform", "memberCount": 3},

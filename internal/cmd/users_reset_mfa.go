@@ -36,7 +36,7 @@ func newUsersResetMFACmd(g *globals) *cobra.Command {
 				return ui.JSON(cmd.OutOrStdout(), map[string]any{"id": u.ID, "email": u.Email, "reset": true})
 			}
 			settings, sErr := client.InstanceSettings(cmd.Context())
-			required := sErr == nil && (settings.RequireMFA == api.MFAEveryone || (settings.RequireMFA == api.MFAAdmins && u.InstanceRole == api.InstanceAdmin))
+			required := sErr == nil && (settings.RequireMFA == api.MFAEveryone || (settings.RequireMFA == api.MFAAdmins && u.InstanceRole != nil && *u.InstanceRole == api.InstanceAdmin))
 			if required {
 				ui.Successf(cmd.OutOrStdout(), "done. two-step verification is required on this instance, so %s will set it up again at next login", first)
 			} else {

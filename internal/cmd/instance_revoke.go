@@ -3,6 +3,8 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -11,15 +13,18 @@ import (
 )
 
 func newInstanceRevokeCmd(g *globals) *cobra.Command {
-	var user, group string
+	var user, group, permission string
 	var yes bool
 	cmd := &cobra.Command{
-		Use:   "revoke (--user USER | --group GROUP) PRIVILEGE [-y]",
+		Use:   "revoke (--user USER | --group GROUP) --permission PERMISSION [-y]",
 		Short: "Remove every grant of this instance permission held by one user or group",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if args[0] != "project-create" {
-				return fmt.Errorf("got %q, but project-create is the only privilege there is", args[0])
+		Long: `Removes each grant to the user or group that carries the permission. A
+grant that also carries another permission goes as a whole, and the
+confirmation says so.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := oneOf("--permission", permission, api.GrantablePermissions); err != nil {
+				return err
 			}
 			if (user == "") == (group == "") {
 				return errors.New("give exactly one of --user or --group")
@@ -28,31 +33,36 @@ func newInstanceRevokeCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			var subjectType api.PrincipalType
-			var subjectID, subjectName string
-			switch {
-			case user != "":
-				u, err := resolveUser(cmd.Context(), client, user)
-				if err != nil {
-					return err
-				}
-				subjectType, subjectID, subjectName = api.PrincipalUser, u.ID, u.Name
-			default:
-				gr, err := resolveGroupSlug(cmd.Context(), client, group)
-				if err != nil {
-					return err
-				}
-				subjectType, subjectID, subjectName = api.PrincipalGroup, gr.ID, "group "+gr.Slug
-			}
-			list, err := client.ListInstancePrivileges(cmd.Context(), subjectType, subjectID, api.Page{})
+			subject, subjectName, err := instanceSubject(cmd, client, user, group)
 			if err != nil {
 				return err
 			}
-			held := list.Items
-			if len(held) == 0 {
-				return fmt.Errorf("nothing to revoke: %s holds no project-create grant", ui.Clean(subjectName))
+			list, err := client.ListInstancePrivileges(cmd.Context(), subject.Type, subject.ID, api.Page{})
+			if err != nil {
+				return err
 			}
-			if err := confirm(yes, "Revoke project-create from "+subjectName+"?", "Removes "+pluralizeCount(len(held), "grant")+"."); err != nil {
+			var held []api.InstancePrivilege
+			var others []string
+			for _, p := range list.Items {
+				carried := grantPermissions(p)
+				if !slices.Contains(carried, permission) {
+					continue
+				}
+				held = append(held, p)
+				for _, c := range carried {
+					if c != permission && !slices.Contains(others, c) {
+						others = append(others, c)
+					}
+				}
+			}
+			if len(held) == 0 {
+				return fmt.Errorf("nothing to revoke: %s holds no %s grant", ui.Clean(subjectName), permission)
+			}
+			note := "Removes " + pluralizeCount(len(held), "grant") + "."
+			if len(others) > 0 {
+				note += " They also carry " + strings.Join(others, ", ") + ", which goes with them."
+			}
+			if err := confirm(yes, "Revoke "+permission+" from "+subjectName+"?", note); err != nil {
 				return err
 			}
 			for _, p := range held {
@@ -61,14 +71,15 @@ func newInstanceRevokeCmd(g *globals) *cobra.Command {
 				}
 			}
 			if g.json() {
-				return ui.JSON(cmd.OutOrStdout(), map[string]any{"subject": subjectName, "revoked": len(held)})
+				return ui.JSON(cmd.OutOrStdout(), map[string]any{"subject": subjectName, "permission": permission, "revoked": len(held)})
 			}
-			ui.Successf(cmd.OutOrStdout(), "revoked project-create from %s (%s)", subjectName, pluralizeCount(len(held), "grant"))
+			ui.Successf(cmd.OutOrStdout(), "revoked %s from %s (%s)", permission, subjectName, pluralizeCount(len(held), "grant"))
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&user, "user", "", "the user to revoke this from (email or id)")
 	cmd.Flags().StringVar(&group, "group", "", "the group to revoke this from (slug)")
+	cmd.Flags().StringVar(&permission, "permission", "", "permission to revoke: "+strings.Join(api.GrantablePermissions, ", "))
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	return cmd
 }

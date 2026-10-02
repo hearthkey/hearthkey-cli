@@ -249,7 +249,7 @@ func TestMembersGrantAndRevoke(t *testing.T) {
 		t.Fatalf("file document: %s", doc)
 	}
 	if _, err := run(t, "", "members", "grant", "--identity", "jellyfin", "nothing"); err == nil ||
-		!strings.Contains(err.Error(), "--read, --write or --file") {
+		!strings.Contains(err.Error(), "--read, --write, --file or --permission") {
 		t.Fatalf("no rules: %v", err)
 	}
 

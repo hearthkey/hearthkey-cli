@@ -21,11 +21,11 @@ whatever their roles give them.`,
 			if err != nil {
 				return err
 			}
-			resolved, err := who.resolve(ctx, client, p.ref)
+			resolved, err := who.resolve(ctx, client, p.in())
 			if err != nil {
 				return err
 			}
-			member, err := findMembership(ctx, client, p.ref, resolved)
+			member, err := findMembership(ctx, client, p.in(), resolved)
 			if err != nil {
 				return err
 			}
@@ -33,7 +33,7 @@ whatever their roles give them.`,
 			if err := confirm(yes, "Revoke "+args[0]+" from "+name+"?", "The rules it granted stop applying at once."); err != nil {
 				return err
 			}
-			if err := client.DeletePrivilege(ctx, p.ref, member.ID, args[0]); err != nil {
+			if err := client.DeletePrivilege(ctx, p.in(), member.ID, args[0]); err != nil {
 				return err
 			}
 			if g.json() {

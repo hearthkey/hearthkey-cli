@@ -20,10 +20,10 @@ var (
 
 func newMembersGrantCmd(g *globals, c *contextFlags) *cobra.Command {
 	var who principalFlags
-	var read, write, file, temporarily string
+	var read, write, file, permission, temporarily string
 	var envs []string
 	cmd := &cobra.Command{
-		Use:   "grant (--user USER | --identity IDENTITY | --group GROUP) SLUG (--read GLOB | --write GLOB | --file FILE) [--env ENV]... [--for DURATION]",
+		Use:   "grant (--user USER | --identity IDENTITY | --group GROUP) SLUG (--read GLOB | --write GLOB | --file FILE | --org ORG --permission PERMISSION) [--env ENV]... [--for DURATION]",
 		Short: "Give one member rules of their own, beside their roles",
 		Long: `An additional privilege is a rule list that belongs to this membership
 rather than to a role, so a one-off grant needs no one-off role. SLUG
@@ -35,16 +35,25 @@ a folder path with an optional key glob after the last slash, so
 /shared. --read grants describeSecret and readValue; --write adds create,
 edit and delete. --env restricts the rule to an environment and can be
 repeated; it is the rule's own condition, not an environment to act in.
-Anything richer is a JSON document given with --file.`,
+Anything richer is a JSON document given with --file.
+
+With --org, --read, --write and --file grant rules in every project the
+organization owns, and --permission grants one of the organization's own
+permissions instead: project:create (create projects it owns) or
+identity:create (create identities it owns).`,
 		Example: `  hk members grant --identity jellyfin shared-tz --read /shared/TZ --env prod
-  hk members grant --user dana@example.com jellyfin-writer --write '/jellyfin/**' --for 7d`,
+  hk members grant --user dana@example.com jellyfin-writer --write '/jellyfin/**' --for 7d
+  hk members grant --org acme --user dana@example.com make-projects --permission project:create`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			if err := checkTemporary(temporarily); err != nil {
 				return err
 			}
-			doc, err := privilegeDocument(cmd, read, write, file, envs)
+			if permission != "" && c.org == "" {
+				return errors.New("--permission grants an organization permission; name the organization with --org")
+			}
+			doc, err := privilegeDocument(cmd, read, write, file, permission, envs)
 			if err != nil {
 				return err
 			}
@@ -52,16 +61,25 @@ Anything richer is a JSON document given with --file.`,
 			if err != nil {
 				return err
 			}
-			resolved, err := who.resolve(ctx, client, p.ref)
+			resolved, err := who.resolve(ctx, client, p.in())
 			if err != nil {
 				return err
 			}
-			member, err := findMembership(ctx, client, p.ref, resolved)
+			member, err := findMembership(ctx, client, p.in(), resolved)
 			if err != nil {
 				return err
 			}
-			privilege, err := client.CreatePrivilege(ctx, p.ref, member.ID,
-				api.PrivilegeRequest{Slug: args[0], Permissions: doc, TemporaryRange: temporarily})
+			req := api.PrivilegeRequest{Slug: args[0], Permissions: doc, TemporaryRange: temporarily}
+			if p.org {
+				// On an organization, a permission of its own is the
+				// organization's; rules in the project grammar apply in
+				// every project it owns.
+				req.Target = api.TargetProjects
+				if permission != "" {
+					req.Target = api.TargetScope
+				}
+			}
+			privilege, err := client.CreatePrivilege(ctx, p.in(), member.ID, req)
 			if err != nil {
 				return err
 			}
@@ -70,7 +88,11 @@ Anything richer is a JSON document given with --file.`,
 				return ui.JSON(out, privilege)
 			}
 			name := memberName(member, resolved)
-			ui.Successf(out, "granted %s the privilege %s on %s:", name, privilege.Slug, p.label)
+			where := p.label
+			if privilege.Target == api.TargetProjects {
+				where = "every project " + p.label + " owns"
+			}
+			ui.Successf(out, "granted %s the privilege %s on %s:", name, privilege.Slug, where)
 			rules, err := privilege.Rules()
 			if err != nil {
 				return err
@@ -85,22 +107,35 @@ Anything richer is a JSON document given with --file.`,
 	cmd.Flags().StringVar(&read, "read", "", "glob the member may describe and read")
 	cmd.Flags().StringVar(&write, "write", "", "glob the member may also create, edit and delete")
 	cmd.Flags().StringVar(&file, "file", "", "permissions document as JSON (\"-\" for stdin)")
+	cmd.Flags().StringVar(&permission, "permission", "", "with --org: the organization permission to grant, project:create or identity:create")
 	cmd.Flags().StringArrayVar(&envs, "env", nil, "environment the rule is restricted to (repeatable; every environment by default)")
 	cmd.Flags().StringVar(&temporarily, "for", "", "grant it for this long only, such as 30m, 4h or 7d")
 	return cmd
 }
 
+// orgPermissions are what --permission grants on an organization.
+var orgPermissions = []string{"project:create", "identity:create"}
+
 // privilegeDocument is the rules to grant: the shorthand of --read or
-// --write, or whatever --file holds.
-func privilegeDocument(cmd *cobra.Command, read, write, file string, envs []string) (json.RawMessage, error) {
+// --write, whatever --file holds, or the one rule --permission names.
+func privilegeDocument(cmd *cobra.Command, read, write, file, permission string, envs []string) (json.RawMessage, error) {
 	given := 0
-	for _, set := range []bool{read != "", write != "", file != ""} {
+	for _, set := range []bool{read != "", write != "", file != "", permission != ""} {
 		if set {
 			given++
 		}
 	}
 	if given != 1 {
-		return nil, errors.New("give the rules with one of --read, --write or --file")
+		return nil, errors.New("give the rules with one of --read, --write, --file or --permission")
+	}
+	if permission != "" {
+		if len(envs) > 0 {
+			return nil, errors.New("--env belongs to the --read and --write shorthand; an organization permission has no environment")
+		}
+		if err := oneOf("--permission", permission, orgPermissions); err != nil {
+			return nil, err
+		}
+		return json.Marshal([]api.Rule{api.PermissionRule(permission)})
 	}
 	if file != "" {
 		if len(envs) > 0 {

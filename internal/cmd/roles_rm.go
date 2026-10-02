@@ -27,7 +27,7 @@ memberships first. Built-in roles are hidden rather than deleted.`,
 			if err := confirm(yes, "Delete the role "+args[0]+" from "+p.label+"?", "Anyone holding it loses what it granted."); err != nil {
 				return err
 			}
-			if err := client.DeleteRole(ctx, p.ref, args[0]); err != nil {
+			if err := client.DeleteRole(ctx, p.in(), args[0]); err != nil {
 				return roleInUseHint(err)
 			}
 			if g.json() {

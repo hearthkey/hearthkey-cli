@@ -42,3 +42,47 @@ type GrantInstancePrivilegeRequest struct {
 	Permissions    []Rule    `json:"permissions"`
 	TemporaryRange string    `json:"temporaryRange,omitempty"`
 }
+
+// LicenseFeatures are the licensed features' named checks, true while a
+// licence is in force.
+type LicenseFeatures struct {
+	Organizations bool `json:"organizations"`
+}
+
+// LicenseCounts are the three counts a check-in reports, exactly as sent.
+type LicenseCounts struct {
+	Organizations int `json:"organizations"`
+	ActivePeople  int `json:"activePeople"`
+	Identities    int `json:"identities"`
+}
+
+// LicenseCheckIn is the last attempt to reach the licence service. Outcome
+// is ok, revoked, bound_elsewhere, invalid, unreachable or lease_rejected;
+// ErrorCode is the error code the attempt produced, if any.
+type LicenseCheckIn struct {
+	At        time.Time     `json:"at"`
+	Outcome   string        `json:"outcome"`
+	ErrorCode *string       `json:"errorCode"`
+	Counts    LicenseCounts `json:"counts"`
+}
+
+// License is the instance's licence, as GET /instance/license returns it.
+// The key itself is never returned. Source is none, stored, or environment
+// (HEARTHKEY_LICENSE_KEY, which the CLI cannot change).
+type License struct {
+	State              LicenseState    `json:"state"`
+	Source             string          `json:"source"`
+	InstanceID         string          `json:"instanceId"`
+	LicenseID          *string         `json:"licenseId"`
+	Features           LicenseFeatures `json:"features"`
+	SubscriptionEndsAt *time.Time      `json:"subscriptionEndsAt"`
+	LeaseIssuedAt      *time.Time      `json:"leaseIssuedAt"`
+	LeaseValidUntil    *time.Time      `json:"leaseValidUntil"`
+	GraceEndsAt        *time.Time      `json:"graceEndsAt"`
+	LastCheckIn        *LicenseCheckIn `json:"lastCheckIn"`
+}
+
+// SetLicenseRequest installs a licence key.
+type SetLicenseRequest struct {
+	Key string `json:"key"`
+}

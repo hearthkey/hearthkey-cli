@@ -71,7 +71,8 @@ func newAccountShowCmd(g *globals) *cobra.Command {
 func printAccount(w io.Writer, a api.Account, recoveryCodes int) {
 	_, _ = fmt.Fprintln(w, ui.Title.Render(ui.Clean(a.User.Name))+" "+ui.Muted.Render("<"+ui.Clean(a.User.Email)+">"))
 	pairs := [][2]string{
-		{"instance role", string(a.User.InstanceRole)},
+		{"instance role", instanceRoleText(a.User.InstanceRole)},
+		{"organization", ownerText(a.Organization)},
 		{"language", accountLanguage(a.Locale)},
 		{"photo", accountPhoto(a.User.PhotoURL)},
 		{"2-step", accountMFA(a.User.MFA, recoveryCodes)},

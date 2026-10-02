@@ -49,7 +49,7 @@ refuses them. Built-in roles cannot be changed, only hidden.`,
 					return err
 				}
 			case edit:
-				role, err := findRole(ctx, client, p.ref, args[0])
+				role, err := findRole(ctx, client, p.in(), args[0])
 				if err != nil {
 					return err
 				}
@@ -57,7 +57,7 @@ refuses them. Built-in roles cannot be changed, only hidden.`,
 			}
 			role, err := saveRole(doc, edit, func(d json.RawMessage) (api.Role, error) {
 				req.Permissions = d
-				return client.UpdateRole(ctx, p.ref, args[0], req)
+				return client.UpdateRole(ctx, p.in(), args[0], req)
 			})
 			if err != nil {
 				return err

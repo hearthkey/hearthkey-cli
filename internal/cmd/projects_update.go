@@ -13,19 +13,28 @@ import (
 )
 
 func newProjectsUpdateCmd(g *globals) *cobra.Command {
-	var name, slug, description, color, overwrite string
+	var name, slug, description, color, overwrite, org string
 	var defaultEnvs []string
-	var enforceMfa bool
+	var noOrg bool
 	cmd := &cobra.Command{
-		Use:   "update [PROJECT] [--name NAME] [--slug SLUG] [--description TEXT] [--color COLOR] [--enforce-mfa[=false]] [--secret-overwrite error|warn|overwrite] [--default-envs SLUG,...]",
-		Short: "Change a project's name, slug, description, colour or settings",
+		Use:   "update [PROJECT] [--name NAME] [--slug SLUG] [--description TEXT] [--color COLOR] [--secret-overwrite error|warn|overwrite] [--default-envs SLUG,...] [--org ORG | --no-org]",
+		Short: "Change a project's name, slug, description, colour or settings, or its organization",
 		Long: `Changes only what is given. --secret-overwrite is what "hk secrets set --add"
 (and adding a secret in the web UI) does when the key is already there:
 error refuses, warn refuses until repeated with --acknowledge-warnings, and
 overwrite writes a new version. --default-envs is the whole set of
-environments the web UI starts a new secret in; --default-envs "" clears it.`,
-		Example: `  hk projects update homelab --color teal --secret-overwrite error --default-envs dev,staging`,
-		Args:    cobra.MaximumNArgs(1),
+environments the web UI starts a new secret in; --default-envs "" clears it.
+
+--org moves an instance-level project into an organization, which then
+owns it: its policy, guardrails and project roles apply there. --no-org
+moves it back out to the instance; that is refused while principals the
+organization owns are members, so remove those first. A project moves
+between organizations in two steps, out and then in. Two-step
+verification is required by the instance or the organization, never by a
+project.`,
+		Example: `  hk projects update homelab --color teal --secret-overwrite error --default-envs dev,staging
+  hk projects update billing-service --org acme`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			patch := api.UpdateProjectRequest{}
 			if cmd.Flags().Changed("name") {
@@ -43,9 +52,6 @@ environments the web UI starts a new secret in; --default-envs "" clears it.`,
 				}
 				patch.Color = &color
 			}
-			if cmd.Flags().Changed("enforce-mfa") {
-				patch.EnforceMFA = &enforceMfa
-			}
 			if cmd.Flags().Changed("secret-overwrite") {
 				if err := oneOf("--secret-overwrite", overwrite, api.SecretOverwrites); err != nil {
 					return err
@@ -59,12 +65,28 @@ environments the web UI starts a new secret in; --default-envs "" clears it.`,
 				}
 				patch.DefaultEnvironments = &envs
 			}
-			if patch == (api.UpdateProjectRequest{}) {
-				return errors.New("nothing to change: pass --name, --slug, --description, --color, --enforce-mfa, --secret-overwrite or --default-envs")
+			if org != "" && noOrg {
+				return errors.New("give --org or --no-org, not both")
+			}
+			moving := org != "" || noOrg
+			if patch == (api.UpdateProjectRequest{}) && !moving {
+				return errors.New("nothing to change: pass --name, --slug, --description, --color, --secret-overwrite, --default-envs, --org or --no-org")
 			}
 			client, err := g.client(cmd.Context())
 			if err != nil {
 				return err
+			}
+			if noOrg {
+				var none *string
+				patch.OrganizationID = &none
+			}
+			if org != "" {
+				o, err := client.GetOrganization(cmd.Context(), org)
+				if err != nil {
+					return err
+				}
+				id := &o.ID
+				patch.OrganizationID = &id
 			}
 			ref, err := g.projectArgOrDefault(cmd.Context(), client, args)
 			if err != nil {
@@ -72,13 +94,20 @@ environments the web UI starts a new secret in; --default-envs "" clears it.`,
 			}
 			p, err := client.UpdateProject(cmd.Context(), ref, patch)
 			if err != nil {
-				return enforceMfaHint(err)
+				return moveHint(externalMembersHint(err), org)
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), p)
 			}
 			out := cmd.OutOrStdout()
-			ui.Successf(out, "updated %s", p.Slug)
+			switch {
+			case moving && p.Organization != nil:
+				ui.Successf(out, "moved %s into the organization %s", p.Slug, p.Organization.Slug)
+			case moving:
+				ui.Successf(out, "moved %s out to the instance", p.Slug)
+			default:
+				ui.Successf(out, "updated %s", p.Slug)
+			}
 			if patch.Slug != nil {
 				_, _ = fmt.Fprintln(out, "Local .hearthkey.json files keep the project's id beside the slug, so they still resolve.")
 			}
@@ -89,9 +118,10 @@ environments the web UI starts a new secret in; --default-envs "" clears it.`,
 	cmd.Flags().StringVar(&slug, "slug", "", "new slug")
 	cmd.Flags().StringVar(&description, "description", "", "new description")
 	cmd.Flags().StringVar(&color, "color", "", "colour the project is shown in: "+strings.Join(api.ProjectColors, ", "))
-	cmd.Flags().BoolVar(&enforceMfa, "enforce-mfa", false, "require two-step verification of every user who opens this project (--enforce-mfa=false to turn off)")
 	cmd.Flags().StringVar(&overwrite, "secret-overwrite", "", "what adding a key that is already there does: error, warn or overwrite")
 	cmd.Flags().StringSliceVar(&defaultEnvs, "default-envs", nil, "environments a new secret starts in, comma-separated, the whole set (\"\" for none)")
+	cmd.Flags().StringVar(&org, "org", "", "move the project into this organization, by slug or id")
+	cmd.Flags().BoolVar(&noOrg, "no-org", false, "move the project out of its organization to the instance")
 	return cmd
 }
 
@@ -104,13 +134,26 @@ func oneOf(flag, value string, choices []string) error {
 	return fmt.Errorf("%s %q: choose one of %s", flag, value, strings.Join(choices, ", "))
 }
 
-// enforceMfaHint adds the way forward to the server's refusal to turn on
-// enforceMfa when the caller's own session has no second step: turning it
-// on would lock this session out.
-func enforceMfaHint(err error) error {
+// moveHint explains the refusals of moving a project between the instance
+// and an organization: owned principals still members on the way out, and
+// a project that already belongs to another organization on the way in.
+func moveHint(err error, org string) error {
 	var apiErr *api.Error
-	if !errors.As(err, &apiErr) || apiErr.Code != api.ErrMFARequiredForProject {
+	if !errors.As(err, &apiErr) || apiErr.Code != api.ErrPrincipalOutOfScope {
 		return err
 	}
-	return withHint(err, "The requirement would lock this session out; sign in again with a second step (`hk login`) or set one up (`hk account mfa`), then repeat")
+	if org != "" {
+		return withHint(err, "A project moves between organizations in two steps: --no-org first, then --org "+ui.Clean(org))
+	}
+	var counts []string
+	for _, kind := range []string{"users", "identities", "groups"} {
+		if n, ok := apiErr.Params[kind].(float64); ok && n > 0 {
+			counts = append(counts, fmt.Sprintf("%d %s", int(n), kind))
+		}
+	}
+	lead := "Principals the organization owns are still members"
+	if len(counts) > 0 {
+		lead += " (" + strings.Join(counts, ", ") + ")"
+	}
+	return withHint(err, lead+"; remove them with `hk members rm`, then move the project out")
 }

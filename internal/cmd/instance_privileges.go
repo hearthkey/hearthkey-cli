@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -34,9 +35,9 @@ func newInstancePrivilegesCmd(g *globals) *cobra.Command {
 			}
 			rows := make([][]string, 0, len(list))
 			for _, p := range list {
-				rows = append(rows, []string{string(p.Subject.Type), privilegeSubjectName(p), "project-create", privilegeUntil(p), privilegeGrantedBy(p)})
+				rows = append(rows, []string{string(p.Subject.Type), privilegeSubjectName(p), strings.Join(grantPermissions(p), ", "), privilegeUntil(p), privilegeGrantedBy(p)})
 			}
-			_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"TYPE", "NAME", "PRIVILEGE", "UNTIL", "GRANTED BY"}, rows))
+			_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"TYPE", "NAME", "PERMISSIONS", "UNTIL", "GRANTED BY"}, rows))
 			end.hint(cmd, nil)
 			return nil
 		},

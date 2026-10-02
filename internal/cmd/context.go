@@ -20,12 +20,14 @@ const (
 	envEnvironment = "HEARTHKEY_ENVIRONMENT"
 )
 
-// contextFlags are -p/--project and -e/--env. They are registered on the
-// command groups that act inside a project rather than on the root, because
-// nothing global is scoped to one.
+// contextFlags are -p/--project and -e/--env, and --org on the groups that
+// can act on an organization instead of a project. They are registered on
+// the command groups that act inside a project rather than on the root,
+// because nothing global is scoped to one.
 type contextFlags struct {
 	project string
 	env     string
+	org     string
 }
 
 func (c *contextFlags) bind(fs *pflag.FlagSet) {
@@ -42,6 +44,13 @@ func (c *contextFlags) bindProject(fs *pflag.FlagSet) {
 	fs.StringVarP(&c.project, "project", "p", "", "project to act on (overrides "+envProject+", .hearthkey.json and the config file)")
 }
 
+// bindOrg binds --org, for "hk members", "hk roles" and "hk access": the
+// organization to act on instead of a project. There is no saved
+// organization, so it is only ever the flag.
+func (c *contextFlags) bindOrg(fs *pflag.FlagSet) {
+	fs.StringVar(&c.org, "org", "", "organization to act on instead of a project, by slug or id (excludes --project)")
+}
+
 // bindEnv binds -e/--env alone.
 func (c *contextFlags) bindEnv(fs *pflag.FlagSet) {
 	fs.StringVarP(&c.env, "env", "e", "", "environment to act on (overrides "+envEnvironment+", .hearthkey.json and the config file)")
@@ -50,11 +59,21 @@ func (c *contextFlags) bindEnv(fs *pflag.FlagSet) {
 // projectRef is the project a command acts in. ref addresses it in a
 // request and is the id when .hearthkey.json recorded one, so a renamed
 // project still resolves; label names it in output and source says which
-// layer answered.
+// layer answered. For "hk members", "hk roles" and "hk access" given --org,
+// it is the organization instead, and org is set.
 type projectRef struct {
 	ref    string
 	label  string
 	source string
+	org    bool
+}
+
+// in is where the command's memberships, roles and checks live.
+func (p projectRef) in() api.Container {
+	if p.org {
+		return api.InOrganization(p.ref)
+	}
+	return api.InProject(p.ref)
 }
 
 // workingContext is the project and environment one command acts in: the

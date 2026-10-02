@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"os"
 	"testing"
 
@@ -56,4 +57,14 @@ func loginAs(t *testing.T, server, token string) {
 	if _, err := st.Set(server, token); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// bodyJSON is a decoded request field as compact JSON, keys in order.
+func bodyJSON(t *testing.T, v any) string {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
 }

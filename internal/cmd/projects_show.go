@@ -1,11 +1,11 @@
 package cmd
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/hearthkey/hearthkey-cli/internal/api"
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
@@ -50,7 +50,8 @@ func newProjectsShowCmd(g *globals) *cobra.Command {
 				{"environments", strings.Join(envSlugs(p.Environments), ", ")},
 				{"default envs", defaults},
 				{"secret overwrite", p.SecretOverwrite},
-				{"enforce mfa", strconv.FormatBool(p.EnforceMFA)},
+				{"organization", projectOrganization(p)},
+				{"two-step", projectTwoStep(p)},
 				{"your roles", roles},
 				{"via groups", via},
 				{"created", p.CreatedAt.Local().Format("2006-01-02")},
@@ -62,4 +63,33 @@ func newProjectsShowCmd(g *globals) *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// projectOrganization names the organization that owns a project, or says
+// it is the instance's.
+func projectOrganization(p api.Project) string {
+	if p.Organization == nil {
+		return ui.Dim("(none: instance-level)")
+	}
+	return p.Organization.Slug + " (" + p.Organization.Name + ")"
+}
+
+// projectTwoStep says whether you need a second step to act here, and whose
+// requirement that is: a project has none of its own.
+func projectTwoStep(p api.Project) string {
+	if p.MFARequiredBy == nil {
+		return ui.Dim("not required of you")
+	}
+	by := "the instance"
+	if *p.MFARequiredBy == api.MFARequiredByOrganization {
+		by = "the organization"
+		if p.Organization != nil {
+			by += " " + p.Organization.Slug
+		}
+	}
+	line := "required of you by " + by
+	if p.MFARequired {
+		line += "; this session has none, so sign in again with it"
+	}
+	return line
 }

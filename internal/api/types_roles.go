@@ -17,9 +17,13 @@ type Rule struct {
 	Conditions map[string]any `json:"conditions,omitempty"`
 }
 
-// Role is a project role, built-in or custom. Permissions stays as the raw
-// document, so a rule the CLI does not understand round-trips unchanged
-// through show, --from and --file.
+// Role is a project or organization role, built-in or custom. Permissions
+// stays as the raw document, so a rule the CLI does not understand
+// round-trips unchanged through show, --from and --file. On a project's
+// list, a custom role its organization defines has Scope "organization"
+// and is read-only there; on an organization's list, the built-in
+// organization roles have Scope "organization" and its custom roles, which
+// are project roles every owned project can use, "project".
 type Role struct {
 	// ID is null for a built-in role.
 	ID            *string         `json:"id"`
@@ -30,11 +34,13 @@ type Role struct {
 	Permissions   json.RawMessage `json:"permissions"`
 	AssignedCount int             `json:"assignedCount"`
 	Hidden        bool            `json:"hidden"`
-	// HiddenBy is "instance", "project" or null; built-in roles only. The
-	// two times are null for a built-in role too.
-	HiddenBy  *string    `json:"hiddenBy"`
-	CreatedAt *time.Time `json:"createdAt"`
-	UpdatedAt *time.Time `json:"updatedAt"`
+	// HiddenBy is "instance", "organization", "project" or null; built-in
+	// roles only. The two times are null for a built-in role too.
+	HiddenBy     *string          `json:"hiddenBy"`
+	Scope        MembershipScope  `json:"scope"`
+	Organization *OrganizationRef `json:"organization"`
+	CreatedAt    *time.Time       `json:"createdAt"`
+	UpdatedAt    *time.Time       `json:"updatedAt"`
 }
 
 // Rules decodes the permissions document for display.
