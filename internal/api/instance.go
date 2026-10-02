@@ -36,7 +36,7 @@ func (c *Client) UpdateInstanceSettings(ctx context.Context, req UpdateInstanceS
 const (
 	ErrLicenseInvalid            = "license_invalid"
 	ErrLicenseBoundElsewhere     = "license_bound_elsewhere"
-	ErrLicenseSetByEnvironment   = "license_set_by_environment"
+	ErrLicenseReadOnly           = "license_read_only"
 	ErrLicenseServiceUnreachable = "license_service_unreachable"
 )
 

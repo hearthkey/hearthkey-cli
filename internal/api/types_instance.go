@@ -57,27 +57,27 @@ type LicenseCounts struct {
 }
 
 // LicenseCheckIn is the last attempt to reach the licence service. Outcome
-// is ok, revoked, bound_elsewhere, invalid, unreachable or lease_rejected;
-// ErrorCode is the error code the attempt produced, if any.
+// is ok, revoked, bound_elsewhere, invalid, unreachable or lease_refused.
 type LicenseCheckIn struct {
-	At        time.Time     `json:"at"`
-	Outcome   string        `json:"outcome"`
-	ErrorCode *string       `json:"errorCode"`
-	Counts    LicenseCounts `json:"counts"`
+	At      time.Time     `json:"at"`
+	Outcome string        `json:"outcome"`
+	Counts  LicenseCounts `json:"counts"`
 }
 
 // License is the instance's licence, as GET /instance/license returns it.
-// The key itself is never returned. Source is none, stored, or environment
-// (HEARTHKEY_LICENSE_KEY, which the CLI cannot change).
+// The key itself is never returned. Licensed is the same answer as
+// /status's; KeyFromEnvironment is a key set with HEARTHKEY_LICENSE_KEY on
+// the server, which cannot be changed or removed through the API.
 type License struct {
 	State              LicenseState    `json:"state"`
-	Source             string          `json:"source"`
-	InstanceID         string          `json:"instanceId"`
-	LicenseID          *string         `json:"licenseId"`
+	Licensed           bool            `json:"licensed"`
 	Features           LicenseFeatures `json:"features"`
+	KeyFromEnvironment bool            `json:"keyFromEnvironment"`
+	LicenseID          *string         `json:"licenseId"`
 	SubscriptionEndsAt *time.Time      `json:"subscriptionEndsAt"`
 	LeaseIssuedAt      *time.Time      `json:"leaseIssuedAt"`
 	LeaseValidUntil    *time.Time      `json:"leaseValidUntil"`
+	RevokedAt          *time.Time      `json:"revokedAt"`
 	GraceEndsAt        *time.Time      `json:"graceEndsAt"`
 	LastCheckIn        *LicenseCheckIn `json:"lastCheckIn"`
 }

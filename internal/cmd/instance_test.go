@@ -237,17 +237,17 @@ func instanceServer(t *testing.T) (srv *httptest.Server, calls *instanceCalls) {
 	licenseKey := ""
 	license := func() map[string]any {
 		out := map[string]any{
-			"state": "community", "source": "none", "instanceId": "5d0e7c1a-0000-0000-0000-000000009b42",
-			"licenseId": nil, "features": map[string]bool{"organizations": false},
-			"subscriptionEndsAt": nil, "leaseIssuedAt": nil, "leaseValidUntil": nil, "graceEndsAt": nil, "lastCheckIn": nil,
+			"state": "community", "licensed": false, "features": map[string]bool{"organizations": false},
+			"keyFromEnvironment": false, "licenseId": nil,
+			"subscriptionEndsAt": nil, "leaseIssuedAt": nil, "leaseValidUntil": nil, "revokedAt": nil, "graceEndsAt": nil, "lastCheckIn": nil,
 		}
 		if licenseKey != "" {
-			out["state"], out["source"], out["licenseId"] = "grace", "stored", "lic-0042"
+			out["state"], out["licensed"], out["licenseId"] = "grace", true, "lic-0042"
 			out["features"] = map[string]bool{"organizations": true}
 			out["subscriptionEndsAt"] = "2026-09-30T12:00:00.000Z"
 			out["leaseValidUntil"] = "2026-10-08T12:00:00.000Z"
 			out["graceEndsAt"] = "2026-10-30T12:00:00.000Z"
-			out["lastCheckIn"] = map[string]any{"at": "2026-10-01T09:00:00.000Z", "outcome": "ok", "errorCode": nil,
+			out["lastCheckIn"] = map[string]any{"at": "2026-10-01T09:00:00.000Z", "outcome": "ok",
 				"counts": map[string]int{"organizations": 2, "activePeople": 14, "identities": 5}}
 		}
 		return out
@@ -262,6 +262,9 @@ func instanceServer(t *testing.T) (srv *httptest.Server, calls *instanceCalls) {
 		case "hkl_elsewhere":
 			fail(w, http.StatusConflict, "license_bound_elsewhere")
 			return
+		case "hkl_env":
+			fail(w, http.StatusConflict, "license_read_only")
+			return
 		case "":
 			fail(w, http.StatusBadRequest, "license_invalid")
 			return
@@ -271,7 +274,7 @@ func instanceServer(t *testing.T) (srv *httptest.Server, calls *instanceCalls) {
 		writeJSON(w, http.StatusOK, license())
 	}))
 	mux.HandleFunc("POST /api/v1/instance/license:check-in", authed(func(w http.ResponseWriter, _ *http.Request) {
-		if licenseKey == "" {
+		if licenseKey == "hkl_offline" {
 			fail(w, http.StatusBadGateway, "license_service_unreachable")
 			return
 		}
@@ -544,6 +547,17 @@ func TestInstanceLicense(t *testing.T) {
 	}
 	if out, err := run(t, "", "instance", "license", "rm", "--yes"); err != nil || !strings.Contains(out, "removed the licence key") {
 		t.Fatalf("rm: %v\n%s", err, out)
+	}
+	// With no key, a check-in contacts nothing and answers community.
+	if out, err := run(t, "", "instance", "license", "check-in"); err != nil || !columnsInOrder(out, "state", "community") {
+		t.Fatalf("check-in without a key: %v\n%s", err, out)
+	}
+	_, err = run(t, "", "instance", "license", "set", "hkl_env")
+	if err == nil || !strings.Contains(err.Error(), "license_read_only") || !strings.Contains(err.Error(), "HEARTHKEY_LICENSE_KEY") {
+		t.Fatalf("read only: %v", err)
+	}
+	if _, err := run(t, "", "instance", "license", "set", "hkl_offline"); err != nil {
+		t.Fatal(err)
 	}
 	_, err = run(t, "", "instance", "license", "check-in")
 	if err == nil || !strings.Contains(err.Error(), "license_service_unreachable") || !strings.Contains(err.Error(), "HTTPS_PROXY") {
