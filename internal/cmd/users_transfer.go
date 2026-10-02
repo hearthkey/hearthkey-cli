@@ -37,5 +37,7 @@ becomes an organization membership with the member role.`,
 		},
 	}
 	cmd.Flags().BoolVar(&noOrg, "no-org", false, "move the user out of their organization, to the instance")
+	// Its own --org, shadowing the group's: here it is where the user goes.
+	cmd.Flags().String(orgFlag, "", "move the user into this organization, by slug or id")
 	return cmd
 }

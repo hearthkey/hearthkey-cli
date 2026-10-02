@@ -34,5 +34,7 @@ Its client id, secret and tokens are unchanged.`,
 		},
 	}
 	cmd.Flags().BoolVar(&noOrg, "no-org", false, "move the identity out of its organization, to the instance")
+	// Its own --org, shadowing the group's: here it is where the identity goes.
+	cmd.Flags().String(orgFlag, "", "move the identity into this organization, by slug or id")
 	return cmd
 }

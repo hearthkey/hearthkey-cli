@@ -138,6 +138,9 @@ func (a *accessResolver) resolve(ctx context.Context) ([]resolvedRule, error) {
 	}
 
 	var groups []api.Membership
+	// A member's direct and inherited rows can both name one group; its
+	// rules are listed once.
+	seen := map[string]bool{}
 	for _, m := range own {
 		via := "direct"
 		if m.Inherited && m.Organization != nil {
@@ -156,6 +159,10 @@ func (a *accessResolver) resolve(ctx context.Context) ([]resolvedRule, error) {
 			if vg.Organization != nil {
 				via = "organization:" + vg.Organization.Slug + " " + via
 			}
+			if seen[via] {
+				continue
+			}
+			seen[via] = true
 			for _, slug := range vg.Roles {
 				a.addRole(slug, via, nil)
 			}

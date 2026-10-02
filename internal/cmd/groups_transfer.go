@@ -35,5 +35,7 @@ external member it allows, and it then holds no instance role.`,
 		},
 	}
 	cmd.Flags().BoolVar(&noOrg, "no-org", false, "move the group out of its organization, to the instance")
+	// Its own --org, shadowing the group's: here it is where the group goes.
+	cmd.Flags().String(orgFlag, "", "move the group into this organization, by slug or id")
 	return cmd
 }
