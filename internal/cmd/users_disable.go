@@ -28,7 +28,7 @@ func newUsersDisableCmd(g *globals) *cobra.Command {
 			status := api.UserDisabled
 			updated, err := client.UpdateUser(cmd.Context(), u.ID, api.UpdateUserRequest{Status: &status})
 			if err != nil {
-				return err
+				return externalAccountHint(err, client, u)
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), updated)

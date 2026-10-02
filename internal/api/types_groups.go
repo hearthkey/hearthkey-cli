@@ -23,12 +23,18 @@ type Group struct {
 }
 
 // GroupProject is one project a group reaches, with the roles it holds
-// there; RoleAssignment is the members area's.
+// there; RoleAssignment is the members area's. A direct row is the group's
+// own project membership; an Inherited one is a project of the
+// organization Organization names, reached through the group's membership
+// of that organization, and its Roles are that membership's project roles
+// only. A project reached both ways is listed twice.
 type GroupProject struct {
-	ID    string           `json:"id"`
-	Slug  string           `json:"slug"`
-	Name  string           `json:"name"`
-	Roles []RoleAssignment `json:"roles"`
+	ID           string           `json:"id"`
+	Slug         string           `json:"slug"`
+	Name         string           `json:"name"`
+	Roles        []RoleAssignment `json:"roles"`
+	Inherited    bool             `json:"inherited"`
+	Organization *OrganizationRef `json:"organization"`
 }
 
 // GroupDetail is a group together with the projects it reaches, as

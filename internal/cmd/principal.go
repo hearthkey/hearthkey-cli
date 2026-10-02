@@ -115,6 +115,15 @@ func (p *principalFlags) resolve(ctx context.Context, client *api.Client, in api
 		out.ID = id
 	case api.PrincipalIdentity:
 		ident, err := resolveIdentity(ctx, client, ref)
+		var notFound identityNotFoundError
+		if errors.As(err, &notFound) {
+			// An identity the caller does not manage (an organization's
+			// external one, seen by its admin) is still named in the
+			// member list it belongs to.
+			if id, ok := memberIdentity(ctx, client, in, ref); ok {
+				ident, err = id, nil
+			}
+		}
 		if err != nil {
 			return principal{}, err
 		}
@@ -127,6 +136,21 @@ func (p *principalFlags) resolve(ctx context.Context, client *api.Client, in api
 		out.ID, out.label = group.ID, group.Slug
 	}
 	return out, nil
+}
+
+// memberIdentity finds an identity by name among the members of a project
+// or an organization.
+func memberIdentity(ctx context.Context, client *api.Client, in api.Container, name string) (api.Identity, bool) {
+	members, err := client.ListMemberships(ctx, in, api.MembershipFilter{Type: api.PrincipalIdentity}, api.Page{})
+	if err != nil {
+		return api.Identity{}, false
+	}
+	for _, m := range members.Items {
+		if m.Identity != nil && m.Identity.Name == name {
+			return api.Identity{ID: m.Identity.ID, Name: m.Identity.Name}, true
+		}
+	}
+	return api.Identity{}, false
 }
 
 // findUserByEmail turns an email address into a user id through the
@@ -216,7 +240,7 @@ func findMembership(ctx context.Context, client *api.Client, in api.Container, p
 // inheritedError is a project member whose access here comes from the
 // project's organization: there is nothing to change in the project.
 func inheritedError(who string, org api.OrganizationRef) error {
-	return withHint(fmt.Errorf("%s holds access here through the organization %s, not a membership of this project", who, ui.Clean(org.Slug)),
+	return withHint(fmt.Errorf("the access %s holds here comes through the organization %s, not a membership of this project", who, ui.Clean(org.Slug)),
 		"Change it there: hk members … --org "+ui.Clean(org.Slug)+" (their --project-role values apply in every project it owns)")
 }
 

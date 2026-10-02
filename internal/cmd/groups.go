@@ -106,5 +106,9 @@ func resolveGroup(ctx context.Context, client *api.Client, ref string) (api.Grou
 			return group, nil
 		}
 	}
-	return api.Group{}, fmt.Errorf("no group %q; \"hk groups\" lists them", ref)
+	lister := "hk groups"
+	if org := client.Organization(); org != "" {
+		lister += " --org " + org
+	}
+	return api.Group{}, fmt.Errorf("no group %q; %q lists them", ref, lister)
 }

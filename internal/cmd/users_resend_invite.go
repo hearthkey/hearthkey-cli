@@ -23,12 +23,12 @@ func newUsersResendInviteCmd(g *globals) *cobra.Command {
 			}
 			res, err := client.ResendInvite(cmd.Context(), u.ID, !noMail)
 			if err != nil {
-				return err
+				return externalAccountHint(err, client, u)
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), res)
 			}
-			printLinkResult(cmd, g, "invite", u.FirstName, u.Email, res.Link, res.LinkExpiresAt, res.MailSent, "hk users resend-invite "+u.Email)
+			printLinkResult(cmd, g, "invite", u.FirstName, u.Email, res.Link, res.LinkExpiresAt, res.MailSent, usersCommand(client, "resend-invite", u.Email))
 			return nil
 		},
 	}

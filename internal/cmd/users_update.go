@@ -47,7 +47,7 @@ func newUsersUpdateCmd(g *globals) *cobra.Command {
 			}
 			updated, err := client.UpdateUser(cmd.Context(), u.ID, req)
 			if err != nil {
-				return err
+				return externalAccountHint(err, client, u)
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), updated)

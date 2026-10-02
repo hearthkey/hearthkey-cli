@@ -142,4 +142,7 @@ type MembershipFilter struct {
 	Type   PrincipalType
 	Search string
 	Role   string
+	// External, when set, keeps only an organization's external members
+	// (true) or only its own principals (false). Organizations only.
+	External *bool
 }

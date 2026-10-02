@@ -55,19 +55,21 @@ an organization (instance admins only).`,
 // listUsersFlags are shared by "hk users" and "hk users list".
 type listUsersFlags struct {
 	status, role string
+	external     bool
 	search       searchPageFlags
 }
 
 func (f *listUsersFlags) bind(fs *pflag.FlagSet) {
 	fs.StringVar(&f.status, "status", "", "filter by status: invited, active or disabled")
 	fs.StringVar(&f.role, "role", "", "filter by instance role: admin or member")
+	fs.BoolVar(&f.external, "external", false, "with --org: only its external members (--external=false: only the users it owns)")
 	f.search.bind(fs, "only users whose name or email contains TEXT")
 }
 
 func newUsersListCmd(g *globals) *cobra.Command {
 	var flags listUsersFlags
 	cmd := &cobra.Command{
-		Use:     "list [--status invited|active|disabled] [--role admin|member] [--search TEXT] [--limit N] [--cursor CURSOR]",
+		Use:     "list [--status invited|active|disabled] [--role admin|member] [--external[=false]] [--search TEXT] [--limit N] [--cursor CURSOR]",
 		Aliases: []string{"ls"},
 		Short:   "List users with their role, status, second factor and last login",
 		Args:    cobra.NoArgs,
@@ -88,6 +90,9 @@ func (f *listUsersFlags) run(cmd *cobra.Command, g *globals) error {
 	}
 	if client.Organization() != "" {
 		return f.runOrganization(cmd, g, client, page)
+	}
+	if cmd.Flags().Changed("external") {
+		return errors.New("only an organization's people are told apart as external: add --org ORG to use --external")
 	}
 	res, err := client.ListUsers(cmd.Context(), api.UserFilter{Status: api.UserStatus(f.status), Role: api.InstanceRole(f.role), Search: f.search.search}, page)
 	if err != nil {
@@ -112,7 +117,11 @@ func (f *listUsersFlags) runOrganization(cmd *cobra.Command, g *globals, client 
 	if f.role != "" {
 		return errors.New("an organization's people hold no instance role to filter by; `hk members --org " + client.Organization() + " --role ROLE` lists its roles")
 	}
-	res, err := client.ListOrganizationUsers(cmd.Context(), api.OrganizationUserFilter{Status: api.UserStatus(f.status), Search: f.search.search}, page)
+	filter := api.OrganizationUserFilter{Status: api.UserStatus(f.status), Search: f.search.search}
+	if cmd.Flags().Changed("external") {
+		filter.External = &f.external
+	}
+	res, err := client.ListOrganizationUsers(cmd.Context(), filter, page)
 	if err != nil {
 		return err
 	}
@@ -127,6 +136,18 @@ func (f *listUsersFlags) runOrganization(cmd *cobra.Command, g *globals, client 
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"NAME", "EMAIL", "STATUS", "2-STEP", "LAST LOGIN", "EXTERNAL"}, rows))
 	end.hint(cmd, nil)
 	return nil
+}
+
+// externalAccountHint explains an organization's refusal to change an
+// external member's account: the account is the instance's, so only an
+// instance admin changes it, and the organization only removes the member.
+func externalAccountHint(err error, client *api.Client, u api.AdminUser) error {
+	var apiErr *api.Error
+	if client.Organization() == "" || u.Organization != nil || !errors.As(err, &apiErr) || apiErr.Code != "permission_denied" {
+		return err
+	}
+	org := ui.Clean(client.Organization())
+	return withHint(err, "The account of "+ui.Clean(u.Email)+", an external member of "+org+", is the instance's: an instance admin changes it without --org, and "+org+" removes the member with `hk members rm --org "+org+" --user "+ui.Clean(u.Email)+"`")
 }
 
 // mfaColumn shows which second factors a user has, passkey before app since
@@ -304,4 +325,13 @@ func printLinkResult(cmd *cobra.Command, g *globals, kind, name, email, link str
 		lead = fmt.Sprintf("Mailed the %s link to %s. It also works once here, in case the mail does not arrive; it expires %s:", kind, email, when)
 	}
 	printOneTimeLink(cmd, g, lead, link, resendHint)
+}
+
+// usersCommand is the command that repeats sub for one user, naming the
+// organization when the client is scoped to one.
+func usersCommand(client *api.Client, sub, email string) string {
+	if org := client.Organization(); org != "" {
+		return "hk users " + sub + " --org " + org + " " + email
+	}
+	return "hk users " + sub + " " + email
 }

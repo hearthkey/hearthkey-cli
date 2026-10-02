@@ -30,15 +30,15 @@ func newGroupsRemoveCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			subjects, labels, err := resolveSubjects(cmd.Context(), client, users, identities)
-			if err != nil {
-				return err
-			}
 			list, err := client.ListGroupMembers(cmd.Context(), group.ID, "", api.Page{})
 			if err != nil {
 				return err
 			}
 			members := list.Items
+			subjects, labels, err := resolveSubjects(cmd.Context(), client, users, identities, members)
+			if err != nil {
+				return err
+			}
 			targets := make([]api.GroupMember, 0, len(subjects))
 			for i, s := range subjects {
 				m, ok := findMember(members, s)

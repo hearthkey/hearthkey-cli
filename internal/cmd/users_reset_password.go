@@ -26,12 +26,12 @@ func newUsersResetPasswordCmd(g *globals) *cobra.Command {
 			}
 			res, err := client.ResetPassword(cmd.Context(), u.ID, !noMail)
 			if err != nil {
-				return err
+				return externalAccountHint(err, client, u)
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), res)
 			}
-			printLinkResult(cmd, g, "password reset", u.FirstName, u.Email, res.Link, res.LinkExpiresAt, res.MailSent, "hk users reset-password "+u.Email)
+			printLinkResult(cmd, g, "password reset", u.FirstName, u.Email, res.Link, res.LinkExpiresAt, res.MailSent, usersCommand(client, "reset-password", u.Email))
 			return nil
 		},
 	}

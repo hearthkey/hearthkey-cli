@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strconv"
 )
 
 // Error codes the membership commands know a next step for.
@@ -27,6 +28,9 @@ func (c *Client) ListMemberships(ctx context.Context, in Container, f Membership
 		}
 		if f.Role != "" {
 			q.Set("role", f.Role)
+		}
+		if f.External != nil {
+			q.Set("external", strconv.FormatBool(*f.External))
 		}
 		var page struct {
 			Memberships []Membership `json:"memberships"`

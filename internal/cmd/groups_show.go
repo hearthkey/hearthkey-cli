@@ -52,16 +52,20 @@ func newGroupsShowCmd(g *globals) *cobra.Command {
 				}{GroupDetail: detail, Members: members, PageInfo: end.pageInfo()})
 			}
 			_, _ = fmt.Fprintln(out, ui.Title.Render(ui.Clean(detail.Name))+" "+ui.Muted.Render(detail.Slug))
-			_, _ = fmt.Fprint(out, ui.KeyValues([][2]string{
-				{"description", emptyCell(detail.Description)},
-				{"instance role", instanceRoleCell(detail.InstanceRole)},
-				{"members", strconv.Itoa(detail.MemberCount)},
-			}))
+			pairs := [][2]string{{"description", emptyCell(detail.Description)}}
+			if detail.Organization != nil {
+				// An organization's group holds no instance role.
+				pairs = append(pairs, [2]string{"organization", ownerText(detail.Organization)})
+			} else {
+				pairs = append(pairs, [2]string{"instance role", instanceRoleCell(detail.InstanceRole)})
+			}
+			pairs = append(pairs, [2]string{"members", strconv.Itoa(detail.MemberCount)})
+			_, _ = fmt.Fprint(out, ui.KeyValues(pairs))
 			_, _ = fmt.Fprintln(out)
 			_, _ = fmt.Fprintln(out, ui.Muted.Render("MEMBERS"))
 			_, _ = fmt.Fprintln(out, ui.Table([]string{"MEMBER", "TYPE", "ADDED"}, memberRows(members)))
 			_, _ = fmt.Fprintln(out, ui.Muted.Render("PROJECTS"))
-			_, _ = fmt.Fprintln(out, ui.Table([]string{"PROJECT", "ROLES"}, projectRows(detail.Projects)))
+			_, _ = fmt.Fprintln(out, ui.Table([]string{"PROJECT", "ROLES", "VIA"}, projectRows(detail.Projects)))
 			end.hint(cmd, args)
 			return nil
 		},
@@ -94,7 +98,11 @@ func memberRows(members []api.GroupMember) [][]string {
 func projectRows(projects []api.GroupProject) [][]string {
 	rows := make([][]string, 0, len(projects))
 	for _, p := range projects {
-		rows = append(rows, []string{p.Slug, roleLabels(p.Roles)})
+		via := "direct"
+		if p.Inherited && p.Organization != nil {
+			via = "org " + p.Organization.Slug
+		}
+		rows = append(rows, []string{p.Slug, roleLabels(p.Roles), via})
 	}
 	return rows
 }

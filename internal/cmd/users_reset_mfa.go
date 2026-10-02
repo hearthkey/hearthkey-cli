@@ -30,7 +30,7 @@ func newUsersResetMFACmd(g *globals) *cobra.Command {
 				return err
 			}
 			if err := client.ResetMFA(cmd.Context(), u.ID); err != nil {
-				return err
+				return externalAccountHint(err, client, u)
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), map[string]any{"id": u.ID, "email": u.Email, "reset": true})

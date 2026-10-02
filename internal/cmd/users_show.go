@@ -40,14 +40,20 @@ func newUsersShowCmd(g *globals) *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			_, _ = fmt.Fprintln(out, ui.Title.Render(ui.Clean(u.Name)))
-			pairs := [][2]string{
-				{"email", u.Email},
-				{"role", instanceRoleText(u.InstanceRole)},
-				{"organization", ownerText(u.Organization)},
-				{"external member", yesNo(external)},
-				{"status", string(u.Status)},
-				{"2-step", mfaColumn(u.MFA)},
+			pairs := [][2]string{{"email", u.Email}}
+			// An organization's routes carry no instance role, and only
+			// they say whether someone is an external member.
+			if client.Organization() == "" {
+				pairs = append(pairs, [2]string{"role", instanceRoleText(u.InstanceRole)})
 			}
+			pairs = append(pairs, [2]string{"organization", ownerText(u.Organization)})
+			if client.Organization() != "" {
+				pairs = append(pairs, [2]string{"external member", yesNo(external)})
+			}
+			pairs = append(pairs,
+				[2]string{"status", string(u.Status)},
+				[2]string{"2-step", mfaColumn(u.MFA)},
+			)
 			if len(u.Groups) > 0 {
 				slugs := make([]string, len(u.Groups))
 				for i, gr := range u.Groups {

@@ -296,9 +296,41 @@ func resolveIdentity(ctx context.Context, client *api.Client, ref string) (api.I
 	case 1:
 		return loose[0], nil
 	case 0:
-		return api.Identity{}, fmt.Errorf("no identity named %q; \"hk identities\" lists them", ref)
+		return api.Identity{}, identityNotFoundError{ref: ref, org: client.Organization()}
 	}
 	return api.Identity{}, fmt.Errorf("more than one identity matches %q; use its id", ref)
+}
+
+// identityNotFoundError is resolveIdentity finding nothing by that name or
+// id among the identities the client lists.
+type identityNotFoundError struct{ ref, org string }
+
+func (e identityNotFoundError) Error() string {
+	list := "hk identities"
+	if e.org != "" {
+		list += " --org " + e.org
+	}
+	return fmt.Sprintf("no identity named %q; %q lists them", e.ref, list)
+}
+
+// resolveMemberIdentity resolves an identity to seat in an organization's
+// group. On a client scoped to an organization that is one of its own or an
+// instance-level one (an external member), so the instance's list is asked
+// when the organization's has no match; an id neither list shows is passed
+// on as it is, for the server to judge.
+func resolveMemberIdentity(ctx context.Context, client *api.Client, ref string) (api.Identity, error) {
+	ident, err := resolveIdentity(ctx, client, ref)
+	var notFound identityNotFoundError
+	if client.Organization() == "" || !errors.As(err, &notFound) {
+		return ident, err
+	}
+	if ident, err = resolveIdentity(ctx, client.ForOrganization(""), ref); !errors.As(err, &notFound) {
+		return ident, err
+	}
+	if _, parseErr := uuid.Parse(ref); parseErr == nil {
+		return api.Identity{ID: ref, Name: ref}, nil
+	}
+	return api.Identity{}, identityNotFoundError{ref: ref, org: client.Organization()}
 }
 
 // confirm asks before a destructive step unless yes is set. Without a

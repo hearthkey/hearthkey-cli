@@ -35,7 +35,7 @@ group itself.`,
 			out := cmd.OutOrStdout()
 			if !g.json() && len(detail.Projects) > 0 {
 				_, _ = fmt.Fprintln(out, "This removes "+group.Slug+"'s access from:")
-				_, _ = fmt.Fprintln(out, ui.Table([]string{"PROJECT", "ROLES"}, projectRows(detail.Projects)))
+				_, _ = fmt.Fprintln(out, ui.Table([]string{"PROJECT", "ROLES", "VIA"}, projectRows(detail.Projects)))
 			}
 			if err := confirm(yes, "Delete "+group.Slug+"?", "Its members keep any access they hold another way."); err != nil {
 				return err

@@ -32,7 +32,11 @@ someone who may come back, use "hk users disable" instead.`,
 				out := cmd.OutOrStdout()
 				email := ui.Clean(u.Email)
 				_, _ = fmt.Fprintln(out, "Deleting "+email+" anonymises the account, removes its memberships and photo, and keeps its history as \"Deleted user\". This cannot be undone.")
-				_, _ = fmt.Fprintln(out, "For off-boarding someone who may come back, use `hk users disable "+email+"` instead.")
+				disable := "hk users disable " + email
+				if org := client.Organization(); org != "" {
+					disable += " --org " + ui.Clean(org)
+				}
+				_, _ = fmt.Fprintln(out, "For off-boarding someone who may come back, use `"+disable+"` instead.")
 			}
 			switch {
 			case confirmEmail == "":
@@ -41,7 +45,7 @@ someone who may come back, use "hk users disable" instead.`,
 				return fmt.Errorf("--confirm %q does not match %s", confirmEmail, ui.Clean(u.Email))
 			}
 			if err := client.DeleteUser(cmd.Context(), u.ID, confirmEmail); err != nil {
-				return err
+				return externalAccountHint(err, client, u)
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), map[string]any{"id": u.ID, "email": u.Email, "deleted": true})
