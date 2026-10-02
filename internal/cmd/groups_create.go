@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -19,9 +20,12 @@ func newGroupsCreateCmd(g *globals) *cobra.Command {
 			if err := checkGroupRole(role, false); err != nil {
 				return err
 			}
-			client, err := g.client(cmd.Context())
+			client, err := g.principalClient(cmd)
 			if err != nil {
 				return err
+			}
+			if role != "" && client.Organization() != "" {
+				return errors.New("an organization's group holds no instance role; give it project roles with `hk members add --org " + client.Organization() + " --group SLUG`")
 			}
 			group, err := client.CreateGroup(cmd.Context(), args[0], slug, description, api.InstanceRole(role))
 			if err != nil {

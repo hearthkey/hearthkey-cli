@@ -24,7 +24,7 @@ func newGroupsShowCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			client, err := g.client(cmd.Context())
+			client, err := g.principalClient(cmd)
 			if err != nil {
 				return err
 			}

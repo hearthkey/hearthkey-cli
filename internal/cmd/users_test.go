@@ -95,6 +95,7 @@ func usersServer(t *testing.T) (srv *httptest.Server, users *[]*adminUser, calls
 	}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/auth/me", authed(instanceMe))
 	mux.HandleFunc("GET /api/v1/groups", authed(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"groups": groups, "nextCursor": nil})
 	}))

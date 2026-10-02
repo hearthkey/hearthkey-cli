@@ -105,6 +105,7 @@ func newPagedServer(t *testing.T) *pagedServer {
 		}
 	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/auth/me", instanceMe)
 	mux.HandleFunc("GET /api/v1/projects", list("projects"))
 	mux.HandleFunc("GET /api/v1/users", list("users"))
 	mux.HandleFunc("GET /api/v1/identities", list("identities"))

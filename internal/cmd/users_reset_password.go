@@ -13,7 +13,7 @@ func newUsersResetPasswordCmd(g *globals) *cobra.Command {
 		Short: "Issue a password reset link (asks first unless --yes)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := g.client(cmd.Context())
+			client, err := g.principalClient(cmd)
 			if err != nil {
 				return err
 			}

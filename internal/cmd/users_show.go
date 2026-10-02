@@ -16,13 +16,24 @@ func newUsersShowCmd(g *globals) *cobra.Command {
 		Short: "Show one user",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := g.client(cmd.Context())
+			client, err := g.principalClient(cmd)
 			if err != nil {
 				return err
 			}
 			u, err := resolveUser(cmd.Context(), client, args[0])
 			if err != nil {
 				return err
+			}
+			external := false
+			if client.Organization() != "" {
+				ou, err := client.GetOrganizationUser(cmd.Context(), u.ID)
+				if err != nil {
+					return err
+				}
+				if g.json() {
+					return ui.JSON(cmd.OutOrStdout(), ou)
+				}
+				u, external = ou.AdminUser, ou.External
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), u)
@@ -33,6 +44,7 @@ func newUsersShowCmd(g *globals) *cobra.Command {
 				{"email", u.Email},
 				{"role", instanceRoleText(u.InstanceRole)},
 				{"organization", ownerText(u.Organization)},
+				{"external member", yesNo(external)},
 				{"status", string(u.Status)},
 				{"2-step", mfaColumn(u.MFA)},
 			}

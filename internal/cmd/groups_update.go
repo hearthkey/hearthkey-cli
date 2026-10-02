@@ -23,9 +23,12 @@ func newGroupsUpdateCmd(g *globals) *cobra.Command {
 			if !fs.Changed("name") && !fs.Changed("slug") && !fs.Changed("description") && !fs.Changed("role") {
 				return errors.New("nothing to change: pass --name, --slug, --description or --role")
 			}
-			client, err := g.client(cmd.Context())
+			client, err := g.principalClient(cmd)
 			if err != nil {
 				return err
+			}
+			if fs.Changed("role") && client.Organization() != "" {
+				return errors.New("an organization's group holds no instance role")
 			}
 			group, err := resolveGroup(cmd.Context(), client, args[0])
 			if err != nil {

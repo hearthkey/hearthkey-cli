@@ -19,10 +19,16 @@ func newGroupsCmd(g *globals) *cobra.Command {
 		Short:   "Manage groups of users and identities (lists them when run on its own)",
 		Long: `A group holds users and identities and, optionally, one instance role that
 everyone in it holds. It also reaches whatever projects it has been given a
-role in, shown by "hk groups show". Run without a subcommand, this lists them.`,
+role in, shown by "hk groups show". Run without a subcommand, this lists them.
+
+With --org ORG these commands act on an organization's own groups, which
+hold its people and identities and its external members, reach only its
+projects, and have no instance role. A user an organization owns acts on
+that organization by default.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return listGroups(cmd, g, &flags) },
 	}
+	bindPrincipalOrg(cmd.PersistentFlags())
 	flags.bind(cmd.Flags(), groupsSearch)
 	cmd.AddCommand(
 		newGroupsListCmd(g),
@@ -32,6 +38,7 @@ role in, shown by "hk groups show". Run without a subcommand, this lists them.`,
 		newGroupsAddCmd(g),
 		newGroupsRemoveCmd(g),
 		newGroupsRmCmd(g),
+		newGroupsTransferCmd(g),
 	)
 	return cmd
 }
@@ -57,7 +64,7 @@ func listGroups(cmd *cobra.Command, g *globals, f *searchPageFlags) error {
 	if err != nil {
 		return err
 	}
-	client, err := g.client(cmd.Context())
+	client, err := g.principalClient(cmd)
 	if err != nil {
 		return err
 	}
@@ -71,9 +78,9 @@ func listGroups(cmd *cobra.Command, g *globals, f *searchPageFlags) error {
 	}
 	rows := make([][]string, 0, len(list))
 	for _, group := range list {
-		rows = append(rows, []string{group.Name, group.Slug, instanceRoleCell(group.InstanceRole), strconv.Itoa(group.MemberCount)})
+		rows = append(rows, []string{group.Name, group.Slug, orgCell(group.Organization), instanceRoleCell(group.InstanceRole), strconv.Itoa(group.MemberCount)})
 	}
-	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"NAME", "SLUG", "INSTANCE ROLE", "MEMBERS"}, rows))
+	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"NAME", "SLUG", "ORG", "INSTANCE ROLE", "MEMBERS"}, rows))
 	end.hint(cmd, nil)
 	return nil
 }

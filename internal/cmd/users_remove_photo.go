@@ -12,6 +12,9 @@ func newUsersRemovePhotoCmd(g *globals) *cobra.Command {
 		Short: "Remove a user's profile photo",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := instanceOnly(cmd, "Removing a photo"); err != nil {
+				return err
+			}
 			client, err := g.client(cmd.Context())
 			if err != nil {
 				return err

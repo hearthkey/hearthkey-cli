@@ -21,12 +21,19 @@ func newUsersCmd(g *globals) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "users",
 		Aliases: []string{"user"},
-		Short:   "Manage instance users (lists them when run on its own)",
+		Short:   "Manage users (lists them when run on its own)",
 		Long: `USER is an email or id everywhere below. An instance admin invites
-someone by email; the account starts "invited" until they accept the link.`,
+someone by email; the account starts "invited" until they accept the link.
+
+With --org ORG these commands act on an organization's people instead: the
+users it owns, which its admins manage, and its external members, whose
+accounts stay the instance's. A user an organization owns acts on that
+organization by default. "transfer" moves a user between the instance and
+an organization (instance admins only).`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return flags.run(cmd, g) },
 	}
+	bindPrincipalOrg(cmd.PersistentFlags())
 	flags.bind(cmd.Flags())
 	cmd.AddCommand(
 		newUsersListCmd(g),
@@ -40,6 +47,7 @@ someone by email; the account starts "invited" until they accept the link.`,
 		newUsersResetMFACmd(g),
 		newUsersRemovePhotoCmd(g),
 		newUsersRmCmd(g),
+		newUsersTransferCmd(g),
 	)
 	return cmd
 }
@@ -74,9 +82,12 @@ func (f *listUsersFlags) run(cmd *cobra.Command, g *globals) error {
 	if err != nil {
 		return err
 	}
-	client, err := g.client(cmd.Context())
+	client, err := g.principalClient(cmd)
 	if err != nil {
 		return err
+	}
+	if client.Organization() != "" {
+		return f.runOrganization(cmd, g, client, page)
 	}
 	res, err := client.ListUsers(cmd.Context(), api.UserFilter{Status: api.UserStatus(f.status), Role: api.InstanceRole(f.role), Search: f.search.search}, page)
 	if err != nil {
@@ -91,6 +102,29 @@ func (f *listUsersFlags) run(cmd *cobra.Command, g *globals) error {
 		rows = append(rows, []string{u.Name, u.Email, instanceRoleText(u.InstanceRole), orgCell(u.Organization), string(u.Status), mfaColumn(u.MFA), lastLoginColumn(u.LastLoginAt)})
 	}
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"NAME", "EMAIL", "ROLE", "ORG", "STATUS", "2-STEP", "LAST LOGIN"}, rows))
+	end.hint(cmd, nil)
+	return nil
+}
+
+// runOrganization is the list of an organization's people: its own users,
+// then its external members, with no instance role to show.
+func (f *listUsersFlags) runOrganization(cmd *cobra.Command, g *globals, client *api.Client, page api.Page) error {
+	if f.role != "" {
+		return errors.New("an organization's people hold no instance role to filter by; `hk members --org " + client.Organization() + " --role ROLE` lists its roles")
+	}
+	res, err := client.ListOrganizationUsers(cmd.Context(), api.OrganizationUserFilter{Status: api.UserStatus(f.status), Search: f.search.search}, page)
+	if err != nil {
+		return err
+	}
+	list, end := res.Items, endOf("users", res)
+	if g.json() {
+		return ui.JSON(cmd.OutOrStdout(), end.envelope(list))
+	}
+	rows := make([][]string, 0, len(list))
+	for _, u := range list {
+		rows = append(rows, []string{u.Name, u.Email, string(u.Status), mfaColumn(u.MFA), lastLoginColumn(u.LastLoginAt), yesOrDash(u.External)})
+	}
+	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"NAME", "EMAIL", "STATUS", "2-STEP", "LAST LOGIN", "EXTERNAL"}, rows))
 	end.hint(cmd, nil)
 	return nil
 }

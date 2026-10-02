@@ -34,9 +34,12 @@ func newUsersUpdateCmd(g *globals) *cobra.Command {
 			if req == (api.UpdateUserRequest{}) {
 				return errors.New("give at least one of --role, --first-name, --last-name or --email")
 			}
-			client, err := g.client(cmd.Context())
+			client, err := g.principalClient(cmd)
 			if err != nil {
 				return err
+			}
+			if req.InstanceRole != nil && client.Organization() != "" {
+				return errors.New("a user an organization manages holds no instance role; change their organization role with `hk members set-roles --org " + client.Organization() + " --user USER --role ROLE`")
 			}
 			u, err := resolveUser(cmd.Context(), client, args[0])
 			if err != nil {

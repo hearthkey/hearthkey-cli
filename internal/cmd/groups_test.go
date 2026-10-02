@@ -99,6 +99,7 @@ func groupsServer(t *testing.T) *httptest.Server {
 			h(w, r)
 		}
 	}
+	mux.HandleFunc("GET /api/v1/auth/me", authed(instanceMe))
 
 	mux.HandleFunc("GET /api/v1/groups", authed(func(w http.ResponseWriter, _ *http.Request) {
 		list := make([]map[string]any, 0, len(groups))

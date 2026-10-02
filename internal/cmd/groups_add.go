@@ -23,7 +23,7 @@ func newGroupsAddCmd(g *globals) *cobra.Command {
 			if len(users) == 0 && len(identities) == 0 {
 				return errors.New("give at least one --user or --identity")
 			}
-			client, err := g.client(cmd.Context())
+			client, err := g.principalClient(cmd)
 			if err != nil {
 				return err
 			}

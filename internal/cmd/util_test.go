@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"net/http"
 	"os"
 	"testing"
 
@@ -67,4 +68,14 @@ func bodyJSON(t *testing.T, v any) string {
 		t.Fatal(err)
 	}
 	return string(raw)
+}
+
+// instanceMe answers /auth/me for an instance-level user, so a users,
+// identities or groups command keeps to the instance's own routes.
+func instanceMe(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"type": "user", "id": "00000000-0000-0000-0000-000000000e01", "name": "Erik Steinke",
+		"instanceRole": "admin", "organization": nil, "organizations": []any{},
+	})
 }

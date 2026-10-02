@@ -20,7 +20,7 @@ its history as "Deleted user". This cannot be undone. For off-boarding
 someone who may come back, use "hk users disable" instead.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := g.client(cmd.Context())
+			client, err := g.principalClient(cmd)
 			if err != nil {
 				return err
 			}

@@ -39,12 +39,16 @@ func newUsersInviteCmd(g *globals) *cobra.Command {
 	var groups, grants []string
 	var noMail bool
 	cmd := &cobra.Command{
-		Use:   "invite EMAIL [--role admin|member] [--group GROUP]... [--grant PROJECT=ROLE[,ROLE]...]... [--no-mail]",
+		Use:   "invite EMAIL [--role ROLE] [--group GROUP]... [--grant PROJECT=ROLE[,ROLE]...]... [--no-mail]",
 		Short: "Invite a user by email and print the invite link once",
 		Long: `Creates the account as invited and prints a link that works once and
 expires in 72 hours; "hk users resend-invite" makes a new one. --grant is
 not called --project, since that flag means the project a command already
-acts in everywhere else; it needs grant-privileges in each project named.`,
+acts in everywhere else; it needs grant-privileges in each project named.
+
+--role is the instance role (admin or member). With --org, the user is one
+the organization owns: --role is their organization role (admin, member or
+no-access), and --group and --grant name its own groups and projects.`,
 		Example: `  hk users invite dana@example.com --group platform --grant billing-service=developer`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -52,36 +56,63 @@ acts in everywhere else; it needs grant-privileges in each project named.`,
 			if role == "" {
 				role = "member"
 			}
-			client, err := g.client(cmd.Context())
+			client, err := g.principalClient(cmd)
 			if err != nil {
 				return err
 			}
-			req := api.InviteUserRequest{Email: email, InstanceRole: role, SendMail: !noMail}
+			org := client.Organization()
+			if org != "" {
+				if err := oneOf("--role", role, api.OrgRoles); err != nil {
+					return err
+				}
+			}
+			var groupIDs []string
 			for _, slug := range groups {
 				gr, err := resolveGroupSlug(cmd.Context(), client, slug)
 				if err != nil {
 					return err
 				}
-				req.Groups = append(req.Groups, gr.ID)
+				groupIDs = append(groupIDs, gr.ID)
 			}
 			var parsed []grant
+			var projects []api.ProjectGrantRequest
 			for _, raw := range grants {
 				pg, err := parseGrant(raw)
 				if err != nil {
 					return err
 				}
-				req.Projects = append(req.Projects, api.ProjectGrantRequest{Project: pg.project, Roles: pg.roles})
+				projects = append(projects, api.ProjectGrantRequest{Project: pg.project, Roles: pg.roles})
 				parsed = append(parsed, pg)
 			}
-			res, err := client.InviteUser(cmd.Context(), req)
-			if err != nil {
-				return err
-			}
-			if g.json() {
-				return ui.JSON(cmd.OutOrStdout(), res)
+			var res api.InviteResult
+			if org != "" {
+				ores, err := client.InviteOrganizationUser(cmd.Context(), api.InviteOrganizationUserRequest{
+					Email: email, OrgRole: role, Groups: groupIDs, Projects: projects, SendMail: !noMail,
+				})
+				if err != nil {
+					return err
+				}
+				if g.json() {
+					return ui.JSON(cmd.OutOrStdout(), ores)
+				}
+				res = api.InviteResult{User: ores.User.AdminUser, LinkResult: ores.LinkResult}
+			} else {
+				res, err = client.InviteUser(cmd.Context(), api.InviteUserRequest{
+					Email: email, InstanceRole: role, Groups: groupIDs, Projects: projects, SendMail: !noMail,
+				})
+				if err != nil {
+					return err
+				}
+				if g.json() {
+					return ui.JSON(cmd.OutOrStdout(), res)
+				}
 			}
 			out := cmd.OutOrStdout()
-			ui.Successf(out, "invited %s as %s", email, role)
+			if org != "" {
+				ui.Successf(out, "invited %s to %s as %s", email, org, role)
+			} else {
+				ui.Successf(out, "invited %s as %s", email, role)
+			}
 			if len(groups) > 0 {
 				_, _ = fmt.Fprint(out, ui.KeyValues([][2]string{{"groups", strings.Join(groups, ", ")}}))
 			}
@@ -92,11 +123,15 @@ acts in everywhere else; it needs grant-privileges in each project named.`,
 				}
 				_, _ = fmt.Fprint(out, ui.KeyValues([][2]string{{"projects", strings.Join(parts, ", ")}}))
 			}
-			printLinkResult(cmd, g, "invite", res.User.FirstName, email, res.Link, res.LinkExpiresAt, res.MailSent, "hk users resend-invite "+email)
+			resend := "hk users resend-invite " + email
+			if org != "" {
+				resend = "hk users resend-invite --org " + org + " " + email
+			}
+			printLinkResult(cmd, g, "invite", res.User.FirstName, email, res.Link, res.LinkExpiresAt, res.MailSent, resend)
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&role, "role", "member", "instance role: admin or member")
+	cmd.Flags().StringVar(&role, "role", "member", "instance role (admin or member); with --org, organization role (admin, member or no-access)")
 	cmd.Flags().StringArrayVar(&groups, "group", nil, "add to this group now (repeatable)")
 	cmd.Flags().StringArrayVar(&grants, "grant", nil, "add to this project with these roles now (repeatable; needs grant-privileges in the project)")
 	cmd.Flags().BoolVar(&noMail, "no-mail", false, "do not send mail even if SMTP is configured; only print the link")

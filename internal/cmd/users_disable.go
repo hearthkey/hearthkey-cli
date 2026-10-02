@@ -14,7 +14,7 @@ func newUsersDisableCmd(g *globals) *cobra.Command {
 		Short: "Disable a user's account (asks first unless --yes)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := g.client(cmd.Context())
+			client, err := g.principalClient(cmd)
 			if err != nil {
 				return err
 			}

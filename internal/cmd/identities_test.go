@@ -57,6 +57,7 @@ func identitiesServer(t *testing.T) *httptest.Server {
 			h(w, r)
 		}
 	}
+	mux.HandleFunc("GET /api/v1/auth/me", authed(instanceMe))
 	mux.HandleFunc("GET /api/v1/identities", authed(func(w http.ResponseWriter, _ *http.Request) {
 		list := []*identity{}
 		list = append(list, ids...)
