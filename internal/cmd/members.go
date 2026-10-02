@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -52,21 +53,23 @@ are changed through the organization, never the project.
 
 // memberListFlags are shared by "hk members" and "hk members list".
 type memberListFlags struct {
-	kind   string
-	role   string
-	search searchPageFlags
+	kind     string
+	role     string
+	external bool
+	search   searchPageFlags
 }
 
 func (f *memberListFlags) bind(fs *pflag.FlagSet) {
 	fs.StringVar(&f.kind, "type", "", "only members of this kind: user, identity or group")
 	fs.StringVar(&f.role, "role", "", "only members holding the role SLUG, directly or through a group")
+	fs.BoolVar(&f.external, "external", false, "with --org: only its external members (--external=false: only its own principals)")
 	f.search.bind(fs, "only members whose name, email or group slug contains TEXT")
 }
 
 func newMembersListCmd(g *globals, c *contextFlags) *cobra.Command {
 	var flags memberListFlags
 	cmd := &cobra.Command{
-		Use:     "list [--type user|identity|group] [--role SLUG] [--search TEXT] [--limit N] [--cursor CURSOR]",
+		Use:     "list [--type user|identity|group] [--role SLUG] [--external[=false]] [--search TEXT] [--limit N] [--cursor CURSOR]",
 		Aliases: []string{"ls"},
 		Short:   "List the project's members, their roles and their privileges",
 		Args:    cobra.NoArgs,
@@ -86,6 +89,9 @@ func (f *memberListFlags) run(cmd *cobra.Command, g *globals, c *contextFlags) e
 	if err != nil {
 		return err
 	}
+	if cmd.Flags().Changed("external") && c.org == "" {
+		return errors.New("only an organization's member list tells external members apart: add --org ORG to use --external")
+	}
 	ctx := cmd.Context()
 	client, p, err := g.projectFor(ctx, c)
 	if err != nil {
@@ -96,6 +102,9 @@ func (f *memberListFlags) run(cmd *cobra.Command, g *globals, c *contextFlags) e
 		role = f.role
 	}
 	filter := api.MembershipFilter{Type: api.PrincipalType(f.kind), Search: f.search.search, Role: role}
+	if cmd.Flags().Changed("external") {
+		filter.External = &f.external
+	}
 	res, err := client.ListMemberships(ctx, p.in(), filter, page)
 	if err != nil {
 		return err

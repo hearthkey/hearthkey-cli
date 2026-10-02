@@ -60,7 +60,7 @@ refuses them. Built-in roles cannot be changed, only hidden.`,
 				return client.UpdateRole(ctx, p.in(), args[0], req)
 			})
 			if err != nil {
-				return err
+				return orgRoleHint(ctx, client, p, args[0], err)
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), role)

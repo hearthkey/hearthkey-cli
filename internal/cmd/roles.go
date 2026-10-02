@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -88,7 +89,7 @@ func listRoles(cmd *cobra.Command, g *globals, c *contextFlags, f *searchPageFla
 	}
 	rows := make([][]string, 0, len(roles))
 	for _, r := range roles {
-		rows = append(rows, []string{r.Slug, r.Name, roleKind(r), ruleCount(r), assignedCount(r), hiddenCell(r)})
+		rows = append(rows, []string{r.Slug, r.Name, roleKind(r, p.org), ruleCount(r), assignedCount(r), hiddenCell(r)})
 	}
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), ui.Table([]string{"SLUG", "NAME", "KIND", "RULES", "ASSIGNED", "HIDDEN"}, rows))
 	end.hint(cmd, nil)
@@ -97,15 +98,15 @@ func listRoles(cmd *cobra.Command, g *globals, c *contextFlags, f *searchPageFla
 
 // roleKind is a role's KIND: built-in or custom, and on a project's list,
 // a custom role its organization defines, which only the organization
-// changes.
-func roleKind(r api.Role) string {
+// changes. The server marks those by their organization alone (their scope
+// is "project", like every role a project can assign); on the
+// organization's own list every custom role is its own, so plain custom.
+func roleKind(r api.Role, inOrg bool) string {
 	switch {
 	case r.BuiltIn:
 		return "built-in"
-	case r.Scope == api.ScopeOrganization && r.Organization != nil:
+	case r.Organization != nil && !inOrg:
 		return "org " + r.Organization.Slug
-	case r.Scope == api.ScopeOrganization:
-		return "organization"
 	}
 	return "custom"
 }
@@ -138,6 +139,22 @@ func hiddenCell(r api.Role) string {
 		return "hidden (" + *r.HiddenBy + ")"
 	}
 	return "hidden"
+}
+
+// orgRoleHint explains a project's role_not_found for a role the project
+// lists but its organization owns: that role is changed only through the
+// organization.
+func orgRoleHint(ctx context.Context, client *api.Client, p projectRef, slug string, err error) error {
+	var apiErr *api.Error
+	if p.org || !errors.As(err, &apiErr) || apiErr.Code != api.ErrRoleNotFound {
+		return err
+	}
+	r, lookErr := findRole(ctx, client, p.in(), slug)
+	if lookErr != nil || r.Organization == nil {
+		return err
+	}
+	org := ui.Clean(r.Organization.Slug)
+	return withHint(err, "The role "+ui.Clean(slug)+" belongs to the organization "+org+", which every project it owns can assign; change it with `hk roles … --org "+org+"`")
 }
 
 // findRole finds one of a project's or organization's roles by slug,

@@ -42,7 +42,7 @@ whole role as the API returns it.`,
 			if err != nil {
 				return err
 			}
-			_, _ = fmt.Fprintln(out, ui.Title.Render(ui.Clean(role.Slug))+ui.Clean(roleSummary(role)))
+			_, _ = fmt.Fprintln(out, ui.Title.Render(ui.Clean(role.Slug))+ui.Clean(roleSummary(role, p.org)))
 			rows := make([][]string, 0, len(rules))
 			for i, r := range rules {
 				rows = append(rows, append([]string{strconv.Itoa(i + 1)}, ruleCells(r)...))
@@ -57,12 +57,12 @@ whole role as the API returns it.`,
 
 // roleSummary is the line above the rules: what the role is called, whether
 // it is built in, how many hold it and whether it is still offered.
-func roleSummary(r api.Role) string {
+func roleSummary(r api.Role, inOrg bool) string {
 	out := ""
 	if r.Name != "" {
 		out += " · " + r.Name
 	}
-	out += " · " + roleKind(r)
+	out += " · " + roleKind(r, inOrg)
 	switch r.AssignedCount {
 	case 0:
 		out += " · assigned to nobody"

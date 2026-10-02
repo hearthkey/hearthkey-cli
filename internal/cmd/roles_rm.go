@@ -28,7 +28,7 @@ memberships first. Built-in roles are hidden rather than deleted.`,
 				return err
 			}
 			if err := client.DeleteRole(ctx, p.in(), args[0]); err != nil {
-				return roleInUseHint(err)
+				return orgRoleHint(ctx, client, p, args[0], roleInUseHint(err, p))
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), map[string]any{"slug": args[0], "deleted": true})
@@ -42,11 +42,20 @@ memberships first. Built-in roles are hidden rather than deleted.`,
 }
 
 // roleInUseHint adds the way forward to the server's refusal: the role is
-// still held, and the member list says by whom.
-func roleInUseHint(err error) error {
+// still held, by how many memberships when the server counts them, and the
+// member lists say by whom. An organization's custom role can be held in
+// any of its projects as well as by its own memberships.
+func roleInUseHint(err error, p projectRef) error {
 	var apiErr *api.Error
 	if !errors.As(err, &apiErr) || apiErr.Code != api.ErrRoleInUse {
 		return err
 	}
-	return withHint(err, "`hk members list` shows who holds it; change those memberships first")
+	held := "It is still held"
+	if n, ok := apiErr.Params["count"].(float64); ok && n > 0 {
+		held = "It is still held by " + pluralize(int(n), "membership")
+	}
+	if p.org {
+		return withHint(err, held+"; `hk members list --org "+p.label+"` and `hk members list -p PROJECT` in its projects show by whom; change those memberships first")
+	}
+	return withHint(err, held+"; `hk members list` shows by whom; change those memberships first")
 }

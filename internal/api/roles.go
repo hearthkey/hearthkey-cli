@@ -11,6 +11,7 @@ const (
 	ErrPermissionsInvalid = "permissions_invalid"
 	ErrRoleHidden         = "role_hidden"
 	ErrRoleInUse          = "role_in_use"
+	ErrRoleNotFound       = "role_not_found"
 )
 
 // ListRoles returns the part of a project's or an organization's roles

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -250,6 +251,10 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 	handle("PATCH /api/v1/projects/{project}/roles/{slug}", authed(func(w http.ResponseWriter, r *http.Request) {
 		rec := record(r)
 		row := findRoleRow(r.PathValue("slug"))
+		// An organization's role is read-only in its projects.
+		if row != nil && row["organization"] != nil && strings.HasPrefix(r.URL.Path, "/api/v1/projects/") {
+			row = nil
+		}
 		if row == nil {
 			fail(w, http.StatusNotFound, "role_not_found", "No such role.", nil)
 			return
@@ -286,6 +291,10 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 	handle("DELETE /api/v1/projects/{project}/roles/{slug}", authed(func(w http.ResponseWriter, r *http.Request) {
 		record(r)
 		row := findRoleRow(r.PathValue("slug"))
+		// An organization's role is read-only in its projects.
+		if row != nil && row["organization"] != nil && strings.HasPrefix(r.URL.Path, "/api/v1/projects/") {
+			row = nil
+		}
 		if row == nil {
 			fail(w, http.StatusNotFound, "role_not_found", "No such role.", nil)
 			return
@@ -306,6 +315,16 @@ func rbacServer(t *testing.T) (*httptest.Server, *rbacState) {
 	handle("GET /api/v1/projects/{project}/memberships", authed(func(w http.ResponseWriter, r *http.Request) {
 		rec := record(r)
 		kind := rec.query.Get("type")
+		if ext := rec.query.Get("external"); ext != "" {
+			rows := []map[string]any{}
+			for _, m := range state.members {
+				if fmt.Sprint(m["external"] == true) == ext {
+					rows = append(rows, m)
+				}
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"memberships": rows, "nextCursor": nil})
+			return
+		}
 		rows := []map[string]any{}
 		for _, m := range state.members {
 			subject, _ := m["subject"].(map[string]string)

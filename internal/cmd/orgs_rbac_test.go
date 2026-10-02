@@ -198,7 +198,7 @@ func TestRolesOrg(t *testing.T) {
 	srv, state := rbacServer(t)
 	inProject(t, srv)
 	orgRole := role("r-org", "auditor", "Auditor", false, `[]`, 0, "")
-	orgRole["scope"], orgRole["organization"] = "organization", acmeRef
+	orgRole["scope"], orgRole["organization"] = "project", acmeRef
 	state.roles = append(state.roles, orgRole)
 	state.roles[2]["hiddenBy"] = "organization"
 
@@ -321,5 +321,54 @@ func TestAccessListOrganization(t *testing.T) {
 	out, err = run(t, "", "access", "list", "--identity", "jellyfin")
 	if err != nil || !strings.Contains(out, "cannot read acme's guardrails") {
 		t.Fatalf("unreadable guardrails: %v\n%s", err, out)
+	}
+}
+
+func TestOrganizationRolesAndMembersFollowUps(t *testing.T) {
+	srv, state := rbacServer(t)
+	inProject(t, srv)
+	orgRole := role("r-org", "auditor", "Auditor", false, `[]`, 3, "")
+	orgRole["scope"], orgRole["organization"] = "project", acmeRef
+	state.roles = append(state.roles, orgRole)
+
+	// On the organization's own list its roles are plain custom ones.
+	out, err := run(t, "", "roles", "--org", "acme")
+	if err != nil || !columnsInOrder(out, "auditor", "Auditor", "custom") {
+		t.Fatalf("roles --org: %v\n%s", err, out)
+	}
+	// A project cannot change its organization's role, and says where to.
+	_, err = run(t, "", "roles", "update", "auditor", "--name", "x")
+	if err == nil || !strings.Contains(err.Error(), "belongs to the organization acme") || !strings.Contains(err.Error(), "--org acme") {
+		t.Fatalf("update from a project: %v", err)
+	}
+	_, err = run(t, "", "roles", "rm", "auditor", "--org", "acme", "-y")
+	if err == nil || !strings.Contains(err.Error(), "still held by 3 memberships") || !strings.Contains(err.Error(), "hk members list --org acme") {
+		t.Fatalf("rm in use: %v", err)
+	}
+
+	// --external filters an organization's members, and only there.
+	state.members[2]["external"] = true
+	out, err = run(t, "", "members", "--org", "acme", "--external")
+	if err != nil || state.last(t, "GET", "/memberships").query.Get("external") != "true" ||
+		!strings.Contains(out, "Sam Whitfield") || strings.Contains(out, "Dana Okafor") {
+		t.Fatalf("--external: %v\n%s", err, out)
+	}
+	before := len(state.requests)
+	if _, err := run(t, "", "members", "--external"); err == nil || !strings.Contains(err.Error(), "add --org ORG") {
+		t.Fatalf("--external on a project: %v", err)
+	}
+	if len(state.requests) != before {
+		t.Fatal("a refused --external reached the server")
+	}
+
+	// An identity the caller cannot list is still named by its membership.
+	op := membership("10000000-0000-0000-0000-000000000009", "identity", idOperator, []map[string]any{assignment("viewer", nil)}, 0, nil)
+	op["identity"] = map[string]any{"id": idOperator, "name": "operator"}
+	state.members = append(state.members, op)
+	if out, err := run(t, "", "members", "rm", "--org", "acme", "--identity", "operator", "-y"); err != nil {
+		t.Fatalf("rm by membership: %v\n%s", err, out)
+	}
+	if got := state.last(t, "DELETE", "/memberships/10000000-0000-0000-0000-000000000009").path; !strings.HasPrefix(got, "/api/v1/organizations/acme/") {
+		t.Fatalf("removed %s", got)
 	}
 }
