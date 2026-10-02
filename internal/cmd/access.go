@@ -44,7 +44,7 @@ func newAccessCheckCmd(g *globals, c *contextFlags) *cobra.Command {
 	var who principalFlags
 	var action, subject string
 	cmd := &cobra.Command{
-		Use:   "check (--user USER | --identity IDENTITY | --group GROUP) --action ACTION [--subject SUBJECT] ([ENV:]ADDRESS | --org ORG)",
+		Use:   "check (--user USER | --identity IDENTITY | --group GROUP) --action ACTION [--subject SUBJECT] (ADDRESS | --org ORG)",
 		Short: "Say whether a member may do something, and which rules decided it",
 		Long: `Exits 0 when the action is allowed and 1 when it is denied, so a script
 can gate on it; anything that stops the question being asked exits 2.

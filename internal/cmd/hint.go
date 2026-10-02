@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/charmbracelet/fang"
 )
@@ -66,7 +67,7 @@ func RenderError(w io.Writer, styles fang.Styles, err error) {
 	_, _ = fmt.Fprintln(w, styles.ErrorHeader.String())
 	_, _ = fmt.Fprintln(w, styles.ErrorText.Render(he.err.Error()))
 	for i, h := range hints {
-		if i == len(hints)-1 {
+		if i == len(hints)-1 && !strings.HasSuffix(h, ".") {
 			h += "."
 		}
 		// UnsetTransform: fang's ErrorText style title-cases the first word

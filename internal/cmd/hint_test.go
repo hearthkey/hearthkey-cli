@@ -103,3 +103,25 @@ func TestRenderErrorDoesNotRecaseUserSuppliedText(t *testing.T) {
 		t.Fatalf("the user-supplied email was re-cased instead of rendered as given:\n%s", rendered)
 	}
 }
+
+// TestRenderErrorEndsAHintOnce: the last hint gets a full stop only when it
+// has none of its own.
+func TestRenderErrorEndsAHintOnce(t *testing.T) {
+	t.Setenv("__FANG_TEST_WIDTH", "200")
+	root := &cobra.Command{
+		Use: "hk",
+		RunE: func(*cobra.Command, []string) error {
+			return withHint(errors.New("refused"), "Sign in again.")
+		},
+	}
+	root.SetArgs(nil)
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	if err := fang.Execute(context.Background(), root, fang.WithErrorHandler(RenderError), fang.WithoutVersion()); err == nil {
+		t.Fatal("expected an error")
+	}
+	if rendered := out.String(); !strings.Contains(rendered, "Sign in again.") || strings.Contains(rendered, "again..") {
+		t.Fatalf("hint not ended once:\n%s", rendered)
+	}
+}

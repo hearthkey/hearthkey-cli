@@ -118,7 +118,10 @@ func licenseKeySource(l api.License) string {
 	switch {
 	case l.KeyFromEnvironment:
 		return "HEARTHKEY_LICENSE_KEY on the server (read-only here)"
-	case l.State == api.LicenseCommunity && l.LicenseID == nil:
+	case l.LicenseID == nil && l.LastCheckIn == nil:
+		// No licence and no check-in recorded: no key is installed. (With
+		// none and organizations still there, the state is lapsed, not
+		// community, so the state alone does not say.)
 		return ui.Dim("none")
 	}
 	return "set with hk instance license set"

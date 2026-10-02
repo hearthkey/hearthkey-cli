@@ -66,7 +66,7 @@ type sessionRejectedError struct {
 func (e *sessionRejectedError) Error() string {
 	switch e.source {
 	case tokenFromEnv:
-		return "HEARTHKEY_TOKEN was rejected by " + e.server + ": it has expired or been revoked"
+		return "the token in HEARTHKEY_TOKEN was rejected by " + e.server + ": it has expired or been revoked"
 	case tokenFromIdentity:
 		return "the identity token was rejected by " + e.server + "; the identity may have been rotated or deleted"
 	default:
