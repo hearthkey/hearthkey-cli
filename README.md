@@ -10,7 +10,7 @@
 
 ```
 main.go                 fang.Execute(root)
-internal/cmd/           cobra commands (init, login, logout, whoami, account, projects, envs, folders, secrets, identities, users, groups, instance, roles, members, access, run, export, status, config, version)
+internal/cmd/           cobra commands (init, login, logout, whoami, account, projects, envs, folders, secrets, identities, users, groups, orgs, instance, roles, members, access, run, export, status, config, version)
 internal/cmd/context.go which project and environment a command acts in, and how an address is read
 internal/atomicfile/    replace a file's contents with a temp file and rename, at the mode asked for
 internal/export/        secret key → environment variable mapping and the dotenv/json/yaml/ini/shell writers
@@ -54,7 +54,8 @@ hk account passkeys rm c2a9f01b -y
 hk projects create "Billing service" --env dev --env prod=Production --use   # dev, staging, prod by default
 hk projects                                   # table of your projects, roles, environments (--all: every project; --search, --limit, --cursor)
 hk projects use homelab --env prod            # the default project (and environment), by slug or id
-hk projects update homelab --enforce-mfa      # rename, re-slug, describe, or require two-step verification
+hk projects update homelab --name "Home lab"  # rename, re-slug or describe
+hk projects update billing-service --org acme # move it into an organization; --no-org moves it out
 hk projects update homelab --color teal --secret-overwrite error --default-envs dev,staging   # colour and the two secret settings
 hk projects rm homelab --confirm homelab      # soft delete; --confirm must repeat the slug, -y alone is not enough
 hk envs create qa --name QA --position 2      # a project's environments, in position order
@@ -107,8 +108,18 @@ hk groups rm ops --yes                        # lists the projects that will los
 
 hk instance show                              # instance id, mail, passkeys, require-mfa, hidden-roles, who may create projects
 hk instance set require-mfa everyone --yes
-hk instance grant --user dana@example.com project-create --for 7d
+hk instance grant --user dana@example.com --permission project:create --for 7d   # also identity:create, organization:create
 hk instance privileges                        # --limit, --cursor
+hk instance license set - < hearthkey.license # the enterprise licence; show, check-in and rm too
+
+hk orgs create Acme --admin ops@acme.example  # an organization, its first admin invited by email (needs the enterprise licence)
+hk orgs                                       # your organizations (--all: every one, for instance admins)
+hk orgs show acme                             # your roles there, and what it owns
+hk orgs policy set acme --require-mfa everyone --session-max 7d --external-members=false
+hk orgs guardrails add acme prod-human-only --applies-to identities --rules guardrail.json
+hk users invite --org acme dana@acme.example --role member   # a user the organization owns
+hk members add --org acme --group platform --role no-access --project-role viewer   # viewer in every Acme project
+hk users transfer sam@example.com --org acme  # instance admins: move a user (or identity, group) in; --no-org moves it out
 
 hk roles                                      # the project's roles, built-in ones marked, hidden ones flagged (--search, --limit, --cursor)
 hk roles show jellyfin-operator               # its rules as a table; --json prints the document alone
@@ -184,6 +195,19 @@ Access in a project is roles plus privileges. A role is a named list of rules �
 `hk members` gives a user, an identity or a group roles in the project, each optionally temporary with `--for 4h`. Beside their roles, a member can hold additional privileges of their own: `hk members grant --identity jellyfin shared-tz --read /shared/TZ --env prod` builds one rule on `secrets`, splitting the glob at its last slash into a folder glob and a key glob, so `/shared/TZ` is that one key and `/shared/**` is everything under `/shared`. `--read` grants `describeSecret` and `readValue`, `--write` adds `create`, `edit` and `delete`, and anything richer goes in with `--file`. Here `--env` is the rule's own condition, not an environment to work in: `hk members` and `hk roles` take `--project` only.
 
 `hk access check` answers one question about one member — may they do this, here — and prints the rules that decided it. It exits 0 when the action is allowed, 1 when it is denied and 2 when it could not ask at all, so a script can gate on it. `hk access list` prints every rule a member has, from their own roles, from the roles a group gives them and from the privileges of both, with where each one came from; a grant that has run out is left out, since it grants nothing, and `hk members privileges` still shows it.
+
+## Organizations
+
+An organization (an enterprise feature: `hk instance license`) owns projects, users, machine identities and groups, and its admins run them without being instance admins. `hk orgs` creates, shows, renames and deletes organizations, lists their projects, and sets their policy and guardrails; the rest of the CLI reaches into one with `--org ORG`:
+
+- `hk users`, `hk identities` and `hk groups` act on its own people, identities and groups instead of the instance's. A user an organization owns acts on that organization without saying so; there is no saved organization otherwise. `hk users list --org acme` marks its external members, users from outside who hold a membership in it or one of its projects.
+- `hk members`, `hk roles` and `hk access` act on the organization itself instead of a project (`--org` and `--project` exclude each other). An organization membership holds an organization role, `admin`, `member` or `no-access`, and with `--project-role` project roles that apply in every project it owns. `hk members grant --org acme … --permission project:create` (or `identity:create`) grants one of its own permissions; `--read`, `--write` and `--file` grant rules in all its projects.
+- In a project the organization owns, `hk members list` shows those as inherited rows (`INHERITED`, and `VIA` reading `org acme` or `org acme, group platform`), changed only through the organization, and `hk access check` and `hk access list` name what comes from it, its guardrails included.
+- `hk projects create --org` and `hk projects update --org` / `--no-org` move a project in and out; a project moves between two organizations in two steps, as `transfer` moves a principal.
+
+The policy binds everyone acting in the organization or its projects: two-step verification (`off`, `admins` or `everyone`), how old a session or an identity token may be, whether outsiders may be added, and which built-in project roles its projects offer. Durations are written `30m`, `8h`, `7d` or `2w` and can only shorten the instance's own limits; `default` goes back to them. A session the policy refuses gets `mfa_required_by_organization`, `organization_session_expired` or `organization_token_expired` there and keeps working everywhere else, and the CLI says how to sign in again. Two-step verification is required by the instance or by an organization, never by a single project; `hk projects show` says which level requires it of you.
+
+Without a licence in force, organizations that exist keep working and can be dismantled, but writes that add to one answer `license_required`, and the CLI points at `hk instance license`.
 
 ## Getting secrets into a service
 
