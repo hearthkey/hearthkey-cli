@@ -88,9 +88,9 @@ func (f *listProjectsFlags) run(cmd *cobra.Command, g *globals) error {
 	}
 
 	def, hasDefault := g.localProject(nil)
-	headers := []string{"SLUG", "NAME", "YOUR ROLES", "ENVIRONMENTS", "CREATED"}
+	headers := []string{"SLUG", "NAME", "ORG", "YOUR ROLES", "ENVIRONMENTS", "CREATED"}
 	if all {
-		headers = []string{"SLUG", "NAME", "YOUR ROLES", "ENVIRONMENTS", "MEMBER", "DELETED", "CREATED"}
+		headers = []string{"SLUG", "NAME", "ORG", "YOUR ROLES", "ENVIRONMENTS", "MEMBER", "DELETED", "CREATED"}
 	}
 	rows := make([][]string, 0, len(list))
 	marked := false
@@ -104,7 +104,7 @@ func (f *listProjectsFlags) run(cmd *cobra.Command, g *globals) error {
 		if roles == "" {
 			roles = ui.Dim("(none)")
 		}
-		row := []string{slug, p.Name, roles, strings.Join(envSlugs(p.Environments), ", ")}
+		row := []string{slug, p.Name, orgCell(p.Organization), roles, strings.Join(envSlugs(p.Environments), ", ")}
 		if all {
 			member := "no"
 			if p.IsMember {

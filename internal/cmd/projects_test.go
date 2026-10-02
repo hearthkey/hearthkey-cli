@@ -43,6 +43,8 @@ type pstore struct {
 	// ownedMembers is how many of acme's own principals are members of a
 	// project it owns, which refuses a move out.
 	ownedMembers int
+	// orgRolesHeld is how many direct memberships hold acme's custom roles.
+	orgRolesHeld int
 }
 
 // fakeAcme is the one organization projectsServer knows.
@@ -253,6 +255,9 @@ func projectsServer(t *testing.T) (*httptest.Server, *pstore) {
 		}
 		if v, ok := body["organizationId"]; ok {
 			switch {
+			case v == nil && st.orgRolesHeld > 0:
+				fail(w, http.StatusConflict, "role_in_use", map[string]any{"count": st.orgRolesHeld})
+				return
 			case v == nil && st.ownedMembers > 0:
 				fail(w, http.StatusBadRequest, "principal_out_of_scope", map[string]any{"users": st.ownedMembers, "identities": 0, "groups": 0})
 				return
@@ -557,6 +562,11 @@ func TestProjectsOrganization(t *testing.T) {
 		t.Fatalf("create --org unknown: %v", err)
 	}
 
+	out, err = run(t, "", "projects", "list")
+	if err != nil || !columnsInOrder(out, "SLUG", "NAME", "ORG", "YOUR ROLES") || !columnsInOrder(out, "billing", "Billing", "acme") ||
+		!columnsInOrder(out, "homelab", "Homelab", "-", "admin") {
+		t.Fatalf("list names the organization: %v\n%s", err, out)
+	}
 	st.find("billing").mfaRequiredBy = "organization"
 	out, err = run(t, "", "projects", "show", "billing")
 	if err != nil || !columnsInOrder(out, "organization", "acme (Acme)") || !columnsInOrder(out, "two-step", "required of you by the organization acme") {
@@ -579,6 +589,12 @@ func TestProjectsOrganization(t *testing.T) {
 		t.Fatalf("move out refused: %v", err)
 	}
 	st.ownedMembers = 0
+	st.orgRolesHeld = 2
+	_, err = run(t, "", "projects", "update", "billing", "--no-org")
+	if err == nil || !strings.Contains(err.Error(), "custom roles of its organization (2 memberships)") || !strings.Contains(err.Error(), "hk members set-roles") {
+		t.Fatalf("move out with its roles held: %v", err)
+	}
+	st.orgRolesHeld = 0
 	out, err = run(t, "", "projects", "update", "billing", "--no-org")
 	if err != nil || !strings.Contains(out, "moved billing out to the instance") || st.find("billing").organization != nil {
 		t.Fatalf("move out: %v\n%s", err, out)

@@ -135,7 +135,11 @@ func envsServer(t *testing.T) (*httptest.Server, *estore) {
 			return
 		}
 		if body.Slug != nil && *body.Slug == "old-name" && !body.RewriteRules {
-			fail(w, http.StatusConflict, "environment_slug_in_use", map[string]any{"roles": 2, "privileges": 1})
+			fail(w, http.StatusConflict, "environment_slug_in_use", map[string]any{"roles": 2, "privileges": 1, "organizationRoles": 0, "organizationPrivileges": 0, "guardrails": 0})
+			return
+		}
+		if body.Slug != nil && *body.Slug == "org-named" {
+			fail(w, http.StatusConflict, "environment_slug_in_use", map[string]any{"roles": 0, "privileges": 0, "organizationRoles": 1, "organizationPrivileges": 0, "guardrails": 2})
 			return
 		}
 		if body.Name != nil {
@@ -260,8 +264,15 @@ func TestEnvsCommands(t *testing.T) {
 	// privilege already names, the way a real rename check would.
 	out, err = run(t, "", "envs", "update", "qa", "--slug", "old-name")
 	if err == nil || !strings.Contains(err.Error(), "environment_slug_in_use") ||
-		!strings.Contains(err.Error(), "2 role(s) and 1 privilege(s)") || !strings.Contains(err.Error(), "--rewrite-rules") {
+		!strings.Contains(err.Error(), "This project's 2 roles and 1 privilege still name the old slug") || !strings.Contains(err.Error(), "--rewrite-rules") ||
+		strings.Contains(err.Error(), "organization") {
 		t.Fatalf("slug in use: %v %q", err, out)
+	}
+	// What the project's organization names is never rewritten from it.
+	_, err = run(t, "", "envs", "update", "qa", "--slug", "org-named", "--rewrite-rules")
+	if err == nil || !strings.Contains(err.Error(), "Its organization names it too (1 custom role, 2 guardrails)") ||
+		strings.Contains(err.Error(), "This project's") {
+		t.Fatalf("slug named by the organization: %v", err)
 	}
 	out, err = run(t, "", "envs", "update", "qa", "--slug", "old-name", "--rewrite-rules")
 	if err != nil || !strings.Contains(out, "updated old-name") {

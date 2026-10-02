@@ -135,20 +135,37 @@ func oneOf(flag, value string, choices []string) error {
 }
 
 // moveHint explains the refusals of moving a project between the instance
-// and an organization: owned principals still members on the way out, and
-// a project that already belongs to another organization on the way in.
+// and an organization: straight across is two moves, and moving out is
+// refused while the organization's own principals are direct members or
+// direct memberships hold its custom roles, neither of which can stay.
 func moveHint(err error, org string) error {
 	var apiErr *api.Error
-	if !errors.As(err, &apiErr) || apiErr.Code != api.ErrPrincipalOutOfScope {
+	if !errors.As(err, &apiErr) {
 		return err
 	}
-	if org != "" {
+	switch {
+	case apiErr.Code == api.ErrRoleInUse && org == "":
+		held := ""
+		if n, ok := apiErr.Params["count"].(float64); ok && n > 0 {
+			held = " (" + pluralize(int(n), "membership") + ")"
+		}
+		return withHint(err, "Direct members here still hold custom roles of its organization"+held+", which do not leave with the project; give them other roles (`hk members set-roles`), then move it out")
+	case apiErr.Code != api.ErrPrincipalOutOfScope:
+		return err
+	case org != "":
 		return withHint(err, "A project moves between organizations in two steps: --no-org first, then --org "+ui.Clean(org))
 	}
 	var counts []string
-	for _, kind := range []string{"users", "identities", "groups"} {
-		if n, ok := apiErr.Params[kind].(float64); ok && n > 0 {
-			counts = append(counts, fmt.Sprintf("%d %s", int(n), kind))
+	for _, kind := range []struct{ key, one, many string }{
+		{"users", "user", "users"},
+		{"identities", "identity", "identities"},
+		{"groups", "group", "groups"},
+	} {
+		switch n, _ := apiErr.Params[kind.key].(float64); {
+		case n == 1:
+			counts = append(counts, "1 "+kind.one)
+		case n > 1:
+			counts = append(counts, fmt.Sprintf("%d %s", int(n), kind.many))
 		}
 	}
 	lead := "Principals the organization owns are still members"

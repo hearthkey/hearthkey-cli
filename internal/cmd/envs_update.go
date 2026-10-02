@@ -2,7 +2,7 @@ package cmd
 
 import (
 	"errors"
-	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -56,15 +56,47 @@ func newEnvsUpdateCmd(g *globals, c *contextFlags) *cobra.Command {
 	return cmd
 }
 
-// environmentSlugInUseHint adds the counts and the flag to use to the
+// environmentSlugInUseHint adds the counts and the way forward to the
 // server's refusal, so a rename that would silently break rules is not
-// retried blind.
+// retried blind. The project's own roles and privileges can be rewritten in
+// the same change; its organization's custom roles, privileges and
+// guardrails never are from a project, so while any of those names the
+// slug the rename waits for the organization to change them.
 func environmentSlugInUseHint(err error) error {
 	var apiErr *api.Error
 	if !errors.As(err, &apiErr) || apiErr.Code != "environment_slug_in_use" {
 		return err
 	}
-	roles, _ := apiErr.Params["roles"].(float64)
-	privileges, _ := apiErr.Params["privileges"].(float64)
-	return withHint(err, fmt.Sprintf("%d role(s) and %d privilege(s) still name the old slug; add --rewrite-rules to update them too", int(roles), int(privileges)))
+	count := func(key string) int {
+		n, _ := apiErr.Params[key].(float64)
+		return int(n)
+	}
+	own := []string{}
+	if n := count("roles"); n > 0 {
+		own = append(own, pluralize(n, "role"))
+	}
+	if n := count("privileges"); n > 0 {
+		own = append(own, pluralize(n, "privilege"))
+	}
+	org := []string{}
+	if n := count("organizationRoles"); n > 0 {
+		org = append(org, pluralize(n, "custom role"))
+	}
+	if n := count("organizationPrivileges"); n > 0 {
+		org = append(org, pluralize(n, "privilege"))
+	}
+	if n := count("guardrails"); n > 0 {
+		org = append(org, pluralize(n, "guardrail"))
+	}
+	var hints []string
+	if len(own) > 0 {
+		hints = append(hints, "This project's "+strings.Join(own, " and ")+" still name the old slug; --rewrite-rules updates them in the same change.")
+	}
+	if len(org) > 0 {
+		hints = append(hints, "Its organization names it too ("+strings.Join(org, ", ")+"), which a project never rewrites: change those through the organization (`hk roles --org`, `hk members privileges --org`, `hk orgs guardrails`) first")
+	}
+	if len(hints) == 0 {
+		hints = append(hints, "Rules still name the old slug; add --rewrite-rules to update them too")
+	}
+	return withHint(err, hints...)
 }
