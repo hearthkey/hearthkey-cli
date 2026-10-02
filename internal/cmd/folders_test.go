@@ -70,7 +70,7 @@ func (f *ffolder) row(s *fstore) map[string]any {
 
 // foldersServer is a small in-memory folders API, scoped to project
 // "homelab" alone, seeded with /jellyfin (2 secrets) and
-// /jellyfin/db (3 secrets), matching C10's sample tree.
+// /jellyfin/db (3 secrets).
 func foldersServer(t *testing.T) (*httptest.Server, *fstore) {
 	t.Helper()
 	st := &fstore{folders: []*ffolder{

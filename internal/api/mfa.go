@@ -9,7 +9,7 @@ import (
 // ErrMFARequired is the code this CLI fails a scripted login with when the
 // account needs a second step and none was given. The server does not send
 // it: a login that needs a second step answers 200 with the mfaRequired
-// shape (P2 §6), and it is the CLI that has nowhere to ask.
+// shape, and it is the CLI that has nowhere to ask.
 const ErrMFARequired = "mfa_required"
 
 // FinishLoginTOTP finishes a login that needs a second step with a code

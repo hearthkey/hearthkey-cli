@@ -91,7 +91,7 @@ type SetupRequest struct {
 	SetupToken string `json:"setupToken,omitempty"`
 }
 
-// LoginResult is what a login answers with (P2 §6): a session, or the
+// LoginResult is what a login answers with: a session, or the
 // second step the account has to take first, with the token that carries
 // the half-finished login into it.
 type LoginResult struct {

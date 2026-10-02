@@ -8,7 +8,7 @@ import (
 	"github.com/hearthkey/hearthkey-cli/internal/api"
 )
 
-// twoPasskeys are C06's sample rows: one bound to a device, one synced.
+// twoPasskeys are two sample rows: one bound to a device, one synced.
 func twoPasskeys() []map[string]any {
 	return []map[string]any{
 		{"id": "c2a9f01b-0000-0000-0000-000000000001", "name": "ThinkPad", "synced": false,

@@ -30,7 +30,7 @@ type accountState struct {
 	// until stepUp is satisfied through POST /auth/step-up.
 	stepUpNeeded, steppedUp bool
 
-	// Two-step verification, on the routes of P2 §6.
+	// Two-step verification, on the /account/mfa and passkey routes.
 	totpConfirmedAt        string
 	totpLastUsedAt         any
 	passkeyList            []map[string]any
@@ -51,13 +51,13 @@ type accountState struct {
 }
 
 // totpSecret and otpauthURI are what the fake server issues for an
-// authenticator app; the URI is the one P2 §6 gives as an example.
+// authenticator app; the URI is a fixed sample.
 const (
 	totpSecret = "JBSWY3DPEHPK3PXP6QTM2ZLA7RNCVX4E"                                                       //nolint:gosec // fixture
 	otpauthURI = "otpauth://totp/Hearthkey:erik%40example.com?secret=" + totpSecret + "&issuer=Hearthkey" //nolint:gosec // fixture
 )
 
-// sampleRecoveryCodes are C06's ten codes.
+// sampleRecoveryCodes are ten fixed sample codes.
 var sampleRecoveryCodes = []string{
 	"f7k2-m9qx-c4vd-8rtp", "h3wn-5zbe-q8yj-2kac",
 	"9dpv-x6mt-r2gf-7shl", "b4ce-n8ku-w5za-3jqy",
@@ -139,9 +139,9 @@ func stepUpChallenge() map[string]any {
 	}}
 }
 
-// accountServer is a small in-memory account API on the routes TB-05 and
-// TB-06 serve (P2 §4), plus the unchanged PUT /auth/password and the
-// step-up routes P2 §6 defines.
+// accountServer is a small in-memory account API on the account, photo,
+// email and session routes, plus PUT /auth/password, the two-step
+// verification routes and the step-up route.
 func accountServer(t *testing.T) (*httptest.Server, *accountState) {
 	t.Helper()
 	st := &accountState{

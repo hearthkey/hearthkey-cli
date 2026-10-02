@@ -31,7 +31,7 @@ func groupsServer(t *testing.T) *httptest.Server {
 		createdAt: "2026-09-01T00:00:00.000Z", updatedAt: "2026-09-01T00:00:00.000Z",
 		members: []*member{
 			{id: "m-1", kind: "user", refID: "u-1", refName: "Dana Okafor", refEmail: "dana@example.com", refStatus: "active", createdAt: "2026-09-01T00:00:00.000Z"},
-			// Sam has not accepted the invitation yet: no name, C13's NAME
+			// Sam has not accepted the invitation yet: no name, so the NAME
 			// fallback to "invited" is what a table shows instead.
 			{id: "m-2", kind: "user", refID: "u-2", refName: "", refEmail: "sam@example.com", refStatus: "invited", createdAt: "2026-09-05T00:00:00.000Z"},
 		},

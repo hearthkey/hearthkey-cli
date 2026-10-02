@@ -15,7 +15,7 @@ type MFASummary struct {
 // HasFactor reports whether at least one second factor is set up.
 func (m MFASummary) HasFactor() bool { return m.TOTP || m.Passkeys > 0 }
 
-// AdminUser is a user's whole record (P2 §3), as an instance admin sees it
+// AdminUser is a user's whole record, as an instance admin sees it
 // (GET /users, GET /users/{id}) and as the account's owner sees their own
 // (GET /account). It is distinct from User, the smaller shape a login or
 // setup returns.

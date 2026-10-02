@@ -146,12 +146,12 @@ var askYesNo = func(title string) (bool, error) {
 }
 
 // recoveryCodesFile is the name "save them to a file" writes, in the
-// working directory (C06).
+// working directory.
 const recoveryCodesFile = "hearthkey-recovery-codes.txt"
 
 // printRecoveryCodes prints codes the server will not show again: the codes
 // themselves on standard output, and the line saying so on standard error,
-// the way one-time links are printed (C01).
+// the way one-time links are printed.
 func printRecoveryCodes(cmd *cobra.Command, codes []string) {
 	out := cmd.OutOrStdout()
 	width := 0

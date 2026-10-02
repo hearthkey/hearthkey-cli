@@ -37,7 +37,7 @@ func envValue(env []string, name string) (string, bool) {
 	return "", false
 }
 
-// seedSecrets fills prod with the folders of the reference homelab: two
+// seedSecrets fills prod with the folders of a sample homelab: two
 // levels under /jellyfin, a shared folder and one nobody asks for.
 func seedSecrets(t *testing.T, st *store) {
 	t.Helper()
@@ -56,7 +56,7 @@ func TestRunInjectsSecretsAndExecs(t *testing.T) {
 	t.Setenv("TZ", "host-tz")
 	t.Setenv("HEARTHKEY_TOKEN", "tok-1")
 
-	// The reference invocation: a folder and everything under it, named by
+	// The typical invocation: a folder and everything under it, named by
 	// the key alone.
 	got := captureExec(t)
 	out, err := run(t, "", "run", "-e", "prod", "--path", "/jellyfin", "--path", "/shared", "-r", "--", "sh", "-c", "echo hi")

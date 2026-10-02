@@ -78,7 +78,7 @@ func requestEmailChange(cmd *cobra.Command, g *globals, client *api.Client, newE
 }
 
 // mailNotConfiguredHint adds why the change cannot be proved: with no SMTP
-// host, an administrator is the only way to change the address (D05).
+// host, an administrator is the only way to change the address.
 func mailNotConfiguredHint(err error) error {
 	var apiErr *api.Error
 	if !errors.As(err, &apiErr) || apiErr.Code != api.ErrMailNotConfigured {
@@ -88,7 +88,7 @@ func mailNotConfiguredHint(err error) error {
 }
 
 // changeEmail calls the server, stepping up once and retrying when asked:
-// an email change is one of the routes section 06 protects.
+// an email change is one of the routes that require a step-up.
 func changeEmail(cmd *cobra.Command, client *api.Client, newEmail, password string) (api.PendingEmail, error) {
 	pending, err := client.RequestEmailChange(cmd.Context(), newEmail, password)
 	if apiErr, ok := stepUpRequired(err); ok {

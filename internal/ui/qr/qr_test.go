@@ -9,8 +9,7 @@ import (
 	"github.com/muesli/termenv"
 )
 
-// goldenURI is the otpauth URI P2 gives as an example, with the secret from
-// C06's sample; goldenMatrix is what this encoder makes of it at level M.
+// goldenURI is a fixed sample otpauth URI; goldenMatrix is what this encoder makes of it at level M.
 // The matrix is a known answer twice over: it is module for module what
 // python-qrcode 8.2 encodes the same URI to in byte mode at level M, and
 // zxing-cpp reads it back as exactly goldenURI, at level M. A change that

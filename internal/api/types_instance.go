@@ -5,7 +5,7 @@ import (
 )
 
 // InstanceSettings is GET /instance/settings. ID is the instance's own id,
-// stable for the life of the server (D02): the only per-server identifier,
+// stable for the life of the server: the only per-server identifier,
 // shown by "hk instance show".
 type InstanceSettings struct {
 	ID                    string         `json:"id"`

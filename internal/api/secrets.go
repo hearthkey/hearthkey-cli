@@ -41,7 +41,7 @@ func (a Address) String() string {
 //
 // A key that is exactly "versions" is the one exception: left as its own
 // segment, the request would be indistinguishable from the history of the
-// secret one level up (the "/versions" rule, P2 §2), since both end in the
+// secret one level up (the server's "/versions" rule), since both end in the
 // literal suffix "/versions". So when there is a folder level to merge with,
 // the slash before the key is escaped instead of literal, joining the two
 // into one segment; at the root there is no such level and none of the

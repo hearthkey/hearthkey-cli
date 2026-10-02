@@ -24,7 +24,7 @@ type loginState struct {
 }
 
 // mfaLoginServer serves POST /auth/login and the two second-step routes a
-// scripted login can use (P2 §6).
+// scripted login can use.
 func mfaLoginServer(t *testing.T) (*httptest.Server, *loginState) {
 	t.Helper()
 	st := &loginState{remaining: 7}
@@ -190,7 +190,7 @@ func TestLoginWithRecoveryCodePrompt(t *testing.T) {
 }
 
 // Off a terminal, with no --totp, the CLI fails with mfa_required and the
-// two hints of C07 rather than hanging on a prompt it cannot show.
+// two hints (browser login, machine identities) rather than hanging on a prompt it cannot show.
 func TestLoginMFARequiredWithoutTerminal(t *testing.T) {
 	srv, st := mfaLoginServer(t)
 	isolate(t)

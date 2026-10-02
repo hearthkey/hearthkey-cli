@@ -87,8 +87,8 @@ func requireMFAPrompt(level api.MFAPolicy) string {
 }
 
 // describeUsersWithoutMFA prints, ahead of the confirmation, the count and
-// names C08 shows: the count scoped to level from the server, the names
-// from the active users the CLI already has to fetch for them.
+// names of the users it affects: the count scoped to level from the server,
+// the names from the active users the CLI already has to fetch for them.
 func describeUsersWithoutMFA(cmd *cobra.Command, client *api.Client, level api.MFAPolicy) error {
 	ctx := cmd.Context()
 	settings, err := client.InstanceSettingsFor(ctx, level)

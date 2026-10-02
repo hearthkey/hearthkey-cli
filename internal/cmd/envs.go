@@ -43,7 +43,7 @@ func newEnvsListCmd(g *globals, c *contextFlags) *cobra.Command {
 // envRow is one environment plus the secret total only the CLI computes:
 // the Environment shape does not carry it, so this walks each environment's
 // whole tree with the secret listing that already exists rather than asking
-// the contract to grow a field for a listing this small. There is no folder
+// the API to grow a field for a listing this small. There is no folder
 // total, since the folders are the project's and the same in every
 // environment ("hk folders" lists them).
 type envRow struct {

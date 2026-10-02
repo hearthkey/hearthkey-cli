@@ -2,7 +2,7 @@
 // with half-block characters. It covers exactly what this CLI needs: byte
 // mode, error-correction level M, versions 1 to 10, which is room for a
 // 213-byte otpauth:// URI and fits an 80-column terminal. The CLI is a
-// static binary with no dependency for this (P0 rule 8), so the encoder
+// static binary with no dependency for this, so the encoder
 // lives here rather than in a library.
 package qr
 
@@ -12,7 +12,7 @@ import (
 )
 
 // Level M is the only error-correction level here: it is what an
-// authenticator app's QR code uses, and the one the design asks for.
+// authenticator app's QR code uses.
 //
 // Tables are indexed by version, 1 to 10; index 0 is unused.
 var (

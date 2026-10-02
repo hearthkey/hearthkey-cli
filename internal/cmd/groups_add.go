@@ -77,7 +77,7 @@ func resolveSubjects(ctx context.Context, client *api.Client, users, identities 
 	return subjects, labels, nil
 }
 
-// resolveUserID resolves USER (an email or id, C01) to a user id.
+// resolveUserID resolves USER (an email or id) to a user id.
 func resolveUserID(ctx context.Context, client *api.Client, ref string) (string, error) {
 	if _, err := uuid.Parse(ref); err == nil {
 		return ref, nil

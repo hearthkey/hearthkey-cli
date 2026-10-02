@@ -69,7 +69,7 @@ has to use the browser flow.`,
 }
 
 // finishLogin takes a login the server has not finished through its second
-// step (P2 §6): the code from --totp, or one typed at the prompt, where a
+// step: the code from --totp, or one typed at the prompt, where a
 // recovery code is accepted too. A login that needed nothing is returned as
 // it came.
 func finishLogin(cmd *cobra.Command, client *api.Client, res api.LoginResult, totp string) (api.Session, error) {

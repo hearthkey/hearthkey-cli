@@ -47,7 +47,7 @@ configured, sends a notice to the address on file.`,
 }
 
 // changePassword calls the server, stepping up once and retrying when
-// asked: a password change is one of the routes section 06 protects.
+// asked: a password change is one of the routes that require a step-up.
 func changePassword(cmd *cobra.Command, client *api.Client, current, next string) error {
 	err := client.ChangePassword(cmd.Context(), current, next)
 	if apiErr, ok := stepUpRequired(err); ok {

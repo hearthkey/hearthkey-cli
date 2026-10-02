@@ -104,7 +104,7 @@ func (c *Client) Me(ctx context.Context) (Me, error) {
 }
 
 // ChangePassword replaces the caller's password, revoking every other
-// session; the route predates this design (D05) and is unchanged by it.
+// session.
 func (c *Client) ChangePassword(ctx context.Context, currentPassword, newPassword string) error {
 	return c.do(ctx, http.MethodPut, "/api/v1/auth/password", ChangePasswordRequest{
 		CurrentPassword: currentPassword, NewPassword: newPassword,

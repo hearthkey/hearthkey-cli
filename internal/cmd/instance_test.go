@@ -46,7 +46,7 @@ func instanceServer(t *testing.T) (srv *httptest.Server, calls *instanceCalls) {
 		{id: "00000000-0000-0000-0000-000000000e02", email: "sam@example.com", firstName: "Sam", lastName: "Whitfield", instanceRole: "member", status: "active"},
 		{id: "00000000-0000-0000-0000-000000000e03", email: "dana@example.com", firstName: "Dana", lastName: "Okafor", instanceRole: "member", status: "active"},
 		// Mia has not accepted her invitation yet, so the server has no name
-		// for her: C13's NAME and GRANTED BY columns fall back to "invited"
+		// for her: the NAME and GRANTED BY columns fall back to "invited"
 		// rather than leaving the cell blank.
 		{id: "00000000-0000-0000-0000-000000000e04", email: "mia@example.com", instanceRole: "member", status: "invited"},
 		{id: "00000000-0000-0000-0000-000000000e05", email: "lee@example.com", firstName: "Lee", lastName: "Marchetti", instanceRole: "member", status: "disabled"},
@@ -396,7 +396,7 @@ func TestInstanceCommands(t *testing.T) {
 	}
 }
 
-// TestInstancePrivilegesInvitedGrantee is C13's NAME column for a grant
+// TestInstancePrivilegesInvitedGrantee is the NAME column for a grant
 // held by a user who has not accepted their invitation: no name in the
 // UserRef, so the table says "invited" instead of a blank cell rather
 // than the email, which it has no column for.

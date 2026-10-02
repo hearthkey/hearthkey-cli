@@ -11,8 +11,8 @@ import (
 )
 
 // stepUpRequired reports whether err is the server asking the caller to
-// reconfirm who it is before it will continue (section 06 of the design:
-// password, email and the MFA and passkey commands it protects).
+// reconfirm who it is before it will continue (password, email and the MFA
+// and passkey commands are protected this way).
 func stepUpRequired(err error) (*api.Error, bool) {
 	var apiErr *api.Error
 	if errors.As(err, &apiErr) && apiErr.Code == api.ErrStepUpRequired {
@@ -68,7 +68,7 @@ func stepUpHasPassword(apiErr *api.Error) bool {
 }
 
 // stepUp satisfies a step_up_required challenge so the command that hit it
-// can retry once. It lasts ten minutes on the server (D06), so a run of
+// can retry once. It lasts ten minutes on the server, so a run of
 // commands close together asks at most once.
 func stepUp(ctx context.Context, client *api.Client, apiErr *api.Error) error {
 	req, err := stepUpPrompt(apiErr)
@@ -80,7 +80,7 @@ func stepUp(ctx context.Context, client *api.Client, apiErr *api.Error) error {
 
 // withStepUp runs a request that the server may refuse with
 // step_up_required, answers the challenge once and runs it again. Every
-// write to the account's second steps goes through it, since section 06
+// write to the account's second steps goes through it, since the server
 // protects them all.
 func withStepUp(cmd *cobra.Command, client *api.Client, call func() error) error {
 	err := call()

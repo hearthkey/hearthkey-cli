@@ -54,7 +54,7 @@ func TestAccessCheckExitCodes(t *testing.T) {
 	}
 
 	// A matched built-in "member" role is labelled "developer", the way
-	// "members list" shows it (C13), not the API's own "member" slug.
+	// "members list" shows it, not the API's own "member" slug.
 	out, err = run(t, "", "access", "check", "--identity", "jellyfin", "--action", "readValue", "prod:/jellyfin/DEV_ONLY")
 	if err != nil {
 		t.Fatalf("dev only: %v\n%s", err, out)
@@ -138,7 +138,7 @@ func TestAccessList(t *testing.T) {
 	}
 
 	// The built-in "member" role is labelled "developer" here the same way
-	// "members list" shows it (C13); the JSON slug stays "member" either way.
+	// "members list" shows it; the JSON slug stays "member" either way.
 	out, err = run(t, "", "access", "list", "--user", idDana)
 	if err != nil {
 		t.Fatalf("list dana: %v\n%s", err, out)

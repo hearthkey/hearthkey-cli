@@ -57,7 +57,7 @@ func signedInWith(methods []string) string {
 
 // sessionLabel is the label a CLI login was given, or the raw user agent
 // for a browser session; there is no user-agent parser in this CLI to turn
-// it into "Browser N on OS" the way C05's sample does.
+// it into "Browser N on OS".
 func sessionLabel(s api.AccountSession) string {
 	if s.Label != "" {
 		return s.Label
@@ -99,7 +99,7 @@ func listSessions(cmd *cobra.Command, g *globals) error {
 }
 
 // shortID is the id a person can type back at "sessions revoke": the first
-// segment of the UUID, the way C05 prints it.
+// segment of the UUID.
 func shortID(id string) string {
 	if i := strings.IndexByte(id, '-'); i > 0 {
 		return id[:i]

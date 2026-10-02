@@ -56,7 +56,7 @@ func TestScopePath(t *testing.T) {
 // A secret whose key is exactly "versions" must stay reachable: get, set,
 // rm and history each escape the slash before it so the request cannot be
 // mistaken for the history of the folder's last level, at the root (where
-// the plain form is already unambiguous) and inside a folder (P2 §2).
+// the plain form is already unambiguous) and inside a folder.
 func TestVersionsKeyEscapesTheSlash(t *testing.T) {
 	cases := []struct {
 		name        string

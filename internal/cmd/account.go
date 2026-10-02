@@ -50,7 +50,7 @@ func newAccountShowCmd(g *globals) *cobra.Command {
 				return ui.JSON(cmd.OutOrStdout(), acct)
 			}
 			// How many recovery codes are left is not on the account: it
-			// lives on GET /account/mfa (P2 §6), so the row costs a second
+			// lives on GET /account/mfa, so the row costs a second
 			// call, and only when there is a second step to have them for.
 			recoveryCodes := 0
 			if acct.User.MFA.TOTP || acct.User.MFA.Passkeys > 0 {
@@ -66,8 +66,8 @@ func newAccountShowCmd(g *globals) *cobra.Command {
 	}
 }
 
-// printAccount renders the account the way C05 shows it: name and email,
-// then the profile as key-value rows.
+// printAccount renders the account as name and email, then the profile as
+// key-value rows.
 func printAccount(w io.Writer, a api.Account, recoveryCodes int) {
 	_, _ = fmt.Fprintln(w, ui.Title.Render(ui.Clean(a.User.Name))+" "+ui.Muted.Render("<"+ui.Clean(a.User.Email)+">"))
 	pairs := [][2]string{
@@ -85,10 +85,9 @@ func printAccount(w io.Writer, a api.Account, recoveryCodes int) {
 	_, _ = fmt.Fprint(w, ui.KeyValues(pairs))
 }
 
-// accountLanguage shows the locale code the account has chosen. The
-// contract carries no locale names to look one up by (only "hk account
-// show lists them" in the design's prose), so this prints the code itself
-// rather than inventing a name table.
+// accountLanguage shows the locale code the account has chosen. The API
+// carries no locale names to look one up by, so this prints the code
+// itself rather than inventing a name table.
 func accountLanguage(locale *string) string {
 	if locale == nil || *locale == "" {
 		return ui.Dim("not set")
@@ -96,8 +95,8 @@ func accountLanguage(locale *string) string {
 	return *locale
 }
 
-// accountPhoto reports whether a photo is set. The contract has no
-// per-photo timestamp to show it was "updated" on, unlike C05's sample.
+// accountPhoto reports whether a photo is set. The API has no per-photo
+// timestamp to show when it was updated.
 func accountPhoto(photoURL *string) string {
 	if photoURL == nil || *photoURL == "" {
 		return ui.Dim("not set")
@@ -106,7 +105,7 @@ func accountPhoto(photoURL *string) string {
 }
 
 // accountMFA lists the second steps the account has, and how many recovery
-// codes are left to fall back on, which C05 shows in the same row.
+// codes are left to fall back on, in the same row.
 func accountMFA(m api.MFASummary, recoveryCodes int) string {
 	if !m.TOTP && m.Passkeys == 0 {
 		return "off"
@@ -182,8 +181,8 @@ func hoursUntil(t time.Time) string {
 	return fmt.Sprintf("%d hours", h)
 }
 
-// resolveLink turns a link the server returned into an absolute one: P2
-// notes such a link may be a bare path, resolved against the server the
+// resolveLink turns a link the server returned into an absolute one: such
+// a link may be a bare path, resolved against the server the
 // client is already talking to, never anything the server sent as a host.
 func resolveLink(serverURL, link string) string {
 	if link == "" {

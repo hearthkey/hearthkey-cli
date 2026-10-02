@@ -11,7 +11,7 @@ import (
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
-// maxPhotoSize mirrors the server's own limit (P2 §4), so an oversized file
+// maxPhotoSize mirrors the server's own limit, so an oversized file
 // is refused here before it ever reaches the network.
 const maxPhotoSize = 5 << 20 // 5 MiB
 

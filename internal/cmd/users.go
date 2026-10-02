@@ -129,7 +129,7 @@ func yesNo(b bool) string {
 }
 
 // normalizeRoleSlug maps the CLI's accepted alias for the built-in "member"
-// project role to its slug: the web UI calls it "Developer" (C13).
+// project role to its slug: the web UI calls it "Developer".
 func normalizeRoleSlug(role string) string {
 	if role == "developer" {
 		return "member"
@@ -191,7 +191,7 @@ func resolveGroupSlug(ctx context.Context, client *api.Client, slug string) (api
 }
 
 // resolveLink makes a link the server may have returned as a bare path
-// absolute, against the configured server (P2 §3): a client resolves such a
+// absolute, against the configured server: a client resolves such a
 // path against where it is already talking, never against anything else
 // the server sent.
 func (g *globals) resolveLink(link string) string {
@@ -203,7 +203,7 @@ func (g *globals) resolveLink(link string) string {
 
 // printOneTimeLink prints a link the server returns once: to standard
 // output, with the reminder that it will not be shown again on standard
-// error (C01). A link may come back as a bare path; it is resolved against
+// error. A link may come back as a bare path; it is resolved against
 // the configured server, never against anything else the server sent.
 func printOneTimeLink(cmd *cobra.Command, g *globals, lead, link, resendHint string) {
 	out := cmd.OutOrStdout()
@@ -218,7 +218,7 @@ func printOneTimeLink(cmd *cobra.Command, g *globals, lead, link, resendHint str
 // printLinkResult is printOneTimeLink for the three commands that hand back
 // an invite or password-reset link, wording the lead sentence by whether
 // mail actually went out ("mailSent" is never an error: the link is the
-// fallback either way, P2 §3).
+// fallback either way).
 func printLinkResult(cmd *cobra.Command, g *globals, kind, name, email, link string, expiresAt time.Time, mailSent bool, resendHint string) {
 	if name == "" {
 		name = email

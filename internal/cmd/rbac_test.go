@@ -28,7 +28,7 @@ const (
 	memJellyfin = "10000000-0000-0000-0000-000000000005"
 )
 
-// operatorRules is the custom role of the design's worked example.
+// operatorRules is a sample custom role: a Jellyfin operator.
 const operatorRules = `[
   {"subject": "secrets", "action": ["describeSecret", "readValue"],
    "conditions": {"environment": {"$in": ["dev", "staging"]}, "secretPath": {"$glob": "/jellyfin/**"}}},

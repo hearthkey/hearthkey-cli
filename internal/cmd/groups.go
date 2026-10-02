@@ -87,7 +87,7 @@ func instanceRoleCell(role *api.InstanceRole) string {
 	return string(*role)
 }
 
-// resolveGroup finds a group by slug or id: C01 documents GROUP as a slug,
+// resolveGroup finds a group by slug or id: GROUP is documented as a slug,
 // but an id always works too, as it does for PROJECT and IDENTITY.
 func resolveGroup(ctx context.Context, client *api.Client, ref string) (api.Group, error) {
 	list, err := client.ListGroups(ctx, "", api.Page{})

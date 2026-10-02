@@ -29,7 +29,7 @@ func TestRolesListAndShow(t *testing.T) {
 		t.Fatalf("custom role row:\n%s", out)
 	}
 
-	// show renders the document as the rule table of C12.
+	// show renders the document as a rule table.
 	out, err = run(t, "", "roles", "show", "jellyfin-operator")
 	if err != nil {
 		t.Fatalf("show: %v\n%s", err, out)
@@ -107,7 +107,7 @@ func TestRolesCreateAndUpdate(t *testing.T) {
 	}
 
 	// Without --name, the name defaults to the slug (the server refuses an
-	// empty one), as C12's own --from example relies on.
+	// empty one), which a bare --from relies on.
 	if _, err := run(t, doc, "roles", "create", "auditor-3", "--file", "-"); err != nil {
 		t.Fatalf("create without --name: %v", err)
 	}

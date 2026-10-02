@@ -37,7 +37,7 @@ func envelopeRows(t *testing.T, out, plural string) []byte {
 }
 
 // pagedServer serves every list route a list command reads, three rows
-// each, paged the way the contract says: at most limit rows and never more
+// each, paged the way the server pages: at most limit rows and never more
 // than two (so a --limit of three spans two server pages), a cursor that is
 // the index of the next row, totalCount, and the page's offset and
 // prevCursor (the cursor of the limit rows before it, null on the first

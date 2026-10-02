@@ -91,7 +91,7 @@ func hiddenRolesColumn(roles []string) string {
 }
 
 // roleDisplayName is a built-in role's name the way the web UI shows it;
-// "member" is "Developer" there (C13).
+// "member" is "Developer" there.
 var roleDisplayName = map[string]string{
 	"member":    "Developer",
 	"viewer":    "Viewer",

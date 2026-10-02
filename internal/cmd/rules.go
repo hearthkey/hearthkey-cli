@@ -15,7 +15,7 @@ const (
 	condName        = "secretName"
 )
 
-// conditionDimensions are the conditions each subject understands (D09).
+// conditionDimensions are the conditions each subject understands.
 // They decide whether an empty cell means "anything" or "not a question you
 // can ask of this subject". A folder is the project's, in no environment,
 // so a secret-folders rule takes a path alone.
