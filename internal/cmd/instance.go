@@ -23,6 +23,7 @@ func newInstanceCmd(g *globals) *cobra.Command {
 		newInstanceGrantCmd(g),
 		newInstancePrivilegesCmd(g),
 		newInstanceRevokeCmd(g),
+		newInstanceLicenseCmd(g),
 	)
 	return cmd
 }

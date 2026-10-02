@@ -498,3 +498,55 @@ func TestInstanceGrantPermissions(t *testing.T) {
 		t.Fatalf("grant without a permission: %v", err)
 	}
 }
+
+func TestInstanceLicense(t *testing.T) {
+	srv, calls := instanceServer(t)
+	isolate(t)
+	if err := config.Save(config.Config{Server: srv.URL, Token: "tok-1"}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := run(t, "", "instance", "license")
+	if err != nil || !columnsInOrder(out, "state", "community (no licence)") || !columnsInOrder(out, "last check-in", "never") {
+		t.Fatalf("show community: %v\n%s", err, out)
+	}
+
+	// set: "-" reads the key from standard input, so it never shows in
+	// the process list.
+	out, err = run(t, "hkl_0042\n", "instance", "license", "set", "-")
+	if err != nil || calls.licenseKey != "hkl_0042" {
+		t.Fatalf("set -: %v (%q)\n%s", err, calls.licenseKey, out)
+	}
+	for _, row := range [][]string{
+		{"installed the licence"},
+		{"state", "grace: renew before 2026-10-30"},
+		{"licence id", "lic-0042"},
+		{"organizations", "enabled"},
+		{"last check-in", "ok"},
+		{"reported", "2 organizations · 14 active people · 5 identities"},
+	} {
+		if !columnsInOrder(out, row...) {
+			t.Fatalf("set output %v:\n%s", row, out)
+		}
+	}
+	if strings.Contains(out, "hkl_0042") {
+		t.Fatalf("the key was printed:\n%s", out)
+	}
+
+	_, err = run(t, "", "instance", "license", "set", "hkl_elsewhere")
+	if err == nil || !strings.Contains(err.Error(), "license_bound_elsewhere") || !strings.Contains(err.Error(), "licence portal") {
+		t.Fatalf("bound elsewhere: %v", err)
+	}
+	if out, err := run(t, "", "instance", "license", "check-in", "-o", "json"); err != nil || !strings.Contains(out, `"state": "grace"`) {
+		t.Fatalf("check-in: %v\n%s", err, out)
+	}
+	if _, err := run(t, "", "instance", "license", "rm"); err == nil || !strings.Contains(err.Error(), "--yes") {
+		t.Fatalf("rm without confirmation: %v", err)
+	}
+	if out, err := run(t, "", "instance", "license", "rm", "--yes"); err != nil || !strings.Contains(out, "removed the licence key") {
+		t.Fatalf("rm: %v\n%s", err, out)
+	}
+	_, err = run(t, "", "instance", "license", "check-in")
+	if err == nil || !strings.Contains(err.Error(), "license_service_unreachable") || !strings.Contains(err.Error(), "HTTPS_PROXY") {
+		t.Fatalf("check-in unreachable: %v", err)
+	}
+}
