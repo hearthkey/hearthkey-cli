@@ -19,6 +19,11 @@ type orgsState struct {
 	requests   []request
 	// owned makes DELETE refuse with organization_not_empty.
 	owned bool
+	// door is the code every read of an organization answers with, as an
+	// organization whose policy refuses the session would; unlicensed
+	// refuses creating one.
+	door       string
+	unlicensed bool
 }
 
 func (s *orgsState) last(t *testing.T, method, suffix string) request {
@@ -117,6 +122,10 @@ func orgsServer(t *testing.T) (*httptest.Server, *orgsState) {
 		writeJSON(w, http.StatusOK, map[string]any{"organizations": rows, "license": st.banner, "nextCursor": nil, "totalCount": len(rows)})
 	})
 	handle("POST /api/v1/organizations", func(w http.ResponseWriter, _ *http.Request, rec request) {
+		if st.unlicensed {
+			fail(w, http.StatusForbidden, "license_required", map[string]any{"feature": "organizations"})
+			return
+		}
 		name, _ := rec.body["name"].(string)
 		row := orgRow(strings.ToLower(name), name)
 		st.orgs = append(st.orgs, row)
@@ -131,6 +140,10 @@ func orgsServer(t *testing.T) (*httptest.Server, *orgsState) {
 		writeJSON(w, http.StatusCreated, map[string]any{"organization": row, "invite": invite})
 	})
 	handle("GET /api/v1/organizations/{org}", func(w http.ResponseWriter, r *http.Request, _ request) {
+		if st.door != "" {
+			fail(w, http.StatusForbidden, st.door, map[string]any{"organizationId": idAcme, "organizationSlug": "acme", "organizationName": "Acme"})
+			return
+		}
 		writeJSON(w, http.StatusOK, find(r.PathValue("org")))
 	})
 	handle("PATCH /api/v1/organizations/{org}", func(w http.ResponseWriter, r *http.Request, rec request) {
@@ -449,6 +462,29 @@ func TestParseDuration(t *testing.T) {
 	for _, bad := range []string{"", "0s", "-5m", "1d12h", "soon"} {
 		if _, err := parseDuration("--x", bad); err == nil {
 			t.Fatalf("%q was accepted", bad)
+		}
+	}
+}
+
+// The refusals any command can meet say what to do next.
+func TestOrgsRefusalsNextStep(t *testing.T) {
+	srv, st := orgsServer(t)
+	loggedIn(t, srv)
+
+	st.unlicensed = true
+	_, err := run(t, "", "orgs", "create", "Globex")
+	if err == nil || !strings.Contains(err.Error(), "license_required") || !strings.Contains(err.Error(), "hk instance license set") {
+		t.Fatalf("license_required: %v", err)
+	}
+	for code, want := range map[string]string{
+		"mfa_required_by_organization": "Acme requires two-step verification of you",
+		"organization_session_expired": "Sign in again (`hk login`) to act there; your session still works outside Acme.",
+		"organization_token_expired":   "Log the identity in again",
+	} {
+		st.door = code
+		_, err := run(t, "", "orgs", "show", "acme")
+		if err == nil || !strings.Contains(err.Error(), code) || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%s: %v", code, err)
 		}
 	}
 }

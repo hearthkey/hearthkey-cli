@@ -138,7 +138,9 @@ Installed as both "hearthkey" and the short alias "hk".`,
 }
 
 // explainErrors wraps every command so a token the server no longer accepts
-// is reported as an expired session rather than a raw 401.
+// is reported as an expired session rather than a raw 401, and a refusal
+// that has a next step everywhere (a licence, an organization's door) says
+// what it is.
 func explainErrors(cmd *cobra.Command, g *globals) {
 	if runE := cmd.RunE; runE != nil {
 		cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -154,6 +156,44 @@ func (g *globals) explain(err error) error {
 	var apiErr *api.Error
 	if errors.As(err, &apiErr) && apiErr.Status == http.StatusUnauthorized && apiErr.Code == "unauthorized" && g.tokenSource != tokenNone {
 		return &sessionRejectedError{source: g.tokenSource, server: g.serverURL(), cause: err}
+	}
+	return nextStep(err)
+}
+
+// nextStep adds what to do to the refusals any command can meet: a write
+// that needs the enterprise licence, and an organization's door, which
+// refuses a session or token its policy does not accept. A command's own
+// hint, when it has one, is kept as it is.
+func nextStep(err error) error {
+	var apiErr *api.Error
+	if !errors.As(err, &apiErr) || errorHints(err) != nil {
+		return err
+	}
+	org, _ := apiErr.Params["organizationName"].(string)
+	if org == "" {
+		org, _ = apiErr.Params["organizationSlug"].(string)
+	}
+	if org == "" {
+		org = "the organization"
+	}
+	org = ui.Clean(org)
+	switch apiErr.Code {
+	case api.ErrLicenseRequired:
+		return withHint(err,
+			"Organizations need an enterprise licence; an instance admin installs one with `hk instance license set`, and `hk instance license show` says where it stands.",
+			"Without one, everything that exists keeps working and can be removed or moved out, but nothing new is added.")
+	case api.ErrMFARequiredByOrganization:
+		return withHint(err,
+			org+" requires two-step verification of you, and this session signed in without it.",
+			"Set up an authenticator with `hk account mfa totp enable` if you have none, then sign in again with it (`hk login`). Your session still works outside "+org+".")
+	case api.ErrOrganizationSessionExpired:
+		return withHint(err,
+			org+" limits how old a session may be when acting in it, and this one is older.",
+			"Sign in again (`hk login`) to act there; your session still works outside "+org+".")
+	case api.ErrOrganizationTokenExpired:
+		return withHint(err,
+			org+" limits how old an identity token may be when acting in it, and this one is older.",
+			"Log the identity in again: run the command again with HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET, or restart the service that holds the token.")
 	}
 	return err
 }
