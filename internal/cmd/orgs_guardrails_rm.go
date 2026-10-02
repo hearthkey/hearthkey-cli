@@ -23,7 +23,7 @@ func newOrgsGuardrailsRmCmd(g *globals) *cobra.Command {
 				return err
 			}
 			if err := client.DeleteGuardrail(cmd.Context(), org, slug); err != nil {
-				return err
+				return guardrailHint(err, org, slug)
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), map[string]any{"organization": org, "guardrail": slug, "deleted": true})

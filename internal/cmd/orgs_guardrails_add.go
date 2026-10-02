@@ -2,13 +2,11 @@ package cmd
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/hearthkey/hearthkey-cli/internal/api"
-	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
 func newOrgsGuardrailsAddCmd(g *globals) *cobra.Command {
@@ -30,18 +28,9 @@ prints ("-" reads standard input), in which every rule is a forbid
 			if rulesFile == "" {
 				return errors.New("give the rules with --rules FILE, or - for standard input")
 			}
-			doc, err := readDocument(cmd, rulesFile)
+			doc, err := readGuardrailRules(cmd, rulesFile)
 			if err != nil {
 				return err
-			}
-			rules, err := api.DecodeRules(doc)
-			if err != nil {
-				return err
-			}
-			for i, r := range rules {
-				if !r.Inverted {
-					return fmt.Errorf("rule %d (%s) allows something: a guardrail only forbids, so give every rule \"inverted\": true", i+1, ui.Clean(rulePermission(r)))
-				}
 			}
 			req := api.GuardrailRequest{Slug: args[1], AppliesTo: api.GuardrailAppliesTo(appliesTo), Permissions: doc}
 			if cmd.Flags().Changed("name") {
@@ -56,21 +45,9 @@ prints ("-" reads standard input), in which every rule is a forbid
 			}
 			gr, err := client.CreateGuardrail(cmd.Context(), args[0], req)
 			if err != nil {
-				return err
+				return guardrailHint(err, args[0], args[1])
 			}
-			out := cmd.OutOrStdout()
-			if g.json() {
-				return ui.JSON(out, gr)
-			}
-			ui.Successf(out, "added the guardrail %s to %s, for %s in its projects:", gr.Slug, args[0], appliesToText(gr.AppliesTo))
-			added, err := gr.Rules()
-			if err != nil {
-				return err
-			}
-			for _, r := range added {
-				_, _ = fmt.Fprintln(out, "  "+ui.Clean(ruleLine(r)))
-			}
-			return nil
+			return printGuardrail(cmd, g, gr, "added the guardrail %s to %s, for %s in its projects:", gr.Slug, args[0], appliesToText(gr.AppliesTo))
 		},
 	}
 	cmd.Flags().StringVar(&appliesTo, "applies-to", "", "who it binds: "+strings.Join(api.GuardrailAppliesTos, ", "))

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -24,6 +25,11 @@ type orgsState struct {
 	// refuses creating one.
 	door       string
 	unlicensed bool
+	// leave is the code :leave answers with, when set.
+	leave string
+	// lockOut refuses turning requireMfa on, as for a session without a
+	// second step.
+	lockOut bool
 }
 
 func (s *orgsState) last(t *testing.T, method, suffix string) request {
@@ -172,6 +178,10 @@ func orgsServer(t *testing.T) (*httptest.Server, *orgsState) {
 			fail(w, http.StatusNotFound, "organization_not_found", nil)
 			return
 		}
+		if action == "leave" && st.leave != "" {
+			fail(w, http.StatusConflict, st.leave, nil)
+			return
+		}
 		if action == "restore" {
 			if slug, ok := rec.body["slug"].(string); ok {
 				o["slug"] = slug
@@ -191,6 +201,10 @@ func orgsServer(t *testing.T) (*httptest.Server, *orgsState) {
 		writeJSON(w, http.StatusOK, st.policy)
 	})
 	handle("PATCH /api/v1/organizations/{org}/policy", func(w http.ResponseWriter, _ *http.Request, rec request) {
+		if st.lockOut && rec.body["requireMfa"] != nil {
+			fail(w, http.StatusForbidden, "mfa_required_by_organization", map[string]any{"organizationId": idAcme, "organizationSlug": "acme", "organizationName": "Acme"})
+			return
+		}
 		if v, ok := rec.body["sessionMaxLifetime"].(float64); ok && v > 2592000 {
 			fail(w, http.StatusBadRequest, "policy_exceeds_instance", map[string]any{"setting": "sessionMaxLifetime", "max": 2592000})
 			return
@@ -204,12 +218,43 @@ func orgsServer(t *testing.T) (*httptest.Server, *orgsState) {
 		writeJSON(w, http.StatusOK, map[string]any{"guardrails": st.guardrails, "nextCursor": nil})
 	})
 	handle("POST /api/v1/organizations/{org}/guardrails", func(w http.ResponseWriter, _ *http.Request, rec request) {
+		if rec.body["slug"] == "taken" {
+			fail(w, http.StatusConflict, "guardrail_slug_taken", nil)
+			return
+		}
 		row := map[string]any{"id": "g-new", "slug": rec.body["slug"], "name": rec.body["slug"], "appliesTo": rec.body["appliesTo"],
 			"permissions": rec.body["permissions"], "createdAt": "2026-10-01T12:00:00.000Z", "updatedAt": "2026-10-01T12:00:00.000Z"}
 		st.guardrails = append(st.guardrails, row)
 		writeJSON(w, http.StatusCreated, row)
 	})
-	handle("DELETE /api/v1/organizations/{org}/guardrails/{slug}", func(w http.ResponseWriter, _ *http.Request, _ request) {
+	findGuardrail := func(slug string) map[string]any {
+		for _, gr := range st.guardrails {
+			if gr["slug"] == slug {
+				return gr
+			}
+		}
+		return nil
+	}
+	handle("PATCH /api/v1/organizations/{org}/guardrails/{slug}", func(w http.ResponseWriter, r *http.Request, rec request) {
+		gr := findGuardrail(r.PathValue("slug"))
+		switch {
+		case gr == nil:
+			fail(w, http.StatusNotFound, "guardrail_not_found", nil)
+			return
+		case rec.body["slug"] == "taken":
+			fail(w, http.StatusConflict, "guardrail_slug_taken", nil)
+			return
+		}
+		for k, v := range rec.body {
+			gr[k] = v
+		}
+		writeJSON(w, http.StatusOK, gr)
+	})
+	handle("DELETE /api/v1/organizations/{org}/guardrails/{slug}", func(w http.ResponseWriter, r *http.Request, _ request) {
+		if findGuardrail(r.PathValue("slug")) == nil {
+			fail(w, http.StatusNotFound, "guardrail_not_found", nil)
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 	handle("GET /api/v1/directory/users", func(w http.ResponseWriter, _ *http.Request, rec request) {
@@ -486,5 +531,93 @@ func TestOrgsRefusalsNextStep(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), code) || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: %v", code, err)
 		}
+	}
+}
+
+func TestOrgsGuardrailsUpdateAndRefusals(t *testing.T) {
+	srv, st := orgsServer(t)
+	loggedIn(t, srv)
+
+	rules := `[{"subject": "secrets", "action": ["readValue", "edit"], "inverted": true, "conditions": {"environment": "prod"}}]`
+	out, err := run(t, rules, "orgs", "guardrails", "update", "acme", "prod-human-only", "--applies-to", "all", "--rules", "-", "--name", "Prod")
+	if err != nil || !strings.Contains(out, "updated the guardrail prod-human-only of acme, for everyone in its projects") ||
+		!strings.Contains(out, "readValue edit") {
+		t.Fatalf("update: %v\n%s", err, out)
+	}
+	sent := st.last(t, "PATCH", "/guardrails/prod-human-only")
+	if sent.body["appliesTo"] != "all" || sent.body["name"] != "Prod" || sent.body["permissions"] == nil {
+		t.Fatalf("update sent %v", sent.body)
+	}
+	if _, ok := sent.body["slug"]; ok {
+		t.Fatalf("update sent a slug it was not given: %v", sent.body)
+	}
+	if _, err := run(t, "", "orgs", "guardrails", "update", "acme", "prod-human-only", "--slug", "prod-only"); err != nil ||
+		bodyString(t, st.last(t, "PATCH", "/guardrails/prod-human-only"), "slug") != `"prod-only"` {
+		t.Fatalf("rename: %v", err)
+	}
+
+	before := len(st.requests)
+	for args, want := range map[string]string{
+		"orgs guardrails update acme prod-only":                          "nothing to change",
+		"orgs guardrails update acme prod-only --applies-to robots":      "choose one of users, identities, all",
+		"orgs guardrails update acme prod-only --rules " + allowRules(t): "a guardrail only forbids",
+	} {
+		if _, err := run(t, "", strings.Fields(args)...); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%s: %v", args, err)
+		}
+	}
+	if len(st.requests) != before {
+		t.Fatal("a refused update reached the server")
+	}
+
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"orgs", "guardrails", "update", "acme", "nope", "--name", "x"}, "`hk orgs guardrails list acme` lists them"},
+		{[]string{"orgs", "guardrails", "rm", "acme", "nope", "-y"}, "`hk orgs guardrails list acme` lists them"},
+		{[]string{"orgs", "guardrails", "update", "acme", "prod-only", "--slug", "taken"}, "already called taken; choose another --slug"},
+		{[]string{"orgs", "guardrails", "add", "acme", "taken", "--applies-to", "all", "--rules", "-"}, "`hk orgs guardrails update acme taken`"},
+	} {
+		if _, err := run(t, rules, c.args...); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Fatalf("%v: %v", c.args, err)
+		}
+	}
+}
+
+// allowRules writes a rule list that allows something and returns its path.
+func allowRules(t *testing.T) string {
+	t.Helper()
+	path := t.TempDir() + "/allow.json"
+	if err := os.WriteFile(path, []byte(`[{"subject": "secrets", "action": ["readValue"]}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestOrgsPolicyAndLeaveRefusals(t *testing.T) {
+	srv, st := orgsServer(t)
+	loggedIn(t, srv)
+
+	before := len(st.requests)
+	if _, err := run(t, "", "orgs", "policy", "set", "acme", "--identity-token-ttl", "1m"); err == nil || !strings.Contains(err.Error(), "at least 5m") {
+		t.Fatalf("below the floor: %v", err)
+	}
+	if len(st.requests) != before {
+		t.Fatal("a refused policy reached the server")
+	}
+	st.lockOut = true
+	_, err := run(t, "", "orgs", "policy", "set", "acme", "--require-mfa", "everyone")
+	if err == nil || !strings.Contains(err.Error(), "would lock you out of acme") || !strings.Contains(err.Error(), "then run this again") {
+		t.Fatalf("lock-out: %v", err)
+	}
+
+	st.leave = "last_admin"
+	if _, err := run(t, "", "orgs", "leave", "acme", "-y"); err == nil || !strings.Contains(err.Error(), "hk members add --org acme --user USER --role admin") {
+		t.Fatalf("last admin: %v", err)
+	}
+	st.leave = "membership_not_found"
+	if _, err := run(t, "", "orgs", "leave", "acme", "-y"); err == nil || !strings.Contains(err.Error(), "no membership of your own there") {
+		t.Fatalf("no membership: %v", err)
 	}
 }

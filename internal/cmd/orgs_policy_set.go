@@ -58,6 +58,9 @@ Turning --require-mfa on is refused from a session it would lock out.`,
 				if err != nil {
 					return err
 				}
+				if seconds != nil && *seconds < minPolicySeconds {
+					return fmt.Errorf("%s %q: an organization's limits are at least %s", d.flag, d.raw, formatSeconds(minPolicySeconds))
+				}
 				// A pointer to nil is "default", sent as JSON null.
 				*d.field = &seconds
 			}
@@ -95,7 +98,7 @@ Turning --require-mfa on is refused from a session it would lock out.`,
 			}
 			p, err := client.UpdatePolicy(cmd.Context(), args[0], req)
 			if err != nil {
-				return policyHint(err)
+				return policyHint(err, args[0], req.RequireMFA != nil)
 			}
 			if !g.json() {
 				ui.Successf(cmd.OutOrStdout(), "updated the policy of %s", args[0])
@@ -145,11 +148,24 @@ func hiddenRoleChanges(hide, unhide []string) (h, u []string, err error) {
 	return h, u, nil
 }
 
+// minPolicySeconds is the shortest session or token limit an organization
+// may set; the server refuses anything shorter.
+const minPolicySeconds = 300
+
 // policyHint words the policy's refusals: a duration past the instance's
-// limit says what the limit is.
-func policyHint(err error) error {
+// limit says what the limit is, and turning on the two-step requirement
+// from a session it would refuse says how to get a session it accepts.
+func policyHint(err error, org string, settingMFA bool) error {
 	var apiErr *api.Error
-	if !errors.As(err, &apiErr) || apiErr.Code != api.ErrPolicyExceedsInst {
+	if !errors.As(err, &apiErr) {
+		return err
+	}
+	switch {
+	case apiErr.Code == api.ErrMFARequiredByOrganization && settingMFA:
+		return withHint(err,
+			"Turning that on from this session would lock you out of "+ui.Clean(org)+": it signed in without a second step.",
+			"Set one up with `hk account mfa totp enable` if you have none, sign in again with it (`hk login`), then run this again")
+	case apiErr.Code != api.ErrPolicyExceedsInst:
 		return err
 	}
 	limit, ok := apiErr.Params["max"].(float64)

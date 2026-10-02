@@ -22,7 +22,7 @@ principals first. An instance admin can restore it, or purge it for good.`,
 				return err
 			}
 			if err := client.DeleteOrganization(cmd.Context(), args[0], confirmSlug); err != nil {
-				return orgHint(err)
+				return orgHint(err, args[0])
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), map[string]any{"organization": args[0], "deleted": true})

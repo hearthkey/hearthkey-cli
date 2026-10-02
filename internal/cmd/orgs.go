@@ -170,7 +170,7 @@ func bannerLine(b *api.LicenseBanner) string {
 }
 
 // orgHint adds the way forward to the organization routes' refusals.
-func orgHint(err error) error {
+func orgHint(err error, org string) error {
 	var apiErr *api.Error
 	if !errors.As(err, &apiErr) {
 		return err
@@ -190,6 +190,10 @@ func orgHint(err error) error {
 		return withHint(err, lead+": move projects out (hk projects update --no-org) and transfer or remove its principals first")
 	case api.ErrPrincipalOutOfScope:
 		return withHint(err, "A user the organization owns cannot leave it; an instance admin moves them out with `hk users transfer USER --no-org`")
+	case "membership_not_found":
+		return withHint(err, "You hold no membership of your own there (a group's does not count); `hk orgs list` shows where you do")
+	case "last_admin":
+		return withHint(err, "Somebody else must hold its admin role first: `hk members add --org "+ui.Clean(org)+" --user USER --role admin`")
 	}
 	return err
 }

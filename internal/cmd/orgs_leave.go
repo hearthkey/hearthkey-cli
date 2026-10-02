@@ -25,7 +25,7 @@ last admin cannot either.`,
 				return err
 			}
 			if err := client.LeaveOrganization(cmd.Context(), ref); err != nil {
-				return orgHint(err)
+				return orgHint(err, ref)
 			}
 			if g.json() {
 				return ui.JSON(cmd.OutOrStdout(), map[string]any{"organization": ref, "left": true})

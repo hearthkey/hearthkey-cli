@@ -13,6 +13,10 @@ const (
 	ErrLicenseRequired      = "license_required"
 	ErrPolicyExceedsInst    = "policy_exceeds_instance"
 	ErrGuardrailAllows      = "guardrail_allows"
+	ErrGuardrailNotFound    = "guardrail_not_found"
+	ErrGuardrailSlugTaken   = "guardrail_slug_taken"
+	// A transfer to where the principal already is.
+	ErrNothingToChange = "nothing_to_change"
 	// The organization's door: each is fixed by signing in again.
 	ErrMFARequiredByOrganization  = "mfa_required_by_organization"
 	ErrOrganizationSessionExpired = "organization_session_expired"
@@ -179,6 +183,14 @@ func (c *Client) ListGuardrails(ctx context.Context, org, search string, p Page)
 func (c *Client) CreateGuardrail(ctx context.Context, org string, req GuardrailRequest) (Guardrail, error) {
 	var g Guardrail
 	err := c.do(ctx, http.MethodPost, orgRoute(org, "/guardrails"), req, &g)
+	return g, err
+}
+
+// UpdateGuardrail changes one guardrail, named by its slug; what req leaves
+// empty is kept.
+func (c *Client) UpdateGuardrail(ctx context.Context, org, slug string, req GuardrailRequest) (Guardrail, error) {
+	var g Guardrail
+	err := c.do(ctx, http.MethodPatch, orgRoute(org, "/guardrails/"+url.PathEscape(slug)), req, &g)
 	return g, err
 }
 

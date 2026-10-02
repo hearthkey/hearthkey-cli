@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -22,7 +23,7 @@ running the organization itself, so its admins can always undo one.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(newOrgsGuardrailsListCmd(g), newOrgsGuardrailsAddCmd(g), newOrgsGuardrailsRmCmd(g))
+	cmd.AddCommand(newOrgsGuardrailsListCmd(g), newOrgsGuardrailsAddCmd(g), newOrgsGuardrailsUpdateCmd(g), newOrgsGuardrailsRmCmd(g))
 	return cmd
 }
 
@@ -88,4 +89,61 @@ func appliesToText(a api.GuardrailAppliesTo) string {
 		return "every identity"
 	}
 	return "everyone"
+}
+
+// guardrailHint words a guardrail's refusals: one that is not there, a slug
+// already taken, and a rule the server found allowing something.
+func guardrailHint(err error, org, slug string) error {
+	var apiErr *api.Error
+	if !errors.As(err, &apiErr) {
+		return err
+	}
+	org, slug = ui.Clean(org), ui.Clean(slug)
+	switch apiErr.Code {
+	case api.ErrGuardrailNotFound:
+		return withHint(err, "`hk orgs guardrails list "+org+"` lists them")
+	case api.ErrGuardrailSlugTaken:
+		return withHint(err, "Choose another slug, or change the one there with `hk orgs guardrails update "+org+" "+slug+"`")
+	case api.ErrGuardrailAllows:
+		if i, ok := apiErr.Params["index"].(float64); ok {
+			return withHint(err, fmt.Sprintf("Rule %d allows something; a guardrail only forbids, so give every rule \"inverted\": true", int(i)+1))
+		}
+	}
+	return err
+}
+
+// readGuardrailRules reads --rules as a permissions document and refuses,
+// before anything is sent, a rule that is not a forbid.
+func readGuardrailRules(cmd *cobra.Command, file string) ([]byte, error) {
+	doc, err := readDocument(cmd, file)
+	if err != nil {
+		return nil, err
+	}
+	rules, err := api.DecodeRules(doc)
+	if err != nil {
+		return nil, err
+	}
+	for i, r := range rules {
+		if !r.Inverted {
+			return nil, fmt.Errorf("rule %d (%s) allows something: a guardrail only forbids, so give every rule \"inverted\": true", i+1, ui.Clean(rulePermission(r)))
+		}
+	}
+	return doc, nil
+}
+
+// printGuardrail reports a guardrail added or changed, rule by rule.
+func printGuardrail(cmd *cobra.Command, g *globals, gr api.Guardrail, format string, args ...any) error {
+	out := cmd.OutOrStdout()
+	if g.json() {
+		return ui.JSON(out, gr)
+	}
+	ui.Successf(out, format, args...)
+	rules, err := gr.Rules()
+	if err != nil {
+		return err
+	}
+	for _, r := range rules {
+		_, _ = fmt.Fprintln(out, "  "+ui.Clean(ruleLine(r)))
+	}
+	return nil
 }
