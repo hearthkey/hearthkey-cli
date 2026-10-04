@@ -331,4 +331,4 @@ The server resolves in this order: `--server`, `HEARTHKEY_SERVER`, a `.hearthkey
 
 `make build` produces `bin/hearthkey` and an `hk` symlink. `make install` installs both into `$GOPATH/bin`. Releases use `.goreleaser.yaml` (`make snapshot` for a local dry run).
 
-The server lives in [hearthkey/hearthkey-backend](https://src.rnda.dev/hearthkey/hearthkey-backend).
+The server and web UI live in [hearthkey/hearthkey](https://src.rnda.dev/hearthkey/hearthkey).
