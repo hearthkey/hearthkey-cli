@@ -225,7 +225,7 @@ Two lines on top of the upstream image, restating its entrypoint and command aft
 ```dockerfile
 # jellyfin/Dockerfile
 FROM jellyfin/jellyfin
-COPY --from=src.rnda.dev/hearthkey/hearthkey-cli:latest /hk /usr/local/bin/hk
+COPY --from=ghcr.io/hearthkey/hearthkey-cli:latest /hk /usr/local/bin/hk
 ENTRYPOINT ["hk", "run", "--path", "/jellyfin", "--path", "/shared", "-r", "--", "/jellyfin/jellyfin"]
 ```
 
@@ -250,7 +250,7 @@ For images you will not rebuild, or tools that want a config file. In the stack,
 ```yaml
 services:
   jellyfin-secrets:
-    image: src.rnda.dev/hearthkey/hearthkey-cli:latest
+    image: ghcr.io/hearthkey/hearthkey-cli:latest
     environment:
       HEARTHKEY_SERVER: https://hearthkey.lan
       HEARTHKEY_PROJECT: homelab
@@ -314,7 +314,7 @@ The values are fixed into the container's configuration at creation, so they sho
 | Picks up a rotated value on | Container restart | The next export | `up --force-recreate` |
 | Needs on the host | Nothing | The CLI, or the CLI image | The CLI |
 
-The CLI image is a static `/hk` on `scratch` with CA certificates and nothing else (`make image`, or the Dockerfile). CI pushes it to `src.rnda.dev/hearthkey/hearthkey-cli` on every push to `main` as `dev` and `sha-<commit>`; release tags publish the version, `major.minor` and `latest`.
+The CLI image is a static `/hk` on `scratch` with CA certificates and nothing else (`make image`, or the Dockerfile). CI pushes it to `ghcr.io/hearthkey/hearthkey-cli` on every push to `main` as `dev` and `sha-<commit>`; release tags publish the version, `major.minor` and `latest`.
 
 ## Configuration
 

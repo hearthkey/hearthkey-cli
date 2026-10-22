@@ -31,8 +31,3 @@ checksum:
 changelog:
   use: git
   sort: asc
-
-# Releases go to the Gitea instance; the repo owner and name come from the checkout's origin URL.
-gitea_urls:
-  api: https://src.rnda.dev/api/v1
-  download: https://src.rnda.dev

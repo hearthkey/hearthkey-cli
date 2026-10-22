@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # The CLI as an image: a single static binary at /hk, nothing else. Copy it
-# into a service image (COPY --from=src.rnda.dev/hearthkey/hearthkey-cli /hk /usr/local/bin/hk)
+# into a service image (COPY --from=ghcr.io/hearthkey/hearthkey-cli /hk /usr/local/bin/hk)
 # or run it as an init container that exports secrets to a tmpfs volume.
 # Cross-compiles on the build platform so multi-arch images need no emulation.
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build

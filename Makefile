@@ -44,7 +44,7 @@ fmt: ## gofmt
 tidy: ## go mod tidy
 	go mod tidy
 
-IMAGE ?= src.rnda.dev/hearthkey/hearthkey-cli
+IMAGE ?= ghcr.io/hearthkey/hearthkey-cli
 
 .PHONY: image
 image: ## Build the CLI image (a static /hk on scratch)
