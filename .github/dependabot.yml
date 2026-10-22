@@ -1,0 +1,29 @@
+# Weekly updates, minor and patch releases grouped into one pull request per ecosystem.
+# A release has to be a week old before it is proposed. Workflow actions are pinned by
+# commit, and the version comment beside each pin is what gets bumped with it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        update-types: [minor, patch]
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      go:
+        update-types: [minor, patch]
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
