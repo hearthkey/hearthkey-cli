@@ -106,13 +106,12 @@ hk groups remove ops --identity jellyfin --yes     # takes members out; the grou
 hk groups update ops --role none              # clears the instance role, keeping the group and its members
 hk groups rm ops --yes                        # lists the projects that will lose it, then deletes it
 
-hk instance show                              # instance id, mail, passkeys, require-mfa, hidden-roles, who may create projects
+hk instance show                              # instance id, mail, passkeys, require-mfa, hidden-roles, organizations on or off, who may create projects
 hk instance set require-mfa everyone --yes
 hk instance grant --user dana@example.com --permission project:create --for 7d   # also identity:create, organization:create
 hk instance privileges                        # --limit, --cursor
-hk instance license set - < hearthkey.license # the enterprise licence; show, check-in and rm too
 
-hk orgs create Acme --admin ops@acme.example  # an organization, its first admin invited by email (needs the enterprise licence)
+hk orgs create Acme --admin ops@acme.example  # an organization, its first admin invited by email (needs organizations on)
 hk orgs                                       # your organizations (--all: every one, for instance admins)
 hk orgs show acme                             # your roles there, and what it owns
 hk orgs policy set acme --require-mfa everyone --session-max 7d --external-members=false
@@ -199,7 +198,7 @@ Access in a project is roles plus privileges. A role is a named list of rules â€
 
 ## Organizations
 
-An organization (an enterprise feature: `hk instance license`) owns projects, users, machine identities and groups, and its admins run them without being instance admins. `hk orgs` creates, shows, renames and deletes organizations, lists their projects, and sets their policy and guardrails; the rest of the CLI reaches into one with `--org ORG`:
+An organization (optional: the server turns organizations on with `HEARTHKEY_ORGANIZATIONS=true`, and `hk instance show` says whether it has) owns projects, users, machine identities and groups, and its admins run them without being instance admins. `hk orgs` creates, shows, renames and deletes organizations, lists their projects, and sets their policy and guardrails; the rest of the CLI reaches into one with `--org ORG`:
 
 - `hk users`, `hk identities` and `hk groups` act on its own people, identities and groups instead of the instance's. A user an organization owns acts on that organization without saying so; there is no saved organization otherwise. `hk users list --org acme` marks its external members, users from outside who hold a membership in it or one of its projects (`--external` lists only them, `--external=false` only its own); their accounts stay the instance's, so the organization removes their memberships rather than changing them. Its groups can seat instance-level people and identities too, named by email and name like its own. `hk groups show` lists each project a group reaches with `VIA` `direct` or `org acme`, the latter for the project roles its organization membership gives it in every project, so a project reached both ways is listed twice.
 - `hk members`, `hk roles` and `hk access` act on the organization itself instead of a project (`--org` and `--project` exclude each other). An organization membership holds an organization role, `admin`, `member` or `no-access`, and with `--project-role` project roles that apply in every project it owns. `hk members grant --org acme â€¦ --permission project:create` (or `identity:create`) grants one of its own permissions; `--read`, `--write` and `--file` grant rules in all its projects. `hk members list --org acme --external` lists only the memberships of principals from outside it. Its custom roles are listed in each of its projects as `org acme` and are changed only with `--org`.
@@ -208,7 +207,7 @@ An organization (an enterprise feature: `hk instance license`) owns projects, us
 
 The policy binds everyone acting in the organization or its projects: two-step verification (`off`, `admins` or `everyone`), how old a session or an identity token may be, whether outsiders may be added, and which built-in project roles its projects offer. Durations are written `30m`, `8h`, `7d` or `2w` and can only shorten the instance's own limits; `default` goes back to them. A session the policy refuses gets `mfa_required_by_organization`, `organization_session_expired` or `organization_token_expired` there and keeps working everywhere else, and the CLI says how to sign in again. Two-step verification is required by the instance or by an organization, never by a single project; `hk projects show` says which level requires it of you.
 
-Without a licence in force, organizations that exist keep working and can be dismantled, but writes that add to one answer `license_required`, and the CLI points at `hk instance license`.
+While organizations are off, those that exist keep working and can be dismantled, but writes that add to one answer `organizations_disabled`, and the CLI names the server setting. `hk orgs` notes the same under its listing.
 
 ## Getting secrets into a service
 

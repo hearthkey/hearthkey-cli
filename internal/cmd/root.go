@@ -139,7 +139,8 @@ Installed as both "hearthkey" and the short alias "hk".`,
 
 // explainErrors wraps every command so a token the server no longer accepts
 // is reported as an expired session rather than a raw 401, and a refusal
-// that has a next step everywhere (a licence, an organization's door) says
+// that has a next step everywhere (organizations off, an organization's
+// door) says
 // what it is.
 func explainErrors(cmd *cobra.Command, g *globals) {
 	if runE := cmd.RunE; runE != nil {
@@ -161,7 +162,8 @@ func (g *globals) explain(err error) error {
 }
 
 // nextStep adds what to do to the refusals any command can meet: a write
-// that needs the enterprise licence, and an organization's door, which
+// that grows an organization while organizations are off, and an
+// organization's door, which
 // refuses a session or token its policy does not accept. A command's own
 // hint, when it has one, is kept as it is.
 func nextStep(err error) error {
@@ -178,10 +180,10 @@ func nextStep(err error) error {
 	}
 	org = ui.Clean(org)
 	switch apiErr.Code {
-	case api.ErrLicenseRequired:
+	case api.ErrOrgsDisabled:
 		return withHint(err,
-			"Organizations need an enterprise licence; an instance admin installs one with `hk instance license set`, and `hk instance license show` says where it stands.",
-			"Without one, everything that exists keeps working and can be removed or moved out, but nothing new is added.")
+			"Organizations are turned off on this instance; whoever runs the server turns them on by setting HEARTHKEY_ORGANIZATIONS=true.",
+			"While they are off, everything that exists keeps working and can be removed or moved out, but nothing new is added.")
 	case api.ErrMFARequiredByOrganization:
 		return withHint(err,
 			org+" requires two-step verification of you, and this session signed in without it.",

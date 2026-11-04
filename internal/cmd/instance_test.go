@@ -34,7 +34,6 @@ type instanceCalls struct {
 	grant         map[string]any
 	revoked       []string
 	usersQueries  []string
-	licenseKey    string
 }
 
 // instanceServer is an in-memory instance-admin API: status, settings,
@@ -234,56 +233,6 @@ func instanceServer(t *testing.T) (srv *httptest.Server, calls *instanceCalls) {
 		}
 		fail(w, http.StatusNotFound, "instance_privilege_not_found")
 	}))
-	licenseKey := ""
-	license := func() map[string]any {
-		out := map[string]any{
-			"state": "community", "licensed": false, "features": map[string]bool{"organizations": false},
-			"keyFromEnvironment": false, "licenseId": nil,
-			"subscriptionEndsAt": nil, "leaseIssuedAt": nil, "leaseValidUntil": nil, "revokedAt": nil, "graceEndsAt": nil, "lastCheckIn": nil,
-		}
-		if licenseKey != "" {
-			out["state"], out["licensed"], out["licenseId"] = "grace", true, "lic-0042"
-			out["features"] = map[string]bool{"organizations": true}
-			out["subscriptionEndsAt"] = "2026-09-30T12:00:00.000Z"
-			out["leaseValidUntil"] = "2026-10-08T12:00:00.000Z"
-			out["graceEndsAt"] = "2026-10-30T12:00:00.000Z"
-			out["lastCheckIn"] = map[string]any{"at": "2026-10-01T09:00:00.000Z", "outcome": "ok",
-				"counts": map[string]int{"organizations": 2, "activePeople": 14, "identities": 5}}
-		}
-		return out
-	}
-	mux.HandleFunc("GET /api/v1/instance/license", authed(func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, license())
-	}))
-	mux.HandleFunc("PUT /api/v1/instance/license", authed(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]string
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		switch body["key"] {
-		case "hkl_elsewhere":
-			fail(w, http.StatusConflict, "license_bound_elsewhere")
-			return
-		case "hkl_env":
-			fail(w, http.StatusConflict, "license_read_only")
-			return
-		case "":
-			fail(w, http.StatusBadRequest, "license_invalid")
-			return
-		}
-		c.licenseKey = body["key"]
-		licenseKey = body["key"]
-		writeJSON(w, http.StatusOK, license())
-	}))
-	mux.HandleFunc("POST /api/v1/instance/license:check-in", authed(func(w http.ResponseWriter, _ *http.Request) {
-		if licenseKey == "hkl_offline" {
-			fail(w, http.StatusBadGateway, "license_service_unreachable")
-			return
-		}
-		writeJSON(w, http.StatusOK, license())
-	}))
-	mux.HandleFunc("DELETE /api/v1/instance/license", authed(func(w http.ResponseWriter, _ *http.Request) {
-		licenseKey = ""
-		w.WriteHeader(http.StatusNoContent)
-	}))
 	srv = httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv, c
@@ -303,7 +252,7 @@ func TestInstanceCommands(t *testing.T) {
 	}
 	for _, want := range []string{"instance id", "5d0e7c1a", "public url", "https://hearthkey.lan", "mail", "not configured",
 		"passkeys", "available", "require-mfa", "off", "hidden-roles", "none", "may create projects", "admins",
-		"4 active", "1 invited", "1 disabled"} {
+		"organizations", "off (HEARTHKEY_ORGANIZATIONS on the server)", "4 active", "1 invited", "1 disabled"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("show output lacks %q:\n%s", want, out)
 		}
@@ -499,68 +448,5 @@ func TestInstanceGrantPermissions(t *testing.T) {
 	}
 	if _, err := run(t, "", "instance", "grant", "--group", "platform"); err == nil || !strings.Contains(err.Error(), "--permission") {
 		t.Fatalf("grant without a permission: %v", err)
-	}
-}
-
-func TestInstanceLicense(t *testing.T) {
-	srv, calls := instanceServer(t)
-	isolate(t)
-	if err := config.Save(config.Config{Server: srv.URL, Token: "tok-1"}); err != nil {
-		t.Fatal(err)
-	}
-	out, err := run(t, "", "instance", "license")
-	if err != nil || !columnsInOrder(out, "state", "community (no licence)") || !columnsInOrder(out, "last check-in", "never") {
-		t.Fatalf("show community: %v\n%s", err, out)
-	}
-
-	// set: "-" reads the key from standard input, so it never shows in
-	// the process list.
-	out, err = run(t, "hkl_0042\n", "instance", "license", "set", "-")
-	if err != nil || calls.licenseKey != "hkl_0042" {
-		t.Fatalf("set -: %v (%q)\n%s", err, calls.licenseKey, out)
-	}
-	for _, row := range [][]string{
-		{"installed the licence"},
-		{"state", "grace: renew before 2026-10-30"},
-		{"licence id", "lic-0042"},
-		{"organizations", "enabled"},
-		{"last check-in", "ok"},
-		{"reported", "2 organizations · 14 active people · 5 identities"},
-	} {
-		if !columnsInOrder(out, row...) {
-			t.Fatalf("set output %v:\n%s", row, out)
-		}
-	}
-	if strings.Contains(out, "hkl_0042") {
-		t.Fatalf("the key was printed:\n%s", out)
-	}
-
-	_, err = run(t, "", "instance", "license", "set", "hkl_elsewhere")
-	if err == nil || !strings.Contains(err.Error(), "license_bound_elsewhere") || !strings.Contains(err.Error(), "licence portal") {
-		t.Fatalf("bound elsewhere: %v", err)
-	}
-	if out, err := run(t, "", "instance", "license", "check-in", "-o", "json"); err != nil || !strings.Contains(out, `"state": "grace"`) {
-		t.Fatalf("check-in: %v\n%s", err, out)
-	}
-	if _, err := run(t, "", "instance", "license", "rm"); err == nil || !strings.Contains(err.Error(), "--yes") {
-		t.Fatalf("rm without confirmation: %v", err)
-	}
-	if out, err := run(t, "", "instance", "license", "rm", "--yes"); err != nil || !strings.Contains(out, "removed the licence key") {
-		t.Fatalf("rm: %v\n%s", err, out)
-	}
-	// With no key, a check-in contacts nothing and answers community.
-	if out, err := run(t, "", "instance", "license", "check-in"); err != nil || !columnsInOrder(out, "state", "community") {
-		t.Fatalf("check-in without a key: %v\n%s", err, out)
-	}
-	_, err = run(t, "", "instance", "license", "set", "hkl_env")
-	if err == nil || !strings.Contains(err.Error(), "license_read_only") || !strings.Contains(err.Error(), "HEARTHKEY_LICENSE_KEY") {
-		t.Fatalf("read only: %v", err)
-	}
-	if _, err := run(t, "", "instance", "license", "set", "hkl_offline"); err != nil {
-		t.Fatal(err)
-	}
-	_, err = run(t, "", "instance", "license", "check-in")
-	if err == nil || !strings.Contains(err.Error(), "license_service_unreachable") || !strings.Contains(err.Error(), "HTTPS_PROXY") {
-		t.Fatalf("check-in unreachable: %v", err)
 	}
 }

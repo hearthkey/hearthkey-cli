@@ -20,7 +20,7 @@ func newOrgsCreateCmd(g *globals) *cobra.Command {
 		Short: "Create an organization with its first admin",
 		Long: `Needs the instance permission to create organizations (instance admins
 hold it; "hk instance grant --permission organization:create" gives it)
-and an enterprise licence.
+and organizations turned on in the server (HEARTHKEY_ORGANIZATIONS=true).
 
 --admin names the first admin: me (the default), the email of an existing
 instance-level user, who becomes an external member with the admin role,

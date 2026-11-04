@@ -16,15 +16,14 @@ type orgsState struct {
 	orgs       []map[string]any
 	policy     map[string]any
 	guardrails []map[string]any
-	banner     map[string]any
 	requests   []request
 	// owned makes DELETE refuse with organization_not_empty.
 	owned bool
 	// door is the code every read of an organization answers with, as an
-	// organization whose policy refuses the session would; unlicensed
-	// refuses creating one.
-	door       string
-	unlicensed bool
+	// organization whose policy refuses the session would; off is
+	// organizations turned off in the server, which refuses creating one.
+	door string
+	off  bool
 	// leave is the code :leave answers with, when set.
 	leave string
 	// lockOut refuses turning requireMfa on, as for a session without a
@@ -70,7 +69,6 @@ func orgsServer(t *testing.T) (*httptest.Server, *orgsState) {
 			"permissions": json.RawMessage(`[{"subject": "secrets", "inverted": true, "action": ["readValue"], "conditions": {"environment": "prod"}}]`),
 			"createdBy":   nil, "createdAt": "2026-10-01T12:00:00.000Z", "updatedAt": "2026-10-01T12:00:00.000Z",
 		}},
-		banner: map[string]any{"state": "licensed", "lapsesAt": nil},
 	}
 	writeJSON := func(w http.ResponseWriter, status int, v any) {
 		w.Header().Set("Content-Type", "application/json")
@@ -125,11 +123,14 @@ func orgsServer(t *testing.T) (*httptest.Server, *orgsState) {
 				rows = append(rows, row)
 			}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"organizations": rows, "license": st.banner, "nextCursor": nil, "totalCount": len(rows)})
+		writeJSON(w, http.StatusOK, map[string]any{"organizations": rows, "nextCursor": nil, "totalCount": len(rows)})
+	})
+	handle("GET /api/v1/status", func(w http.ResponseWriter, _ *http.Request, _ request) {
+		writeJSON(w, http.StatusOK, map[string]any{"name": "hearthkey", "features": map[string]bool{"organizations": !st.off}})
 	})
 	handle("POST /api/v1/organizations", func(w http.ResponseWriter, _ *http.Request, rec request) {
-		if st.unlicensed {
-			fail(w, http.StatusForbidden, "license_required", map[string]any{"feature": "organizations"})
+		if st.off {
+			fail(w, http.StatusForbidden, "organizations_disabled", nil)
 			return
 		}
 		name, _ := rec.body["name"].(string)
@@ -286,20 +287,21 @@ func TestOrgsLifecycle(t *testing.T) {
 	if err != nil || !columnsInOrder(out, "acme", "Acme", "admin; projects: developer", "3", "12", "4", "2") {
 		t.Fatalf("list: %v\n%s", err, out)
 	}
-	if strings.Contains(out, "licence") {
-		t.Fatalf("a licence in force needs no note:\n%s", out)
+	if strings.Contains(out, "turned off") {
+		t.Fatalf("organizations turned on need no note:\n%s", out)
 	}
-	st.banner = map[string]any{"state": "grace", "lapsesAt": "2026-10-30T12:00:00.000Z"}
+	st.off = true
 	out, err = run(t, "", "orgs", "list", "--all")
 	if err != nil || !columnsInOrder(out, "ADMINS", "DELETED") || !columnsInOrder(out, "acme", "ops@acme.example") ||
-		!strings.Contains(out, "lapses on 2026-10-30") {
+		!strings.Contains(out, "organizations are turned off") || !strings.Contains(out, "HEARTHKEY_ORGANIZATIONS=true") {
 		t.Fatalf("list --all: %v\n%s", err, out)
 	}
 	if st.last(t, "GET", "/organizations").query.Get("all") != "true" {
 		t.Fatal("--all was not sent")
 	}
+	st.off = false
 	out, err = run(t, "", "orgs", "-o", "json")
-	if err != nil || !strings.Contains(out, `"license"`) || !strings.Contains(out, `"organizations"`) {
+	if err != nil || !strings.Contains(out, `"organizations"`) {
 		t.Fatalf("list json: %v\n%s", err, out)
 	}
 
@@ -516,11 +518,12 @@ func TestOrgsRefusalsNextStep(t *testing.T) {
 	srv, st := orgsServer(t)
 	loggedIn(t, srv)
 
-	st.unlicensed = true
+	st.off = true
 	_, err := run(t, "", "orgs", "create", "Globex")
-	if err == nil || !strings.Contains(err.Error(), "license_required") || !strings.Contains(err.Error(), "hk instance license set") {
-		t.Fatalf("license_required: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "organizations_disabled") || !strings.Contains(err.Error(), "HEARTHKEY_ORGANIZATIONS=true") {
+		t.Fatalf("organizations_disabled: %v", err)
 	}
+	st.off = false
 	for code, want := range map[string]string{
 		"mfa_required_by_organization": "Acme requires two-step verification of you",
 		"organization_session_expired": "Sign in again (`hk login`) to act there; your session still works outside Acme.",

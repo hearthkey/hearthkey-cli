@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -25,9 +26,10 @@ verification, session and token lifetimes, external members, hidden
 roles) and its guardrails bind everyone acting in it, and an organization
 membership can carry project roles that apply in every project it owns.
 
-Organizations need an enterprise licence ("hk instance license"). Without
-one, those that exist keep working and can be dismantled, but none can be
-created or grow.
+Organizations are off unless the server runs with
+HEARTHKEY_ORGANIZATIONS=true ("hk instance show" says which). While they
+are off, those that exist keep working and can be dismantled, but none can
+be created or grow.
 
 ORG is a slug or an id everywhere below. Elsewhere, "hk users", "hk
 identities", "hk groups", "hk members", "hk roles" and "hk access" take
@@ -87,15 +89,17 @@ func (f *listOrgsFlags) run(cmd *cobra.Command, g *globals) error {
 	if err != nil {
 		return err
 	}
-	res, banner, err := client.ListOrganizations(cmd.Context(), api.OrganizationFilter{All: f.all, Search: f.search.search}, page)
+	res, err := client.ListOrganizations(cmd.Context(), api.OrganizationFilter{All: f.all, Search: f.search.search}, page)
 	if err != nil {
 		return err
 	}
 	list, end := res.Items, endOf("organizations", res)
 	if g.json() {
-		env := end.envelope(list)
-		env["license"] = banner
-		return ui.JSON(cmd.OutOrStdout(), env)
+		return ui.JSON(cmd.OutOrStdout(), end.envelope(list))
+	}
+	st, err := client.Status(cmd.Context())
+	if err != nil {
+		return err
 	}
 	headers := []string{"SLUG", "NAME", "YOUR ROLES", "PROJECTS", "USERS", "IDENTITIES", "GROUPS"}
 	if f.all {
@@ -112,8 +116,8 @@ func (f *listOrgsFlags) run(cmd *cobra.Command, g *globals) error {
 	}
 	out := cmd.OutOrStdout()
 	_, _ = fmt.Fprintln(out, ui.Table(headers, rows))
-	if line := bannerLine(banner); line != "" {
-		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), line)
+	if !st.Features.Organizations {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), ui.Fail.Render("Note:")+" organizations are turned off on this instance: any that exist keep working and can be removed, but none can be created or grow until the server runs with HEARTHKEY_ORGANIZATIONS=true.")
 	}
 	end.hint(cmd, nil)
 	return nil
@@ -148,25 +152,12 @@ func orgAdmins(o api.Organization) string {
 	return strings.Join(names, ", ")
 }
 
-// bannerLine is the licence warning an organizations listing carries,
-// or "" while a licence is in force.
-func bannerLine(b *api.LicenseBanner) string {
-	if b == nil {
-		return ""
+// dateOrDash is a date column, or a dimmed dash when there is none.
+func dateOrDash(t *time.Time) string {
+	if t == nil {
+		return ui.Dim("-")
 	}
-	switch b.State {
-	case api.LicenseGrace:
-		when := "soon"
-		if b.LapsesAt != nil {
-			when = "on " + b.LapsesAt.Local().Format("2006-01-02")
-		}
-		return ui.Fail.Render("Note:") + " the enterprise licence is overdue and lapses " + when + "; organizations then keep working but stop growing."
-	case api.LicenseLapsed:
-		return ui.Fail.Render("Note:") + " the enterprise licence has lapsed: organizations keep working but cannot grow until an instance admin renews it."
-	case api.LicenseCommunity:
-		return ui.Fail.Render("Note:") + " no enterprise licence is installed; organizations need one (hk instance license set)."
-	}
-	return ""
+	return t.Local().Format("2006-01-02")
 }
 
 // orgHint adds the way forward to the organization routes' refusals.

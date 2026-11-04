@@ -46,14 +46,6 @@ func (o Organization) Ref() OrganizationRef {
 	return OrganizationRef{ID: o.ID, Slug: o.Slug, Name: o.Name}
 }
 
-// LicenseBanner is the licence state an organizations listing carries, so
-// a caller who cannot read the instance's licence still learns when it
-// lapses. LapsesAt is set in grace.
-type LicenseBanner struct {
-	State    LicenseState `json:"state"`
-	LapsesAt *time.Time   `json:"lapsesAt"`
-}
-
 // OrganizationFilter narrows GET /organizations. All is an instance
 // admin's view of every organization, deleted ones included, with their
 // admins; Search matches a name or slug.

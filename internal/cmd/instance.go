@@ -23,7 +23,6 @@ func newInstanceCmd(g *globals) *cobra.Command {
 		newInstanceGrantCmd(g),
 		newInstancePrivilegesCmd(g),
 		newInstanceRevokeCmd(g),
-		newInstanceLicenseCmd(g),
 	)
 	return cmd
 }
@@ -112,13 +111,12 @@ func grantPermissions(p api.InstancePrivilege) []string {
 	return out
 }
 
-// licenseColumn says where the licence stands, from the status every
-// caller can read.
-func licenseColumn(st api.Status) string {
-	if st.Licensed {
-		return "in force (hk instance license show)"
+// organizationsColumn says whether the operator turned organizations on.
+func organizationsColumn(st api.Status) string {
+	if st.Features.Organizations {
+		return "on"
 	}
-	return ui.Dim("none in force (hk instance license show)")
+	return ui.Dim("off (HEARTHKEY_ORGANIZATIONS on the server)")
 }
 
 func mailColumn(st api.Status) string {

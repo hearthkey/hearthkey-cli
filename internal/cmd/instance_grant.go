@@ -18,8 +18,8 @@ func newInstanceGrantCmd(g *globals) *cobra.Command {
 		Short: "Give one user or group an instance permission without making them admin",
 		Long: `The instance permissions are project:create (create instance-level
 projects), identity:create (create instance-level machine identities) and
-organization:create (create organizations, which needs an enterprise
-licence to use). Admins always hold all three and nobody else does until
+organization:create (create organizations, which needs organizations
+turned on in the server). Admins always hold all three and nobody else does until
 granted; a user or group an organization owns gets these from the
 organization instead ("hk members grant --org"). --permission is
 repeatable, one grant each. --for takes the same durations as "hk members"

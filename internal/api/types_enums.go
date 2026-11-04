@@ -63,19 +63,6 @@ const (
 // OrgRoles are the organization roles in the server's order.
 var OrgRoles = []string{string(OrgRoleAdmin), string(OrgRoleMember), string(OrgRoleNoAccess)}
 
-// LicenseState is where the instance's licence stands: none held
-// (community), in force (licensed, or grace once a renewal is overdue), or
-// run out (lapsed), when organizations keep working but stop growing.
-type LicenseState string
-
-// The licence states.
-const (
-	LicenseCommunity LicenseState = "community"
-	LicenseLicensed  LicenseState = "licensed"
-	LicenseGrace     LicenseState = "grace"
-	LicenseLapsed    LicenseState = "lapsed"
-)
-
 // GuardrailAppliesTo is which principals an organization guardrail binds.
 type GuardrailAppliesTo string
 

@@ -32,14 +32,6 @@ func (c *Client) UpdateInstanceSettings(ctx context.Context, req UpdateInstanceS
 	return s, err
 }
 
-// Error codes the licence commands know a next step for.
-const (
-	ErrLicenseInvalid            = "license_invalid"
-	ErrLicenseBoundElsewhere     = "license_bound_elsewhere"
-	ErrLicenseReadOnly           = "license_read_only"
-	ErrLicenseServiceUnreachable = "license_service_unreachable"
-)
-
 // GrantablePermissions are the instance permissions a grant can carry, as
 // subject:action, in the order the server documents them.
 var GrantablePermissions = []string{"project:create", "identity:create", "organization:create"}
@@ -48,32 +40,6 @@ var GrantablePermissions = []string{"project:create", "identity:create", "organi
 func PermissionRule(permission string) Rule {
 	subject, action, _ := strings.Cut(permission, ":")
 	return Rule{Subject: subject, Action: []string{action}}
-}
-
-// GetLicense reads the instance's licence.
-func (c *Client) GetLicense(ctx context.Context) (License, error) {
-	var l License
-	err := c.do(ctx, http.MethodGet, "/api/v1/instance/license", nil, &l)
-	return l, err
-}
-
-// SetLicense installs a licence key; the server checks it in at once.
-func (c *Client) SetLicense(ctx context.Context, key string) (License, error) {
-	var l License
-	err := c.do(ctx, http.MethodPut, "/api/v1/instance/license", SetLicenseRequest{Key: key}, &l)
-	return l, err
-}
-
-// CheckInLicense asks the server to reach the licence service now.
-func (c *Client) CheckInLicense(ctx context.Context) (License, error) {
-	var l License
-	err := c.do(ctx, http.MethodPost, "/api/v1/instance/license:check-in", nil, &l)
-	return l, err
-}
-
-// DeleteLicense removes the stored licence key.
-func (c *Client) DeleteLicense(ctx context.Context) error {
-	return c.do(ctx, http.MethodDelete, "/api/v1/instance/license", nil, nil)
 }
 
 // ListInstancePrivileges lists the part of every grant, optionally narrowed

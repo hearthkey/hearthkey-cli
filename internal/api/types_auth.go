@@ -30,9 +30,16 @@ type Status struct {
 	// Mail is how outbound mail leaves: "smtp", or "log" when there is no
 	// relay and a message only reaches the server log.
 	Mail string `json:"mail"`
-	// Licensed is whether a licence is held and in force.
-	Licensed bool            `json:"licensed"`
-	Features LicenseFeatures `json:"features"`
+	// Features is what the operator turned on.
+	Features Features `json:"features"`
+}
+
+// Features is every optional feature the server answers by name.
+type Features struct {
+	// Organizations is HEARTHKEY_ORGANIZATIONS on the server. Off, the
+	// organizations that exist keep working and can be removed, but none
+	// can be created or grow.
+	Organizations bool `json:"organizations"`
 }
 
 // User is a user account as the server returns it. DisplayName is derived

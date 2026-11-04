@@ -10,7 +10,7 @@ import (
 const (
 	ErrOrganizationNotFound = "organization_not_found"
 	ErrOrganizationNotEmpty = "organization_not_empty"
-	ErrLicenseRequired      = "license_required"
+	ErrOrgsDisabled         = "organizations_disabled"
 	ErrPolicyExceedsInst    = "policy_exceeds_instance"
 	ErrGuardrailAllows      = "guardrail_allows"
 	ErrGuardrailNotFound    = "guardrail_not_found"
@@ -53,11 +53,9 @@ func (c *Client) principalRoute(suffix string) string {
 }
 
 // ListOrganizations returns the part of the caller's organizations (with
-// All, every one on the instance) that p selects, and the licence state the
-// first page carried.
-func (c *Client) ListOrganizations(ctx context.Context, f OrganizationFilter, p Page) (List[Organization], *LicenseBanner, error) {
-	var banner *LicenseBanner
-	list, err := pages(p, func(q url.Values) ([]Organization, PageInfo, error) {
+// All, every one on the instance) that p selects.
+func (c *Client) ListOrganizations(ctx context.Context, f OrganizationFilter, p Page) (List[Organization], error) {
+	return pages(p, func(q url.Values) ([]Organization, PageInfo, error) {
 		if f.All {
 			q.Set("all", "true")
 		}
@@ -66,16 +64,11 @@ func (c *Client) ListOrganizations(ctx context.Context, f OrganizationFilter, p 
 		}
 		var page struct {
 			Organizations []Organization `json:"organizations"`
-			License       *LicenseBanner `json:"license"`
 			PageInfo
 		}
 		err := c.do(ctx, http.MethodGet, "/api/v1/organizations?"+q.Encode(), nil, &page)
-		if banner == nil {
-			banner = page.License
-		}
 		return page.Organizations, page.PageInfo, err
 	})
-	return list, banner, err
 }
 
 // CreateOrganization creates an organization with its first admin.
