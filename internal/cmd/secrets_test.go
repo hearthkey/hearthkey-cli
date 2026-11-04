@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hearthkey/hearthkey-cli/internal/config"
 )
@@ -104,11 +105,14 @@ func (s *store) under(in address, path string, recursive bool) []address {
 
 func (s *store) row(a address) map[string]any {
 	vs := s.values[a]
+	// Two days old whenever the test runs, so the UPDATED column reads
+	// "2d ago" rather than the date a fixed timestamp turns into after a month.
+	stamp := time.Now().Add(-48 * time.Hour).UTC().Format(time.RFC3339Nano)
 	return map[string]any{
 		"id": a.path + "/" + a.key, "key": a.key, "path": a.path, "comment": s.comments[a],
 		"version": len(vs), "secretValueHidden": false,
 		"updatedBy": map[string]string{"type": "user", "id": "u1"}, "updatedByName": "Admin",
-		"createdAt": "2026-09-09T12:00:00.000Z", "updatedAt": "2026-09-09T12:00:00.000Z",
+		"createdAt": stamp, "updatedAt": stamp,
 	}
 }
 
