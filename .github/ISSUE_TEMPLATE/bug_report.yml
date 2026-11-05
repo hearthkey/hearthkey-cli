@@ -1,0 +1,58 @@
+name: Bug report
+description: A command does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A security problem goes through **Report a vulnerability** on the Security tab, not here. Never paste a secret value, a token, a client secret or a recovery code into an issue.
+  - type: input
+    id: version
+    attributes:
+      label: CLI version
+      description: "`hk version`, or the commit you built."
+    validations:
+      required: true
+  - type: input
+    id: server-version
+    attributes:
+      label: Server version
+      description: "`version` from `hk status`, if the command talks to a server."
+  - type: dropdown
+    id: install
+    attributes:
+      label: How the CLI was installed
+      options:
+        - Release binary
+        - Container image (ghcr.io/hearthkey/hearthkey-cli)
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and shell
+      placeholder: macOS 26 with zsh, Ubuntu 26.04 with bash, Windows 11 with PowerShell
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The command you ran, with any secret values replaced. Say whether you used `-o json`.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What it printed or did, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration
+      description: "Output of `hk config show`, which prints no tokens. Say whether a `.hearthkey.json` is in play, and whether credentials come from the keyring, the credentials file or `HEARTHKEY_TOKEN` and `HEARTHKEY_CLIENT_ID`."
+      render: text

@@ -1,0 +1,21 @@
+name: Feature request
+description: Something the CLI should do that it does not.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do and what stands in the way today, such as a script, a CI job or a deployment. Describe the need rather than a particular solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: How you picture the command, its flags and its output. If the Infisical CLI or another tool already does this, say how.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do instead now
+      description: Workarounds you use, or alternatives you considered.
