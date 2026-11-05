@@ -10,6 +10,7 @@ Go CLI for Hearthkey, a self-hosted secrets manager. Binary `hearthkey`, alias `
 ## Before a pull request
 
 - History is linear: rebase onto `main`, no merge commits. A commit subject is one short imperative line in sentence case with no full stop ("Add …", "Refuse …"), and every commit builds and passes the tests on its own.
+- Contributor-facing docs are `CONTRIBUTING.md`, `SECURITY.md` and the templates in `.github/` (`ISSUE_TEMPLATE/`, `pull_request_template.md`); when a check, prerequisite or rule they repeat changes, update them with it.
 
 ## Rules
 

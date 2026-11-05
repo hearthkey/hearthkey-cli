@@ -326,6 +326,10 @@ The server resolves in this order: `--server`, `HEARTHKEY_SERVER`, a `.hearthkey
 - Credentials sent over plain HTTP to anything but loopback draw a warning on stderr, once per command. `--require-tls`, `HEARTHKEY_REQUIRE_TLS=true` or `hk config set require-tls true` turns that into a refusal, for setups where an unencrypted server must never be used by mistake; the browser login is refused the same way, since the session token comes back over that connection.
 - `hk config show` prints the effective values and where each came from; `hk config path` prints the file locations.
 
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setting up, the checks and how commits are written. Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes.
+
 ## Build
 
 `make build` produces `bin/hearthkey` and an `hk` symlink. `make install` installs both into `$GOPATH/bin`. Releases use `.goreleaser.yaml` (`make snapshot` for a local dry run).
