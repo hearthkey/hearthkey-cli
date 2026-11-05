@@ -31,4 +31,5 @@ Go CLI for Hearthkey, a self-hosted secrets manager. Binary `hearthkey`, alias `
 - `hk access check` answers with its exit status: 0 allowed, 1 denied, 2 could not ask (`internal/cmd/exit.go`). Every other command exits 1 on failure.
 - The built-in project role `member` is shown and accepted as `developer`; an organization's roles (`admin`, `member`, `no-access`) are never aliased.
 - Organizations: memberships, roles and access checks take an `api.Container` (`api.InProject`, `api.InOrganization`; `--org` through `contextFlags.bindOrg`), while users, identities and groups use `g.principalClient(cmd)`, scoped to `--org` or else the caller's owning organization. No organization is saved. `root.go`'s `explain` gives the next step for `organizations_disabled` and the organization door's refusals; `api.Status.Features` says whether organizations are on.
-- The Dockerfile builds the CLI image: a static `/hk` on `scratch` with CA certificates, entrypoint `/hk`.
+- The Dockerfile builds the CLI image: a static `/hk` on `scratch` with CA certificates and `/LICENSE`, entrypoint `/hk`.
+- Licensing: MIT (`LICENSE`). The MIT notice must travel with every copy, so the goreleaser archives and the image both include `LICENSE`.

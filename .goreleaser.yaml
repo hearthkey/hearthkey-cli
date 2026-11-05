@@ -23,7 +23,7 @@ archives:
       - goos: windows
         formats: [zip]
     files:
-      - none*
+      - LICENSE
 
 checksum:
   name_template: checksums.txt

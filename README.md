@@ -313,7 +313,7 @@ The values are fixed into the container's configuration at creation, so they sho
 | Picks up a rotated value on | Container restart | The next export | `up --force-recreate` |
 | Needs on the host | Nothing | The CLI, or the CLI image | The CLI |
 
-The CLI image is a static `/hk` on `scratch` with CA certificates and nothing else (`make image`, or the Dockerfile). CI pushes it to `ghcr.io/hearthkey/hearthkey-cli` on every push to `main` as `dev` and `sha-<commit>`; release tags publish the version, `major.minor` and `latest`.
+The CLI image is a static `/hk` on `scratch` with CA certificates and its licence at `/LICENSE`, nothing else (`make image`, or the Dockerfile). CI pushes it to `ghcr.io/hearthkey/hearthkey-cli` on every push to `main` as `dev` and `sha-<commit>`; release tags publish the version, `major.minor` and `latest`.
 
 ## Configuration
 
@@ -335,3 +335,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setting up, the checks and how commit
 `make build` produces `bin/hearthkey` and an `hk` symlink. `make install` installs both into `$GOPATH/bin`. Releases use `.goreleaser.yaml` (`make snapshot` for a local dry run).
 
 The server and web UI live in [hearthkey/hearthkey](https://src.rnda.dev/hearthkey/hearthkey).
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). The release archives and the image carry a copy of it.

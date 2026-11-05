@@ -38,4 +38,4 @@ Explain why a new dependency is needed in the pull request. Dependencies must be
 
 ## Licence
 
-The Hearthkey CLI is AGPL-3.0 (see [LICENSE](LICENSE)). By contributing, you agree that your contribution is licensed under the same terms.
+The Hearthkey CLI is MIT-licensed (see [LICENSE](LICENSE)). By contributing, you agree that your contribution is licensed under the same terms.
