@@ -334,7 +334,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setting up, the checks and how commit
 
 `make build` produces `bin/hearthkey` and an `hk` symlink. `make install` installs both into `$GOPATH/bin`. Releases use `.goreleaser.yaml` (`make snapshot` for a local dry run).
 
-The server and web UI live in [hearthkey/hearthkey](https://src.rnda.dev/hearthkey/hearthkey).
+The server and web UI live in [hearthkey/hearthkey](https://github.com/hearthkey/hearthkey).
 
 ## Licence
 
