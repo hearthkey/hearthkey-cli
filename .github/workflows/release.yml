@@ -1,7 +1,8 @@
 # Tag a release with `git tag v0.1.0 && git push origin v0.1.0`.
 # Produces: a GitHub release with hearthkey binaries for Linux, macOS and Windows (goreleaser),
 # and a multi-arch image at ghcr.io/hearthkey/hearthkey-cli tagged with the version,
-# major.minor and latest.
+# major.minor and latest. A prerelease tag (v0.2.0-rc.1) makes a GitHub prerelease and an image
+# tagged with its version only.
 #
 # The job token (GITHUB_TOKEN) creates the release, uploads the binaries and pushes the image.
 name: Release
@@ -47,7 +48,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
       - name: Image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:

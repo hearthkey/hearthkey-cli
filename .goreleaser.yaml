@@ -28,6 +28,10 @@ archives:
 checksum:
   name_template: checksums.txt
 
+release:
+  # A tag like v0.2.0-rc.1 makes a prerelease, which never becomes the latest release.
+  prerelease: auto
+
 changelog:
   use: git
   sort: asc

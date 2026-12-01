@@ -313,7 +313,7 @@ The values are fixed into the container's configuration at creation, so they sho
 | Picks up a rotated value on | Container restart | The next export | `up --force-recreate` |
 | Needs on the host | Nothing | The CLI, or the CLI image | The CLI |
 
-The CLI image is a static `/hk` on `scratch` with CA certificates and its licence at `/LICENSE`, nothing else (`make image`, or the Dockerfile). CI pushes it to `ghcr.io/hearthkey/hearthkey-cli` on every push to `main` as `dev` and `sha-<commit>`; release tags publish the version, `major.minor` and `latest`.
+The CLI image is a static `/hk` on `scratch` with CA certificates and its licence at `/LICENSE`, nothing else (`make image`, or the Dockerfile). CI pushes it to `ghcr.io/hearthkey/hearthkey-cli` on every push to `main` as `dev` and `sha-<commit>`; release tags publish the version, `major.minor` and `latest`, and a prerelease tag such as `v0.2.0-rc.1` publishes its version only.
 
 ## Configuration
 
