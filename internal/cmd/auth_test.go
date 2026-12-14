@@ -342,6 +342,64 @@ func TestLoginWithoutTerminalNeedsFlags(t *testing.T) {
 
 // Without a keyring the token goes to ~/.hearthkey/credentials and the user
 // is told, until they choose the file backend explicitly.
+// The first login makes its server the default. A login to another server
+// that only --server or HEARTHKEY_SERVER named leaves that default alone and
+// says so on standard error, with the command that changes it; a login to
+// the server commands already use says nothing.
+func TestLoginToAnotherServerNamesTheDefault(t *testing.T) {
+	first, _ := fakeServer(t)
+	second, _ := fakeServer(t)
+	isolate(t)
+	login := func(args ...string) (stdout, stderr string) {
+		t.Helper()
+		args = append(args, "--email", "admin@example.com", "--password", "password1")
+		stdout, stderr, err := runSplit(t, append([]string{"login"}, args...)...)
+		if err != nil {
+			t.Fatalf("login %v: %v\n%s", args, err, stderr)
+		}
+		return stdout, stderr
+	}
+
+	if _, stderr := login("--server", first.URL); strings.Contains(stderr, "Note:") {
+		t.Fatalf("first login hinted:\n%s", stderr)
+	}
+	stdout, stderr := login("--server", second.URL)
+	if !strings.Contains(stdout, "logged in to "+second.URL) ||
+		!strings.Contains(stderr, "commands without --server still go to "+first.URL) ||
+		!strings.Contains(stderr, "hk config set server "+second.URL) {
+		t.Fatalf("login to a second server:\nstdout %s\nstderr %s", stdout, stderr)
+	}
+	if cfg, _ := config.Load(); cfg.Server != first.URL || storedToken(t, second.URL) != "tok-1" {
+		t.Fatalf("default %q, second server's token %q", cfg.Server, storedToken(t, second.URL))
+	}
+
+	// -o json keeps standard output to the document.
+	stdout, stderr = login("-o", "json", "--server", second.URL)
+	var user map[string]any
+	if err := json.Unmarshal([]byte(stdout), &user); err != nil || !strings.Contains(stderr, "Note:") {
+		t.Fatalf("json login: %v\nstdout %s\nstderr %s", err, stdout, stderr)
+	}
+
+	t.Setenv("HEARTHKEY_SERVER", second.URL)
+	if _, stderr = login(); !strings.Contains(stderr, "without --server or HEARTHKEY_SERVER still go to "+first.URL) {
+		t.Fatalf("login through HEARTHKEY_SERVER:\n%s", stderr)
+	}
+	t.Setenv("HEARTHKEY_SERVER", "")
+
+	if _, stderr = login("--server", first.URL); strings.Contains(stderr, "Note:") {
+		t.Fatalf("login to the default hinted:\n%s", stderr)
+	}
+
+	// A .hearthkey.json here decides what commands here use.
+	if err := writeFile(".hearthkey.json", `{"server": "`+first.URL+`"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr = login("--server", second.URL); !strings.Contains(stderr, "commands in this directory without --server still go to "+first.URL) ||
+		!strings.Contains(stderr, "hk config set server "+second.URL+" --local") {
+		t.Fatalf("login with a local file:\n%s", stderr)
+	}
+}
+
 func TestFileFallbackWarnsUntilAccepted(t *testing.T) {
 	srv, _ := fakeServer(t)
 	isolate(t)

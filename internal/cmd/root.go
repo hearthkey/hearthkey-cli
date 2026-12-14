@@ -412,4 +412,41 @@ func (g *globals) saveSession(cmd *cobra.Command, sess api.Session) error {
 	return nil
 }
 
+// defaultServerHint follows a login to a server that only --server or
+// HEARTHKEY_SERVER named. saveSession makes a server the default only when
+// there is none, so if another server is already the default, a command
+// that names no server will not use the session just stored. Say so on
+// standard error, and how to change it.
+func (g *globals) defaultServerHint(cmd *cobra.Command) {
+	server, source := g.serverSource()
+	if source != "--server" && source != "HEARTHKEY_SERVER" {
+		return
+	}
+	without := "--server"
+	if source == "HEARTHKEY_SERVER" {
+		without = "--server or HEARTHKEY_SERVER"
+	}
+	var note, change string
+	if g.local.Server != "" {
+		if creds.Key(g.local.Server) == creds.Key(server) {
+			return
+		}
+		note = fmt.Sprintf("Note: commands in this directory without %s still go to %s, set in %s.",
+			without, ui.Clean(g.local.Server), ui.Clean(g.localPath))
+		change = "  To use " + ui.Clean(server) + " here instead: " + ui.Title.Render("hk config set server "+ui.Clean(server)+" --local")
+	} else {
+		if g.cfg.Server == "" || creds.Key(g.cfg.Server) == creds.Key(server) {
+			return
+		}
+		path, _ := config.Path()
+		note = fmt.Sprintf("Note: commands without %s still go to %s, the default in %s.",
+			without, ui.Clean(g.cfg.Server), ui.Clean(path))
+		change = "  To make " + ui.Clean(server) + " the default: " + ui.Title.Render("hk config set server "+ui.Clean(server)) +
+			" (with --local, for this directory only)"
+	}
+	out := cmd.ErrOrStderr()
+	_, _ = fmt.Fprintln(out, note)
+	_, _ = fmt.Fprintln(out, change)
+}
+
 func (g *globals) json() bool { return g.output == "json" }

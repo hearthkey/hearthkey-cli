@@ -19,8 +19,9 @@ func newInitCmd(g *globals) *cobra.Command {
 		Use:   "init",
 		Short: "Set up a fresh server: create the admin account and log in",
 		Long: `Opens the web UI on a server that has no users yet, where you create the
-admin account and approve this terminal; the CLI is then logged in and
-remembers the server. Refuses to run once an account exists.
+admin account and approve this terminal; the CLI is then logged in, and
+the server becomes the default when none is set yet. Refuses to run once an
+account exists.
 
 Pass --email with --password-stdin (or --password) to create the account
 from the terminal instead, for headless installs; --first-name and
@@ -100,10 +101,12 @@ while the instance is unclaimed.`,
 				return err
 			}
 			if g.json() {
-				return ui.JSON(cmd.OutOrStdout(), sess.User)
+				err = ui.JSON(cmd.OutOrStdout(), sess.User)
+			} else {
+				ui.Successf(cmd.OutOrStdout(), "set up %s and logged in as %s", g.serverURL(), sess.User.Email)
 			}
-			ui.Successf(cmd.OutOrStdout(), "set up %s and logged in as %s", g.serverURL(), sess.User.Email)
-			return nil
+			g.defaultServerHint(cmd)
+			return err
 		},
 	}
 	creds.bind(cmd.Flags())

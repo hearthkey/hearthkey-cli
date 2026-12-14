@@ -19,8 +19,13 @@ func newLoginCmd(g *globals) *cobra.Command {
 		Short: "Log in through the browser and store the session token",
 		Long: `Prints a link to the web UI and a short code. Open the link, log in there,
 type the code to approve this terminal, and the CLI continues on its own.
-The session token and the server URL are stored in the config file (mode
-0600). Sessions last 12 hours from last use, up to 30 days.
+The session token is kept per server in the system keyring, else in
+~/.hearthkey/credentials (mode 0600). Sessions last 12 hours from last use,
+up to 30 days.
+
+The first login makes its server the default. A login to another server
+leaves the default alone and says how to change it
+(hk config set server URL).
 
 Pass --email with --password-stdin (or --password) to log in with a password
 directly, for scripts. On a server with no users yet, run "hk init" first.
@@ -57,10 +62,12 @@ has to use the browser flow.`,
 				return err
 			}
 			if g.json() {
-				return ui.JSON(cmd.OutOrStdout(), sess.User)
+				err = ui.JSON(cmd.OutOrStdout(), sess.User)
+			} else {
+				ui.Successf(cmd.OutOrStdout(), "logged in to %s as %s", g.serverURL(), sess.User.Email)
 			}
-			ui.Successf(cmd.OutOrStdout(), "logged in to %s as %s", g.serverURL(), sess.User.Email)
-			return nil
+			g.defaultServerHint(cmd)
+			return err
 		},
 	}
 	creds.bind(cmd.Flags())
