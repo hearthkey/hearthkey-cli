@@ -1,22 +1,27 @@
 package cmd
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
+	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 
 	"github.com/hearthkey/hearthkey-cli/internal/api"
+	"github.com/hearthkey/hearthkey-cli/internal/creds"
 	"github.com/hearthkey/hearthkey-cli/internal/ui"
 )
 
 func newLoginCmd(g *globals) *cobra.Command {
-	var creds credentialFlags
-	var totp string
+	var person credentialFlags
+	var totp, clientID string
+	var clientSecretStdin bool
 	cmd := &cobra.Command{
 		Use:   "login",
-		Short: "Log in through the browser and store the session token",
+		Short: "Log in and store the credential: your session, or a machine identity's",
 		Long: `Prints a link to the web UI and a short code. Open the link, log in there,
 type the code to approve this terminal, and the CLI continues on its own.
 The session token is kept per server in the system keyring, else in
@@ -33,21 +38,38 @@ directly, for scripts. On a server with no users yet, run "hk init" first.
 When the account needs a second step, --totp carries the code from its
 authenticator app. A recovery code is only ever accepted at the prompt, so
 it stays out of shell history, and an account that signs in with a passkey
-has to use the browser flow.`,
+has to use the browser flow.
+
+On a host that runs services, --client-id logs a machine identity in
+instead. Its client secret comes from the prompt, or from standard input
+with --client-secret-stdin, never from a flag. The ID and secret are stored
+in place of a session, and each command trades them for a one-hour token,
+as HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET do. Name the server with
+--server or HEARTHKEY_SERVER: a secret is never sent to a server that
+.hearthkey.json chose.
+
+  hk login --server https://hearthkey.example --client-id ID --client-secret-stdin`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			withPassword := person.email != "" || person.password != "" || person.passwordStdin
+			if clientID != "" || clientSecretStdin {
+				if withPassword || totp != "" {
+					return errors.New("--client-id logs a machine identity in; it does not go with --email, --password or --totp")
+				}
+				return g.identityLogin(cmd, clientID, clientSecretStdin)
+			}
 			var sess api.Session
 			var err error
-			if creds.email != "" || creds.password != "" || creds.passwordStdin {
+			if withPassword {
 				if err := g.allowCredential("a password is being sent"); err != nil {
 					return err
 				}
-				if err := creds.resolve(cmd.InOrStdin()); err != nil {
+				if err := person.resolve(cmd.InOrStdin()); err != nil {
 					return err
 				}
 				client := api.New(g.serverURL(), "")
 				var res api.LoginResult
-				if res, err = client.Login(cmd.Context(), creds.email, creds.password); err == nil {
+				if res, err = client.Login(cmd.Context(), person.email, person.password); err == nil {
 					sess, err = finishLogin(cmd, client, res, totp)
 				}
 			} else if totp != "" {
@@ -70,9 +92,88 @@ has to use the browser flow.`,
 			return err
 		},
 	}
-	creds.bind(cmd.Flags())
+	person.bind(cmd.Flags())
 	cmd.Flags().StringVar(&totp, "totp", "", "code from your authenticator app, when the account needs a second step (with --email)")
+	cmd.Flags().StringVar(&clientID, "client-id", "", "log in as the machine identity with this client ID, and store it for this server")
+	cmd.Flags().BoolVar(&clientSecretStdin, "client-secret-stdin", false, "read the machine identity's client secret from standard input (with --client-id)")
 	return cmd
+}
+
+// identityLogin stores a machine identity for the resolved server, for a
+// host that logs itself in. The secret is tried before it is stored, so a
+// mistyped one is refused now rather than at the next command. A person's
+// session stored for the server is left for hk logout, which revokes it
+// rather than just forgetting it.
+func (g *globals) identityLogin(cmd *cobra.Command, clientID string, fromStdin bool) error {
+	if clientID == "" {
+		return errors.New("--client-secret-stdin goes with --client-id")
+	}
+	if err := g.allowCredential("a machine identity's client secret is being sent"); err != nil {
+		return err
+	}
+	server := g.serverURL()
+	if tok, err := g.store.Get(server); err != nil {
+		return err
+	} else if tok != "" {
+		return withHint(fmt.Errorf("you are logged in to %s as a person, and a server keeps one credential", ui.Clean(server)),
+			"Run `hk logout` first to revoke that session, then log the identity in")
+	}
+	secret, err := readClientSecret(cmd.InOrStdin(), fromStdin)
+	if err != nil {
+		return err
+	}
+	ctx := cmd.Context()
+	tok, err := api.New(server, "").IdentityLogin(ctx, clientID, secret)
+	if err != nil {
+		return fmt.Errorf("identity login: %w", err)
+	}
+	me, err := api.New(server, tok.AccessToken).Me(ctx)
+	if err != nil {
+		return err
+	}
+	loc, err := g.store.SetIdentity(server, creds.Identity{ClientID: clientID, ClientSecret: secret})
+	if err != nil {
+		return err
+	}
+	if err := g.stored(cmd, loc, "the identity's client ID and secret were"); err != nil {
+		return err
+	}
+	if g.json() {
+		err = ui.JSON(cmd.OutOrStdout(), me)
+	} else {
+		ui.Successf(cmd.OutOrStdout(), "logged in to %s as the machine identity %s", server, me.Name)
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), ui.Muted.Render("Its client ID and secret are stored; each command trades them for a one-hour token."))
+	}
+	g.defaultServerHint(cmd)
+	return err
+}
+
+// readClientSecret reads a machine identity's client secret: the first line
+// of stdin with --client-secret-stdin, otherwise a masked prompt.
+func readClientSecret(stdin io.Reader, fromStdin bool) (string, error) {
+	var secret string
+	switch {
+	case fromStdin:
+		line, err := bufio.NewReader(stdin).ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return "", fmt.Errorf("read client secret from stdin: %w", err)
+		}
+		secret = strings.TrimRight(line, "\r\n")
+	case !interactive():
+		return "", errors.New("no terminal to prompt on; pass the client secret on standard input with --client-secret-stdin")
+	default:
+		in := huh.NewInput().Title("Client secret").EchoMode(huh.EchoModePassword).Value(&secret).Validate(notBlank("client secret"))
+		if err := huh.NewForm(huh.NewGroup(in)).Run(); err != nil {
+			if errors.Is(err, huh.ErrUserAborted) {
+				return "", errors.New("cancelled")
+			}
+			return "", err
+		}
+	}
+	if strings.TrimSpace(secret) == "" {
+		return "", errors.New("the client secret is empty")
+	}
+	return secret, nil
 }
 
 // finishLogin takes a login the server has not finished through its second
@@ -98,7 +199,7 @@ func finishLogin(cmd *cobra.Command, client *api.Client, res api.LoginResult, to
 		return api.Session{}, withHint(
 			errors.New(api.ErrMFARequired+": this account needs a second step to sign in"),
 			"Run `hk login` and approve it from your browser, or pass --totp CODE",
-			"For scripts and services, use a machine identity (HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET) rather than a person's login")
+			"For scripts and services, use a machine identity (hk login --client-id, or HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET) rather than a person's login")
 	case !res.Offers("totp") && !res.Offers("recovery"):
 		// A passkey needs a browser, which is what the browser flow is for.
 		return api.Session{}, withHint(

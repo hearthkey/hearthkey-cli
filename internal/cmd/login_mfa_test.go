@@ -203,7 +203,7 @@ func TestLoginMFARequiredWithoutTerminal(t *testing.T) {
 	for _, want := range []string{
 		"mfa_required: this account needs a second step to sign in",
 		"Run `hk login` and approve it from your browser, or pass --totp CODE",
-		"use a machine identity (HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET)",
+		"use a machine identity (hk login --client-id, or HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET)",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error lacks %q: %v", want, err)

@@ -13,13 +13,14 @@ import (
 )
 
 // newLogoutCmd revokes and forgets the stored session for the resolved
-// server. Credentials that come from the environment are the environment's
-// business: a machine identity has no session to revoke (and is not logged
-// in just to log out again), and HEARTHKEY_TOKEN is left as it is.
+// server, or forgets the machine identity stored there, which has no session
+// to revoke. Credentials that come from the environment are the
+// environment's business: a machine identity there is not logged in just
+// to log out again, and HEARTHKEY_TOKEN is left as it is.
 func newLogoutCmd(g *globals) *cobra.Command {
 	return &cobra.Command{
 		Use:   "logout",
-		Short: "Revoke the stored session token and forget it",
+		Short: "Revoke the stored session token, or forget the stored machine identity",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			server := g.serverURL()
@@ -35,6 +36,18 @@ func newLogoutCmd(g *globals) *cobra.Command {
 				return err
 			}
 			if token == "" {
+				// An identity entry that cannot be read is removed too, so a
+				// damaged one never blocks logging in again.
+				if id, ok, err := g.store.GetIdentity(server); ok || err != nil {
+					if err := g.store.Delete(server); err != nil {
+						return err
+					}
+					if g.json() {
+						return ui.JSON(cmd.OutOrStdout(), map[string]any{"loggedOut": true, "clientId": id.ClientID})
+					}
+					ui.Successf(cmd.OutOrStdout(), "forgot the machine identity stored for %s", server)
+					return nil
+				}
 				if g.json() {
 					return ui.JSON(cmd.OutOrStdout(), map[string]any{"loggedOut": false, "reason": "not logged in"})
 				}

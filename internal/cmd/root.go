@@ -54,6 +54,7 @@ const (
 	tokenFromEnv
 	tokenFromIdentity
 	tokenFromStore
+	tokenFromStoredIdentity
 )
 
 // sessionRejectedError replaces the server's bare 401 for a stored session
@@ -70,6 +71,8 @@ func (e *sessionRejectedError) Error() string {
 		return "the token in HEARTHKEY_TOKEN was rejected by " + e.server + ": it has expired or been revoked"
 	case tokenFromIdentity:
 		return "the identity token was rejected by " + e.server + "; the identity may have been rotated or deleted"
+	case tokenFromStoredIdentity:
+		return "the identity token was rejected by " + e.server + "; the identity may have been deleted: log it in again with hk login --client-id"
 	default:
 		return "your session with " + e.server + " has expired or been revoked; run hk login"
 	}
@@ -338,7 +341,8 @@ var isLoopback = func(host string) bool {
 // token is the credential for the resolved server, in order: HEARTHKEY_TOKEN
 // for CI and scripts, a machine identity's HEARTHKEY_CLIENT_ID and
 // HEARTHKEY_CLIENT_SECRET (exchanged for a one-hour token, the path a
-// container takes), otherwise the stored session.
+// container takes), the stored session, then a machine identity stored by
+// "hk login --client-id" (exchanged the same way, the path a host takes).
 func (g *globals) token(ctx context.Context) (string, error) {
 	if t := os.Getenv("HEARTHKEY_TOKEN"); t != "" {
 		if err := g.allowCredential("HEARTHKEY_TOKEN is set"); err != nil {
@@ -364,14 +368,35 @@ func (g *globals) token(ctx context.Context) (string, error) {
 		g.tokenSource = tokenFromIdentity
 		return g.identityToken, nil
 	}
-	tok, err := g.store.Get(g.serverURL())
-	if tok != "" {
-		if err := g.checkTransport(g.serverURL()); err != nil {
-			return "", err
+	server := g.serverURL()
+	tok, err := g.store.Get(server)
+	if err != nil || tok != "" {
+		if err == nil {
+			if err = g.checkTransport(server); err == nil {
+				g.tokenSource = tokenFromStore
+			}
 		}
-		g.tokenSource = tokenFromStore
+		return tok, err
 	}
-	return tok, err
+	id, ok, err := g.store.GetIdentity(server)
+	if err != nil || !ok {
+		return "", err
+	}
+	// The store keys the identity by server, so its secret only ever goes
+	// back to the server it was logged in to, as a stored session does.
+	if err := g.checkTransport(server); err != nil {
+		return "", err
+	}
+	if g.identityToken == "" {
+		t, err := api.New(server, "").IdentityLogin(ctx, id.ClientID, id.ClientSecret)
+		if err != nil {
+			return "", withHint(fmt.Errorf("identity login with the machine identity stored for %s: %w", ui.Clean(server), err),
+				"If its client secret was rotated, log it in again with `hk login --server "+ui.Clean(server)+" --client-id "+ui.Clean(id.ClientID)+" --client-secret-stdin`")
+		}
+		g.identityToken = t.AccessToken
+	}
+	g.tokenSource = tokenFromStoredIdentity
+	return g.identityToken, nil
 }
 
 // identityCredentials reads the machine-identity variables.
@@ -389,25 +414,31 @@ func (g *globals) client(ctx context.Context) (*api.Client, error) {
 	return api.New(g.serverURL(), token), nil
 }
 
-// saveSession stores the token for the server it belongs to and makes that
-// server the default when none was set. It warns when the token had to go to
-// the credentials file because no keyring was available, unless the user has
-// chosen the file backend explicitly.
+// saveSession stores the token for the server it belongs to, in place of
+// any machine identity stored for it, then does what stored does.
 func (g *globals) saveSession(cmd *cobra.Command, sess api.Session) error {
-	server := g.serverURL()
-	loc, err := g.store.Set(server, sess.Token)
+	loc, err := g.store.Set(g.serverURL(), sess.Token)
 	if err != nil {
 		return err
 	}
+	return g.stored(cmd, loc, "the session token was")
+}
+
+// stored follows a login's write to the credential store. It makes the
+// server the default when none was set, and warns when what (the subject
+// of the sentence, with its verb) had to go to the credentials file
+// because no keyring was available, unless the user has chosen the file
+// backend explicitly.
+func (g *globals) stored(cmd *cobra.Command, loc creds.Location, what string) error {
 	if g.cfg.Server == "" {
-		g.cfg.Server = server
+		g.cfg.Server = g.serverURL()
 		if err := config.Save(g.cfg); err != nil {
 			return err
 		}
 	}
 	if loc == creds.InFile && g.store.Backend() != creds.File {
 		out := cmd.ErrOrStderr()
-		_, _ = fmt.Fprintln(out, ui.Fail.Render("Warning:")+" no system keyring is available, so the session token was written to")
+		_, _ = fmt.Fprintln(out, ui.Fail.Render("Warning:")+" no system keyring is available, so "+what+" written to")
 		_, _ = fmt.Fprintln(out, "  "+g.store.Path()+" (readable only by you).")
 		_, _ = fmt.Fprintln(out, "  To accept this and silence the warning: "+ui.Title.Render("hk config set credentials file"))
 	}

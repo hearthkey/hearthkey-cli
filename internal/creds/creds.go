@@ -1,5 +1,7 @@
-// Package creds stores session tokens, one per server, outside the config
-// file so settings can be shared or committed without leaking credentials.
+// Package creds stores credentials, one per server, outside the config file
+// so settings can be shared or committed without leaking them: a person's
+// session token, or a machine identity's client ID and secret for a host
+// that logs itself in.
 //
 // The system keyring is used when one is available (Keychain on macOS,
 // Credential Manager on Windows, the Secret Service on Linux). Otherwise, or
@@ -93,9 +95,68 @@ func (s *Store) Path() string { return s.path }
 // Key normalises a server URL so the same server always maps to one entry.
 func Key(server string) string { return strings.TrimRight(strings.TrimSpace(server), "/") }
 
-// Get returns the token for server, or "" when none is stored.
+// Identity is a machine identity's client ID and secret, stored for a
+// server so a host can log itself in without them in its environment.
+type Identity struct {
+	ClientID     string `json:"clientId"`
+	ClientSecret string `json:"clientSecret"`
+}
+
+// identityKey is where a server's identity is filed, beside its session
+// token rather than in its place, so a release that knows only tokens finds
+// nothing there instead of sending the secret as one.
+func identityKey(server string) string { return "identity:" + Key(server) }
+
+// Get returns the session token for server, or "" when none is stored.
 func (s *Store) Get(server string) (string, error) {
-	key := Key(server)
+	return s.get(Key(server))
+}
+
+// Set stores the session token for server and reports where it went. A
+// server holds one credential, so any identity stored for it is forgotten.
+func (s *Store) Set(server, token string) (Location, error) {
+	loc, err := s.set(Key(server), token)
+	if err != nil {
+		return "", err
+	}
+	return loc, s.remove(identityKey(server))
+}
+
+// GetIdentity returns the machine identity stored for server, and false when
+// there is none.
+func (s *Store) GetIdentity(server string) (Identity, bool, error) {
+	raw, err := s.get(identityKey(server))
+	if err != nil || raw == "" {
+		return Identity{}, false, err
+	}
+	var id Identity
+	if err := json.Unmarshal([]byte(raw), &id); err != nil || id.ClientID == "" || id.ClientSecret == "" {
+		return Identity{}, false, fmt.Errorf("the machine identity stored for %s is unreadable; run hk logout, then log it in again", Key(server))
+	}
+	return id, true, nil
+}
+
+// SetIdentity stores a machine identity for server and reports where it
+// went. The caller makes sure no session is stored for the server first, so
+// one is never forgotten without being revoked.
+func (s *Store) SetIdentity(server string, id Identity) (Location, error) {
+	raw, err := json.Marshal(id) //nolint:gosec // G117: storing the secret in the credential store is the point
+	if err != nil {
+		return "", err
+	}
+	return s.set(identityKey(server), string(raw))
+}
+
+// Delete forgets whatever is stored for server, session token or identity,
+// wherever it is. Nothing stored is not an error.
+func (s *Store) Delete(server string) error {
+	if err := s.remove(Key(server)); err != nil {
+		return err
+	}
+	return s.remove(identityKey(server))
+}
+
+func (s *Store) get(key string) (string, error) {
 	if s.backend != File {
 		token, err := keyring.Get(service, key)
 		switch {
@@ -115,9 +176,7 @@ func (s *Store) Get(server string) (string, error) {
 	return tokens[key], nil
 }
 
-// Set stores the token for server and reports where it went.
-func (s *Store) Set(server, token string) (Location, error) {
-	key := Key(server)
+func (s *Store) set(key, token string) (Location, error) {
 	if s.backend != File {
 		err := keyring.Set(service, key, token)
 		switch {
@@ -140,9 +199,7 @@ func (s *Store) Set(server, token string) (Location, error) {
 	return InFile, nil
 }
 
-// Delete forgets the token for server wherever it is. A missing token is not an error.
-func (s *Store) Delete(server string) error {
-	key := Key(server)
+func (s *Store) remove(key string) error {
 	if s.backend != File {
 		if err := keyring.Delete(service, key); err != nil && !errors.Is(err, keyring.ErrNotFound) && s.backend == Keyring {
 			return fmt.Errorf("delete from system keyring: %w", err)

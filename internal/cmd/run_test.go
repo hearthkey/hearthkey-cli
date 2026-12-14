@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/hearthkey/hearthkey-cli/internal/config"
+	"github.com/hearthkey/hearthkey-cli/internal/creds"
 )
 
 // captureExec replaces execve for the test and returns what would have run.
@@ -420,5 +421,92 @@ func TestRunReadsPathsFromLocalFiles(t *testing.T) {
 	}
 	if _, err := run(t, "", "config", "set", "paths", "/a/../b", "--local"); err == nil {
 		t.Fatal("a relative folder path was accepted")
+	}
+}
+
+// hk login --client-id stores a machine identity for the server, and every
+// command after it logs in with it: the path a host takes when no service
+// manager hands it HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET.
+func TestLoginStoresMachineIdentity(t *testing.T) {
+	srv, st := secretsServer(t)
+	isolate(t)
+	seedSecrets(t, st)
+	t.Setenv(envProject, "homelab")
+	t.Setenv(envEnvironment, "prod")
+
+	if _, err := run(t, "", "login", "--server", srv.URL, "--client-id", "cid-1"); err == nil || !strings.Contains(err.Error(), "--client-secret-stdin") {
+		t.Fatalf("no terminal and no stdin flag: %v", err)
+	}
+	if _, err := run(t, "wrong\n", "login", "--server", srv.URL, "--client-id", "cid-1", "--client-secret-stdin"); err == nil || !strings.Contains(err.Error(), "identity login") {
+		t.Fatalf("wrong secret: %v", err)
+	}
+	if _, err := run(t, "csec-1\n", "login", "--server", srv.URL, "--client-id", "cid-1", "--client-secret-stdin", "--email", "a@example.com"); err == nil {
+		t.Fatal("--client-id with --email was accepted")
+	}
+	out, err := run(t, "csec-1\n", "login", "--server", srv.URL, "--client-id", "cid-1", "--client-secret-stdin")
+	if err != nil || !strings.Contains(out, "machine identity") {
+		t.Fatalf("login: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "csec-1") {
+		t.Fatal("the secret was printed")
+	}
+	if cfg, _ := config.Load(); cfg.Server != srv.URL {
+		t.Fatalf("first login did not set the default server: %+v", cfg)
+	}
+	if tok := storedToken(t, srv.URL); tok != "" {
+		t.Fatalf("a session token was stored: %q", tok)
+	}
+
+	got := captureExec(t)
+	if out, err := run(t, "", "run", "--path", "/jellyfin", "-r", "--", "true"); err != nil {
+		t.Fatalf("run with the stored identity: %v\n%s", err, out)
+	}
+	if v, _ := envValue(got.env, "PASSWORD"); v != "jf-db" {
+		t.Fatal("PASSWORD not injected")
+	}
+	if out, err := run(t, "", "config", "show"); err != nil || !strings.Contains(out, "machine identity cid-1 (stored)") {
+		t.Fatalf("config show: %v\n%s", err, out)
+	}
+
+	// The secret only goes to a server named outside .hearthkey.json, like
+	// one in HEARTHKEY_CLIENT_SECRET.
+	dir := t.TempDir()
+	if err := config.SaveLocal(filepath.Join(dir, config.LocalFile), config.Local{Server: srv.URL}); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	if _, err := run(t, "csec-1\n", "login", "--client-id", "cid-1", "--client-secret-stdin"); err == nil || !strings.Contains(err.Error(), "client secret is being sent") {
+		t.Fatalf("server from .hearthkey.json: %v", err)
+	}
+	// The stored identity is the server's own, so a file naming that
+	// server finds it.
+	if _, err := run(t, "", "run", "--path", "/shared", "--", "true"); err != nil {
+		t.Fatalf("run beside a .hearthkey.json naming the server: %v", err)
+	}
+
+	// A rotated secret says how to log the identity in again.
+	store, err := creds.New(creds.Auto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SetIdentity(srv.URL, creds.Identity{ClientID: "cid-1", ClientSecret: "rotated"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, "", "run", "--", "true"); err == nil || !strings.Contains(err.Error(), "--client-id cid-1 --client-secret-stdin") {
+		t.Fatalf("rotated secret: %v", err)
+	}
+
+	if out, err := run(t, "", "logout"); err != nil || !strings.Contains(out, "forgot the machine identity") {
+		t.Fatalf("logout: %v\n%s", err, out)
+	}
+	if _, err := run(t, "", "run", "--", "true"); err == nil || !strings.Contains(err.Error(), "not logged in") {
+		t.Fatalf("after logout: %v", err)
+	}
+
+	// A person's session is revoked by hk logout, never dropped by a login
+	// that replaces it.
+	loginAs(t, srv.URL, "tok-1")
+	if _, err := run(t, "csec-1\n", "login", "--server", srv.URL, "--client-id", "cid-1", "--client-secret-stdin"); err == nil || !strings.Contains(err.Error(), "hk logout") {
+		t.Fatalf("identity over a session: %v", err)
 	}
 }

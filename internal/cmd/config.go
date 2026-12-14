@@ -86,6 +86,14 @@ HEARTHKEY_SERVER or the user config, never one from .hearthkey.json.`,
 				}
 				if stored != "" {
 					token, tokenState = stored, "set"
+					break
+				}
+				id, ok, err := g.store.GetIdentity(server)
+				if err != nil {
+					return err
+				}
+				if ok {
+					token, tokenState = "identity", "machine identity "+id.ClientID+" (stored)" //nolint:gosec // a label, not a credential
 				}
 			}
 			paths := g.local.Paths

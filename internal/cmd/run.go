@@ -55,7 +55,8 @@ make hk run the entrypoint:
   ENTRYPOINT ["hk", "run", "--path", "/jellyfin", "--path", "/shared", "--", "/jellyfin/jellyfin"]
 
 On a workstation it uses your session, so it can wrap anything that reads
-its environment: hk run --path /jellyfin -- docker compose up -d jellyfin`,
+its environment: hk run --path /jellyfin -- docker compose up -d jellyfin.
+On a host, log its machine identity in once with hk login --client-id.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			vars, err := g.fetchVars(cmd.Context(), &ctxFlags, &sel)

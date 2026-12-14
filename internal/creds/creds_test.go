@@ -119,3 +119,53 @@ func TestParseBackend(t *testing.T) {
 		t.Error("bad backend accepted")
 	}
 }
+
+// An identity is filed beside the server's session token, not in its
+// place, so a release that knows only tokens finds nothing to send. One
+// credential per server: a session replaces an identity, and Delete forgets
+// either.
+func TestIdentityBesideToken(t *testing.T) {
+	for _, mode := range []string{"keyring", "file"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			if mode == "keyring" {
+				keyring.MockInit()
+			} else {
+				keyring.MockInitWithError(errors.New("no keyring daemon"))
+			}
+			st, err := New(Auto)
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := Identity{ClientID: "cid-1", ClientSecret: "csec-1"}
+			if _, err := st.SetIdentity("https://a.example/", id); err != nil {
+				t.Fatal(err)
+			}
+			if tok, _ := st.Get("https://a.example"); tok != "" {
+				t.Fatalf("identity readable as a token: %q", tok)
+			}
+			got, ok, err := st.GetIdentity("https://a.example")
+			if err != nil || !ok || got != id {
+				t.Fatalf("identity %+v %v %v", got, ok, err)
+			}
+			if _, ok, _ := st.GetIdentity("https://b.example"); ok {
+				t.Fatal("identity found for another server")
+			}
+			if err := st.Delete("https://a.example"); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok, _ := st.GetIdentity("https://a.example"); ok {
+				t.Fatal("identity still stored after delete")
+			}
+			if _, err := st.SetIdentity("https://a.example", id); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := st.Set("https://a.example", "tok-a"); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok, _ := st.GetIdentity("https://a.example"); ok {
+				t.Fatal("a session left the identity stored beside it")
+			}
+		})
+	}
+}
