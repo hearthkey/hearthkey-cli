@@ -22,7 +22,7 @@ You get a reply in the advisory. Once the problem is confirmed, the fix is devel
 
 ## Supported versions
 
-Security fixes go into the latest release only. Before the first release, that means `main`.
+Security fixes go into the latest release only.
 
 ## Scope
 
