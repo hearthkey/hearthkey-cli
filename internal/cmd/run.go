@@ -33,11 +33,20 @@ HEARTHKEY_CLIENT_SECRET) are removed from the command's environment unless
 A variable is named by the key alone, whichever folder it came from, with
 any . or - turned into _: /jellyfin/db/PASSWORD is PASSWORD. --path selects
 one folder and -r everything beneath it; with several --path values the
-later one wins a name they both want and a warning names the key. A name
-that would change how the command loads code (PATH, LD_*, DYLD_*, BASH_ENV,
-PYTHONPATH, NODE_OPTIONS and the like) is an error, whatever server it came
-from; a name that belongs to the session (HOME, USER, TERM, SHELL, XDG_*,
-LC_*) is left out with a warning and the rest are injected.
+later one wins a name they both want and a warning names the key.
+
+Without --path, the folders come from "paths" in .hearthkey.json, where
+{host} stands for this machine's short hostname, so a file beside a compose
+stack lets every host start it with hk run -- docker compose up -d:
+
+  {"paths": ["/jellyfin", "/jellyfin/{host}"]}
+
+With no such file, the root folder is read.
+
+A name that would change how the command loads code (PATH, LD_*, DYLD_*,
+BASH_ENV, PYTHONPATH, NODE_OPTIONS and the like) is an error, whatever
+server it came from; a name that belongs to the session (HOME, USER, TERM,
+SHELL, XDG_*, LC_*) is left out with a warning and the rest are injected.
 
 In a container, set HEARTHKEY_SERVER, HEARTHKEY_PROJECT,
 HEARTHKEY_ENVIRONMENT, HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET and
@@ -71,7 +80,7 @@ its environment: hk run --path /jellyfin -- docker compose up -d jellyfin`,
 	// required to pass flags to the command.
 	cmd.Flags().SetInterspersed(false)
 	ctxFlags.bind(cmd.Flags())
-	sel.bind(cmd.Flags())
+	sel.bindDefault(cmd.Flags(), "the paths in .hearthkey.json, else the root folder")
 	cmd.Flags().BoolVar(&passCredentials, "pass-credentials", false, "keep hk's own HEARTHKEY_TOKEN, HEARTHKEY_CLIENT_ID and HEARTHKEY_CLIENT_SECRET in the command's environment")
 	return cmd
 }

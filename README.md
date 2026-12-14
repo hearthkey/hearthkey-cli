@@ -144,6 +144,7 @@ hk config set server https://hearthkey.example          # your default server
 hk config set server https://hearthkey.example --local  # this directory's server, in .hearthkey.json
 hk config set project homelab                           # the project commands act in
 hk config set environment prod --local                  # the environment, beside the code
+hk config set paths /jellyfin '/jellyfin/{host}' --local   # the folders hk run and hk export read here
 hk config show
 hk completion zsh               # shell completions (fang)
 hk man                          # man page (fang)
@@ -170,7 +171,7 @@ A project has one folder tree, shared by all of its environments, and each envir
 
 1. `-p, --project` and `-e, --env`, registered on the commands that use them and not on the root.
 2. `HEARTHKEY_PROJECT` and `HEARTHKEY_ENVIRONMENT`, the way a container is told.
-3. `project` and `environment` in the nearest `.hearthkey.json`, found by walking up from the working directory. The file keeps the project's id beside its slug, so a project someone renames still resolves.
+3. `project` and `environment` in `.hearthkey.json`. Every one from the working directory up is read, and the nearest that names a setting gives it, so a file in a subdirectory holds only what differs there. The file keeps the project's id beside its slug, and the two always come from the same file, so a project someone renames still resolves.
 4. The same keys in the user config, which also keeps the id beside the slug (`hk projects use homelab`, or `hk config set project homelab` for a plain slug with no id).
 5. With nothing naming a project and exactly one membership, that project.
 
@@ -288,6 +289,14 @@ ExecStop=/usr/bin/docker compose -f /opt/jellyfin/compose.yml down
 hk run --path /jellyfin --path /shared -r -- docker compose up -d jellyfin
 ```
 
+On a host that runs a few compose stacks, a `.hearthkey.json` beside each compose file shortens that to `hk run -- docker compose up -d`. It names the folders the stack reads; `{host}` is the machine's short hostname, so one file serves every host and a host's own values, read last, win:
+
+```json
+{"paths": ["/shared", "/jellyfin", "/jellyfin/{host}"]}
+```
+
+A `.hearthkey.json` at the top of the repository can name the server, project and environment once for every stack below it. A folder that does not exist yields nothing, so a host without values of its own needs no folder.
+
 ```yaml
 services:
   jellyfin:
@@ -319,7 +328,7 @@ The CLI image is a static `/hk` on `scratch` with CA certificates and its licenc
 
 The server resolves in this order: `--server`, `HEARTHKEY_SERVER`, a `.hearthkey.json` in the working directory or any parent, the user config file, then `http://localhost:8080`. The project and environment follow the same layers, with the single-membership fallback at the end; see [Which project and environment](#which-project-and-environment).
 
-- `.hearthkey.json` belongs with the code and is safe to commit; it holds the server, project and environment that directory works in. Write it with `hk config set server URL --local`, and the same for `project` and `environment`. It can only choose among your stored sessions: a credential from outside the credential store (`HEARTHKEY_TOKEN`, `HEARTHKEY_CLIENT_ID` with `HEARTHKEY_CLIENT_SECRET`, or a password given to `login` or `init`) is sent only to a server named by `--server`, `HEARTHKEY_SERVER` or the user config, and the command stops with an error otherwise. A file that ships with the code could point anywhere, so in CI and containers set `HEARTHKEY_SERVER` beside the credential. A `.hearthkey.json` owned by another user is ignored with a warning, since anyone with an account on the machine could plant one in `/tmp` or a shared parent directory.
+- `.hearthkey.json` belongs with the code and is safe to commit; it holds the server, project and environment that directory works in, and the `paths` that `hk run` and `hk export` read when given no `--path` (`{host}` in one is the machine's short hostname). Every `.hearthkey.json` from the working directory up is read and the nearest that names a setting gives it, so a file in a subdirectory names only what differs there; `hk config path` lists the files found and `hk config show` says which one gave each setting. Write it with `hk config set server URL --local`, and the same for `project`, `environment` and `paths`; `--local` writes the nearest file, or a new one in the working directory. It can only choose among your stored sessions: a credential from outside the credential store (`HEARTHKEY_TOKEN`, `HEARTHKEY_CLIENT_ID` with `HEARTHKEY_CLIENT_SECRET`, or a password given to `login` or `init`) is sent only to a server named by `--server`, `HEARTHKEY_SERVER` or the user config, and the command stops with an error otherwise. A file that ships with the code could point anywhere, so in CI and containers set `HEARTHKEY_SERVER` beside the credential. A `.hearthkey.json` owned by another user is ignored with a warning, along with any above it, since anyone with an account on the machine could plant one in `/tmp` or a shared parent directory.
 - The user config, `~/.config/hearthkey/config.json` (`HEARTHKEY_CONFIG` overrides), holds your default server, project and environment, and the `credentials` backend.
 - Session tokens never go in either file. They are kept per server in the system keyring (Keychain, Credential Manager, or the Secret Service on Linux). Without a keyring, as on most headless machines, they go to `~/.hearthkey/credentials` (mode 0600) and `hk login` says so loudly until you run `hk config set credentials file` to accept it. `keyring` forces the keyring and fails without one. `HEARTHKEY_TOKEN` supplies a token for CI and scripts without storing it; `HEARTHKEY_CLIENT_ID` with `HEARTHKEY_CLIENT_SECRET` logs in as a machine identity instead. `hk logout` acts on the stored session only: with a machine identity in the environment there is nothing to revoke (and it does not log in just to log out), and a set `HEARTHKEY_TOKEN` is pointed out but left alone.
 - A stored session the server no longer accepts is reported as "your session has expired or been revoked; run hk login", not as a bare 401; a rejected `HEARTHKEY_TOKEN` or identity token says which one it was.

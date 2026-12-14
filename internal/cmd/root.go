@@ -28,9 +28,10 @@ type globals struct {
 	noColor    bool
 	requireTLS bool
 
-	cfg       config.Config
-	local     config.Local
-	localPath string
+	cfg   config.Config
+	local config.Local
+	// localFrom says which .hearthkey.json gave each of local's settings.
+	localFrom config.Sources
 	store     *creds.Store
 	// errOut is the command's stderr, for warnings raised below the
 	// command layer.
@@ -219,14 +220,15 @@ func (g *globals) load(cmd *cobra.Command) error {
 	// A working directory that cannot be read (deleted under the shell, say)
 	// means .hearthkey.json cannot be looked for; say so rather than quietly
 	// falling through to the user config. A local file owned by someone else
-	// is not read either: it would choose the server, the project and the
-	// environment, and anyone with an account on the machine can plant one
-	// in /tmp or a shared parent.
+	// is not read, and neither is any above it: it would choose the server,
+	// the project, the environment and the folders, and anyone with an
+	// account on the machine can plant one in /tmp or a shared parent. The
+	// caller's own files below it still count.
 	var notOwned *config.NotOwnedError
 	if wd, err := os.Getwd(); err != nil {
 		_, _ = fmt.Fprintln(g.errOut, ui.Fail.Render("Warning:")+" cannot read the working directory ("+err.Error()+"); skipping .hearthkey.json")
-	} else if g.local, g.localPath, err = config.FindLocal(wd); errors.As(err, &notOwned) {
-		_, _ = fmt.Fprintln(g.errOut, ui.Fail.Render("Warning:")+" ignoring "+notOwned.Path+": it is owned by another user (uid "+strconv.Itoa(notOwned.UID)+"). Set --server, HEARTHKEY_SERVER, --project or HEARTHKEY_PROJECT to use its settings.")
+	} else if g.local, g.localFrom, err = config.FindLocal(wd); errors.As(err, &notOwned) {
+		_, _ = fmt.Fprintln(g.errOut, ui.Fail.Render("Warning:")+" ignoring "+notOwned.Path+" and any "+config.LocalFile+" above it: it is owned by another user (uid "+strconv.Itoa(notOwned.UID)+"). Set --server, HEARTHKEY_SERVER, --project or HEARTHKEY_PROJECT to use its settings.")
 	} else if err != nil {
 		return err
 	}
@@ -276,7 +278,7 @@ func (g *globals) serverOrigin() (url, source string, fromLocalFile bool) {
 		return s, "HEARTHKEY_SERVER", false
 	}
 	if g.local.Server != "" {
-		return g.local.Server, g.localPath, true
+		return g.local.Server, g.localFrom.Server, true
 	}
 	if g.cfg.Server != "" {
 		p, _ := config.Path()
@@ -432,7 +434,7 @@ func (g *globals) defaultServerHint(cmd *cobra.Command) {
 			return
 		}
 		note = fmt.Sprintf("Note: commands in this directory without %s still go to %s, set in %s.",
-			without, ui.Clean(g.local.Server), ui.Clean(g.localPath))
+			without, ui.Clean(g.local.Server), ui.Clean(g.localFrom.Server))
 		change = "  To use " + ui.Clean(server) + " here instead: " + ui.Title.Render("hk config set server "+ui.Clean(server)+" --local")
 	} else {
 		if g.cfg.Server == "" || creds.Key(g.cfg.Server) == creds.Key(server) {

@@ -164,15 +164,13 @@ func (g *globals) projectArgOrDefault(ctx context.Context, client *api.Client, a
 // .hearthkey.json. It writes no output; callers report what they did.
 func (g *globals) useProject(p api.Project, env string, local bool) error {
 	if local {
-		g.local.Project, g.local.ProjectID = p.Slug, p.ID
-		if env != "" {
-			g.local.Environment = env
-		}
-		path, err := g.localFilePath()
-		if err != nil {
-			return err
-		}
-		return config.SaveLocal(path, g.local)
+		_, err := g.updateLocal(func(l *config.Local) {
+			l.Project, l.ProjectID = p.Slug, p.ID
+			if env != "" {
+				l.Environment = env
+			}
+		})
+		return err
 	}
 	g.cfg.Project, g.cfg.ProjectID = p.Slug, p.ID
 	if env != "" {

@@ -107,7 +107,8 @@ func TestLocalConfig(t *testing.T) {
 	if _, err := run(t, "", "config", "set", "environment", "prod", "--local"); err != nil {
 		t.Fatal(err)
 	}
-	local, path, err := config.FindLocal(".")
+	local, src, err := config.FindLocal(".")
+	path := src.Nearest()
 	if err != nil || local.Server != "https://new.example" || local.Project != "homelab" || local.Environment != "prod" || filepath.Base(path) != config.LocalFile {
 		t.Fatalf("local file: %+v %s %v", local, path, err)
 	}

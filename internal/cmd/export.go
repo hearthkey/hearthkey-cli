@@ -18,7 +18,8 @@ func newExportCmd(g *globals) *cobra.Command {
 		Use:   "export [--path PATH]... [-r] [--format F] [--output FILE]",
 		Short: "Write secrets as a dotenv, json, yaml, ini or shell file",
 		Long: `The same fetch and variable naming as "hk run", written out for tools that
-read a file instead of their environment. A variable is named by the key
+read a file instead of their environment, and the same folders: the --path
+values, else "paths" in .hearthkey.json, else the root folder. A variable is named by the key
 alone, whichever folder it came from, with any . or - turned into _.
 
 Formats: dotenv (compose env_file and most frameworks), shell (for
@@ -53,7 +54,7 @@ Here --output names the file; the format comes from --format.`,
 		},
 	}
 	ctxFlags.bind(cmd.Flags())
-	sel.bind(cmd.Flags())
+	sel.bindDefault(cmd.Flags(), "the paths in .hearthkey.json, else the root folder")
 	cmd.Flags().StringVar(&format, "format", "dotenv", "output format: "+strings.Join(export.Formats, ", "))
 	// Shadows the global --output/-o (text|json) on purpose: for export,
 	// the output is a file and --format picks the format.

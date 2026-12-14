@@ -23,7 +23,13 @@ func (g *globals) fetchVars(ctx context.Context, c *contextFlags, sel *pathFlags
 	if client.Token == "" {
 		return nil, errNotLoggedIn
 	}
-	paths, err := sel.selected()
+	var fallback []string
+	if len(sel.paths) == 0 {
+		if fallback, err = g.localPaths(); err != nil {
+			return nil, err
+		}
+	}
+	paths, err := sel.selected(fallback)
 	if err != nil {
 		return nil, err
 	}

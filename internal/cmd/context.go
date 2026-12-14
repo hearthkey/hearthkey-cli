@@ -126,7 +126,7 @@ func (g *globals) localProject(c *contextFlags) (projectRef, bool) {
 		return projectRef{ref: v, label: v, source: envProject}, true
 	}
 	if g.local.Project != "" || g.local.ProjectID != "" {
-		p := projectRef{ref: g.local.Project, label: g.local.Project, source: g.localPath}
+		p := projectRef{ref: g.local.Project, label: g.local.Project, source: g.localFrom.Project}
 		if g.local.ProjectID != "" {
 			p.ref = g.local.ProjectID
 			if p.label == "" {
@@ -158,7 +158,7 @@ func (g *globals) localEnvironment(c *contextFlags) (env, source string) {
 	case os.Getenv(envEnvironment) != "":
 		return os.Getenv(envEnvironment), envEnvironment
 	case g.local.Environment != "":
-		return g.local.Environment, g.localPath
+		return g.local.Environment, g.localFrom.Environment
 	case g.cfg.Environment != "":
 		path, _ := config.Path()
 		return g.cfg.Environment, path
@@ -234,14 +234,24 @@ type pathFlags struct {
 }
 
 func (p *pathFlags) bind(fs *pflag.FlagSet) {
-	fs.StringArrayVar(&p.paths, "path", nil, "folder to read, with or without the leading slash (repeatable; the root folder by default)")
+	p.bindDefault(fs, "the root folder")
+}
+
+// bindDefault is bind for a command whose folders default to something
+// other than the root folder when no --path is given; byDefault says what.
+func (p *pathFlags) bindDefault(fs *pflag.FlagSet, byDefault string) {
+	fs.StringArrayVar(&p.paths, "path", nil, "folder to read, with or without the leading slash (repeatable; "+byDefault+" by default)")
 	fs.BoolVarP(&p.recursive, "recursive", "r", false, "include the folders beneath each --path")
 }
 
 // selected is the folders to read, normalised and in the order given, which
-// is what decides a variable name collision. No --path is the root folder.
-func (p *pathFlags) selected() ([]string, error) {
+// is what decides a variable name collision. No --path is fallback when it
+// names any folders, otherwise the root folder.
+func (p *pathFlags) selected(fallback []string) ([]string, error) {
 	if len(p.paths) == 0 {
+		if len(fallback) > 0 {
+			return fallback, nil
+		}
 		return []string{"/"}, nil
 	}
 	out := make([]string, 0, len(p.paths))
@@ -249,6 +259,46 @@ func (p *pathFlags) selected() ([]string, error) {
 		path, err := cleanFolderPath(raw)
 		if err != nil {
 			return nil, err
+		}
+		out = append(out, path)
+	}
+	return out, nil
+}
+
+// hostPlaceholder stands for the machine's short hostname in the paths of
+// .hearthkey.json, so one file serves every host that shares it.
+const hostPlaceholder = "{host}"
+
+// hostname names the machine for hostPlaceholder. A variable so tests can
+// name it.
+var hostname = os.Hostname
+
+// localPaths is the folders .hearthkey.json names for "hk run" and "hk
+// export" given no --path, normalised, with {host} replaced by the machine's
+// short hostname (its name up to the first dot); nil when no file names
+// any.
+func (g *globals) localPaths() ([]string, error) {
+	if len(g.local.Paths) == 0 {
+		return nil, nil
+	}
+	host := ""
+	out := make([]string, 0, len(g.local.Paths))
+	for _, raw := range g.local.Paths {
+		if strings.Contains(raw, hostPlaceholder) {
+			if host == "" {
+				name, err := hostname()
+				if err != nil {
+					return nil, fmt.Errorf("%s in %s: %w", hostPlaceholder, g.localFrom.Paths, err)
+				}
+				if host, _, _ = strings.Cut(name, "."); host == "" {
+					return nil, fmt.Errorf("%s in %s: this machine has no hostname", hostPlaceholder, g.localFrom.Paths)
+				}
+			}
+			raw = strings.ReplaceAll(raw, hostPlaceholder, host)
+		}
+		path, err := cleanFolderPath(raw)
+		if err != nil {
+			return nil, fmt.Errorf("paths in %s: %w", g.localFrom.Paths, err)
 		}
 		out = append(out, path)
 	}

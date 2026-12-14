@@ -4,8 +4,9 @@
 // $XDG_CONFIG_HOME/hearthkey/config.json (~/.config/hearthkey on Linux,
 // ~/Library/Application Support/hearthkey on macOS) holds personal defaults.
 // A local config, .hearthkey.json in the working directory or any parent,
-// holds settings that belong with the code and is safe to commit. Neither
-// holds tokens; those live in the credential store (internal/creds).
+// holds settings that belong with the code and is safe to commit; every one
+// found is read, a nearer file's settings winning over a farther one's.
+// Neither holds tokens; those live in the credential store (internal/creds).
 package config
 
 import (
@@ -61,6 +62,30 @@ type Local struct {
 	ProjectID string `json:"projectId,omitempty"`
 	// Environment is the environment slug commands here act in.
 	Environment string `json:"environment,omitempty"`
+	// Paths are the folders "hk run", "hk export" and "hk secrets list"
+	// read here when given no --path, later ones winning a name. {host}
+	// stands for the machine's short hostname.
+	Paths []string `json:"paths,omitempty"`
+}
+
+// Sources says where the settings FindLocal merged came from: every file it
+// read, nearest first, and the file that gave each setting ("" when none
+// did). A project's slug and id always come from the same file.
+type Sources struct {
+	Files       []string
+	Server      string
+	Project     string
+	Environment string
+	Paths       string
+}
+
+// Nearest is the closest file found, where a setting written with --local
+// goes; "" when none was found.
+func (s Sources) Nearest() string {
+	if len(s.Files) == 0 {
+		return ""
+	}
+	return s.Files[0]
 }
 
 // Path returns the user config file location, honoring HEARTHKEY_CONFIG if set.
@@ -115,33 +140,62 @@ func (e *NotOwnedError) Error() string {
 // else.
 var CallerUID = os.Geteuid
 
-// FindLocal looks for LocalFile in dir and each parent. It returns the
-// parsed file and its path, or an empty Local and "" when none exists. A
-// file owned by another user (on systems that record an owner) ends the
-// search with a *NotOwnedError rather than being read.
-func FindLocal(dir string) (Local, string, error) {
+// ownerOf is the uid that owns the file at path, when the system records
+// one. A variable so tests can hand one file to another user.
+var ownerOf = func(_ string, fi os.FileInfo) (int, bool) { return fileUID(fi) }
+
+// FindLocal reads LocalFile in dir and in each parent up to the root, and
+// merges them: a nearer file's setting wins over a farther one's, so a
+// file in a subdirectory names only what differs there. A project's slug
+// and id are one setting, taken together from the nearest file that has
+// either. A file owned by another user (on systems that record an owner)
+// ends the search with a *NotOwnedError and is not read; the settings from
+// the files below it are still returned.
+func FindLocal(dir string) (Local, Sources, error) {
+	var merged Local
+	var src Sources
 	dir, err := filepath.Abs(dir)
 	if err != nil {
-		return Local{}, "", err
+		return Local{}, Sources{}, err
 	}
 	for {
 		p := filepath.Join(dir, LocalFile)
 		if fi, err := os.Stat(p); err == nil {
-			if uid, ok := fileUID(fi); ok && uid != CallerUID() {
-				return Local{}, "", &NotOwnedError{Path: p, UID: uid}
+			if uid, ok := ownerOf(p, fi); ok && uid != CallerUID() {
+				return merged, src, &NotOwnedError{Path: p, UID: uid}
 			}
-			var local Local
-			if err := readJSON(p, &local); err != nil {
-				return Local{}, "", err
+			local, err := LoadLocal(p)
+			if err != nil {
+				return Local{}, Sources{}, err
 			}
-			return local, p, nil
+			src.Files = append(src.Files, p)
+			if merged.Server == "" && local.Server != "" {
+				merged.Server, src.Server = local.Server, p
+			}
+			if src.Project == "" && (local.Project != "" || local.ProjectID != "") {
+				merged.Project, merged.ProjectID, src.Project = local.Project, local.ProjectID, p
+			}
+			if merged.Environment == "" && local.Environment != "" {
+				merged.Environment, src.Environment = local.Environment, p
+			}
+			if merged.Paths == nil && len(local.Paths) > 0 {
+				merged.Paths, src.Paths = local.Paths, p
+			}
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return Local{}, "", nil
+			return merged, src, nil
 		}
 		dir = parent
 	}
+}
+
+// LoadLocal reads one local config file as it is, without the files above
+// it. A missing file yields an empty Local.
+func LoadLocal(path string) (Local, error) {
+	var local Local
+	err := readJSON(path, &local)
+	return local, err
 }
 
 // SaveLocal writes a local config file. It is world-readable like the code

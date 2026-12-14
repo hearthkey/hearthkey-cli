@@ -5,8 +5,12 @@ package cmd
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/hearthkey/hearthkey-cli/internal/config"
 )
 
 // captureExec replaces execve for the test and returns what would have run.
@@ -322,5 +326,99 @@ func TestExport(t *testing.T) {
 	}
 	if _, err := run(t, "", "export", "--output", dir+"/missing/x.env"); err == nil {
 		t.Fatal("unwritable output accepted")
+	}
+}
+
+// nameMachine stands in for the machine's hostname for {host}.
+func nameMachine(t *testing.T, name string) {
+	t.Helper()
+	prev := hostname
+	hostname = func() (string, error) { return name, nil }
+	t.Cleanup(func() { hostname = prev })
+}
+
+// A stack's .hearthkey.json names the folders hk run and hk export read when
+// given no --path, {host} being this machine's short name; the repository's
+// file above it still gives the project and environment, and --path
+// replaces the folders outright.
+func TestRunReadsPathsFromLocalFiles(t *testing.T) {
+	srv, st := secretsServer(t)
+	isolate(t)
+	seedSecrets(t, st)
+	loginAs(t, srv.URL, "tok-1")
+	nameMachine(t, "db.home.lan")
+	repo := t.TempDir()
+	stack := filepath.Join(repo, "jellyfin")
+	if err := os.MkdirAll(stack, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveLocal(filepath.Join(repo, config.LocalFile), config.Local{Project: "homelab", Environment: "prod"}); err != nil {
+		t.Fatal(err)
+	}
+	stackFile := filepath.Join(stack, config.LocalFile)
+	if err := config.SaveLocal(stackFile, config.Local{Paths: []string{"/shared", "/jellyfin/{host}"}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(stack)
+
+	got := captureExec(t)
+	if out, err := run(t, "", "run", "--", "true"); err != nil {
+		t.Fatalf("run: %v\n%s", err, out)
+	}
+	if v, _ := envValue(got.env, "PASSWORD"); v != "jf-db" {
+		t.Fatal("/jellyfin/{host} did not read /jellyfin/db")
+	}
+	if v, _ := envValue(got.env, "TZ"); v != "UTC" {
+		t.Fatal("/shared not read")
+	}
+	if _, ok := envValue(got.env, "API_KEY"); ok {
+		t.Fatal("/jellyfin read although the file does not name it")
+	}
+	got = captureExec(t)
+	if _, err := run(t, "", "run", "--path", "/homeassistant", "--", "true"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := envValue(got.env, "PASSWORD"); ok {
+		t.Fatal("--path did not replace the file's folders")
+	}
+	if v, _ := envValue(got.env, "TOKEN"); v != "ha-tok" {
+		t.Fatal("--path not read")
+	}
+	if out, err := run(t, "", "export"); err != nil || !strings.Contains(out, "jf-db") || strings.Contains(out, "jf api") {
+		t.Fatalf("export: %v\n%s", err, out)
+	}
+
+	out, err := run(t, "", "config", "show", "-o", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var show map[string]any
+	if err := json.Unmarshal([]byte(out), &show); err != nil {
+		t.Fatal(err)
+	}
+	if show["pathsSource"] != stackFile || show["projectSource"] != filepath.Join(repo, config.LocalFile) || show["localFile"] != stackFile {
+		t.Fatalf("config show: %v", show)
+	}
+
+	// --local writes the nearest file and only what was set, so nothing
+	// from the repository's file is copied down into the stack's.
+	if _, err := run(t, "", "config", "set", "paths", "/jellyfin", "/jellyfin/{host}", "--local"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, "", "config", "set", "environment", "dev", "--local"); err != nil {
+		t.Fatal(err)
+	}
+	own, err := config.LoadLocal(stackFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (config.Local{Environment: "dev", Paths: []string{"/jellyfin", "/jellyfin/{host}"}}); !reflect.DeepEqual(own, want) {
+		t.Fatalf("stack file %+v", own)
+	}
+	if _, err := run(t, "", "config", "set", "paths", "/jellyfin"); err == nil || !strings.Contains(err.Error(), "--local") {
+		t.Fatalf("paths without --local: %v", err)
+	}
+	if _, err := run(t, "", "config", "set", "paths", "/a/../b", "--local"); err == nil {
+		t.Fatal("a relative folder path was accepted")
 	}
 }

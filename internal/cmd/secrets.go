@@ -103,7 +103,7 @@ func (f *listFlags) run(cmd *cobra.Command, g *globals) error {
 	if err != nil {
 		return err
 	}
-	paths, err := f.sel.selected()
+	paths, err := f.sel.selected(nil)
 	if err != nil {
 		return err
 	}
