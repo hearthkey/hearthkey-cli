@@ -3,7 +3,7 @@
 # into a service image (COPY --from=ghcr.io/hearthkey/hearthkey-cli /hk /usr/local/bin/hk)
 # or run it as an init container that exports secrets to a tmpfs volume.
 # Cross-compiles on the build platform so multi-arch images need no emulation.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 ARG TARGETOS
 ARG TARGETARCH
 ARG VERSION=dev
